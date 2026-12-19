@@ -463,11 +463,11 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Execute an explicit registered export on a single worker. **Prerequisites.** RT-005.
 
-- [ ] RPC-001 Define the versioned message union and validators. Reject malformed, mismatched and unknown messages.
-- [ ] RPC-002 (RPC-001) Create a static ESM registry and ready handshake. Reject duplicate IDs, missing exports and stale manifests.
-- [ ] RPC-003 (RPC-002) Correlate IDs to pending promises, await handlers and dispatch responses to the matching caller.
-- [ ] RPC-004 (RPC-003) Encode thrown values and clone failures. Verify a later task still succeeds after a handler exception.
-- [ ] RPC-005 (RPC-004) Handle startup deadline, exit, duplicate responses and close. Prove pending count returns to zero.
+- [x] RPC-001 Define the versioned message union and validators. Reject malformed, mismatched and unknown messages.
+- [x] RPC-002 (RPC-001) Create a static ESM registry and ready handshake. Reject duplicate IDs, missing exports and stale manifests.
+- [x] RPC-003 (RPC-002) Correlate IDs to pending promises, await handlers and dispatch responses to the matching caller.
+- [x] RPC-004 (RPC-003) Encode thrown values and clone failures. Verify a later task still succeeds after a handler exception.
+- [x] RPC-005 (RPC-004) Handle startup deadline, exit, duplicate responses and close. Prove pending count returns to zero.
 
 **Deliverables.** Core RPC, worker entry and module fixture. **Acceptance.** Sync and async results and errors settle exactly once. **Tests.** Inject reordered and malformed frames, then execute real modules on both hosts. **Risk.** Exit and response race. **Done when** failure paths release listeners and no dynamic evaluation is needed.
 
