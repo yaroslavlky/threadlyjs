@@ -1,0 +1,340 @@
+import { Connection } from '../rpc/connection.js'
+import type { Transport } from '../transport.js'
+import { snapshot } from './snapshot.js'
+
+const cancellationGraceMs = 50
+const shutdownTimeoutMs = 5_000
+const maxTimerDelayMs = 2 ** 31 - 1
+const maxRecoveryFailures = 3
+const recoveryBaseDelayMs = 10
+
+/** Controls cancellation, deadlines and ownership for a single submission. */
+export interface RunOptions {
+  /** Abort queued or active work. A running handler may still produce side effects. */
+  signal?: AbortSignal
+  /**
+   * Deadline in milliseconds from submission, including cloning and queue time.
+   * Omit to run without a deadline.
+   */
+  timeoutMs?: number
+  /** Distinct, reachable buffers to move at submission. Cancellation cannot return ownership. */
+  transfer?: ArrayBuffer[]
+}
+
+/** Limits on worker resources and waiting tasks for one pool. */
+export interface PoolOptions {
+  /**
+   * Maximum worker count, from 1 to 1,024. Defaults to the parallelism hint minus one,
+   * clamped to the range 1–4.
+   */
+  size?: number
+  /**
+   * Waiting places beyond the worker count. Defaults to twice the pool size. Use 0 to disable queueing.
+   */
+  maxQueue?: number
+  /**
+   * Milliseconds before retiring an idle worker.
+   * @defaultValue 1000
+   */
+  idleMs?: number
+}
+
+type Job<S> = {
+  source: S
+  key: string
+  input: unknown
+  transfer: ArrayBuffer[]
+  result: PromiseWithResolvers<unknown>
+  cancellationTimer?: ReturnType<typeof setTimeout>
+  cleanup: () => void
+}
+
+type Slot<S> = {
+  source?: S
+  connection?: Connection
+  job?: Job<S>
+  idle?: ReturnType<typeof setTimeout>
+  retiring?: Promise<void>
+  failures: number
+}
+
+function isAvailable<S>(slot: Slot<S>) {
+  return !slot.job && !slot.retiring
+}
+
+function validateLimit(value: number, min: number, max: number, name: string) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw new RangeError('Invalid ' + name)
+  }
+  return value
+}
+
+/**
+ * Schedules requests in FIFO order across a bounded set of workers.
+ * Workers can be reused for the same source. Dispatched calls are never replayed.
+ */
+export class Scheduler<S> {
+  private slots: Slot<S>[] = []
+  private queue: Job<S>[] = []
+  private pendingSnapshots = 0
+  private capacity: number
+  private size: number
+  private idleMs: number
+  private closing?: PromiseWithResolvers<void>
+  private deadline?: ReturnType<typeof setTimeout>
+  private shuttingDown = false
+
+  /**
+   * @param spawn - Open a new transport for a source when a slot needs a worker.
+   * @param parallelism - Host concurrency hint used to choose the default pool size.
+   * @param options - Capacity and idle timeout for this scheduler.
+   */
+  constructor(
+    private spawn: (source: S) => Transport,
+    parallelism: number,
+    options: PoolOptions = {},
+  ) {
+    this.size = validateLimit(
+      options.size ?? Math.max(1, Math.min(4, parallelism - 1)),
+      1,
+      1024,
+      'pool size',
+    )
+
+    const maxQueue = validateLimit(
+      options.maxQueue ?? 2 * this.size,
+      0,
+      Number.MAX_SAFE_INTEGER - this.size,
+      'queue limit',
+    )
+
+    this.capacity = this.size + maxQueue
+    this.idleMs = validateLimit(options.idleMs ?? 1000, 0, maxTimerDelayMs, 'idle timeout')
+  }
+
+  /**
+   * Snapshot the input and queue one call to the named handler.
+   * Rejects if the scheduler is closing or full. A cancelled worker has 50 ms
+   * to finish after a successful stop request before it is retired.
+   */
+  async run(
+    source: S,
+    key: string,
+    input: unknown,
+    { signal, timeoutMs, transfer = [] }: RunOptions = {},
+  ): Promise<unknown> {
+    if (this.closing) {
+      throw new Error('Pool is closed')
+    }
+
+    signal?.throwIfAborted()
+    if (timeoutMs !== undefined) {
+      validateLimit(timeoutMs, 1, maxTimerDelayMs, 'task timeout')
+    }
+
+    const occupied = this.slots.filter((slot) => !isAvailable(slot)).length
+    if (occupied + this.queue.length + this.pendingSnapshots >= this.capacity) {
+      throw new Error('Worker queue is full')
+    }
+
+    const startedAt = Date.now()
+
+    // structuredClone may invoke a user getter that submits or closes this pool.
+    this.pendingSnapshots++
+    let payload
+    try {
+      payload = snapshot(input, transfer)
+    } finally {
+      this.pendingSnapshots--
+    }
+
+    if (this.closing) {
+      throw new Error('Pool is closed')
+    }
+
+    signal?.throwIfAborted()
+    if (timeoutMs !== undefined && Date.now() - startedAt >= timeoutMs) {
+      throw new DOMException('Task timed out', 'TimeoutError')
+    }
+
+    const result = Promise.withResolvers<unknown>()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const job: Job<S> = {
+      source,
+      key,
+      ...payload,
+      result,
+      cleanup() {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', abort)
+      },
+    }
+
+    const abort = () => this.cancel(job, signal?.reason)
+    signal?.addEventListener('abort', abort, { once: true })
+    if (timeoutMs !== undefined) {
+      const timeout = () => this.cancel(job, new DOMException('Task timed out', 'TimeoutError'))
+      timer = setTimeout(timeout, Math.max(0, timeoutMs - (Date.now() - startedAt)))
+    }
+
+    this.queue.push(job)
+    this.dispatchQueuedJobs()
+    return result.promise
+  }
+
+  private cancel(job: Job<S>, reason: unknown, forceTermination = false) {
+    const queued = this.queue.indexOf(job)
+    if (queued !== -1) {
+      this.queue.splice(queued, 1)
+    } else {
+      const slot = this.slots.find((candidate) => candidate.job === job)
+      if (!slot) return
+
+      if (!forceTermination && slot.connection?.requestStop()) {
+        // Keep this slot occupied until the handler settles or its worker is retired.
+        job.cancellationTimer = setTimeout(
+          () => this.cancel(job, reason, true),
+          cancellationGraceMs,
+        )
+      } else {
+        clearTimeout(job.cancellationTimer)
+        delete slot.job
+        void this.retire(slot)
+      }
+    }
+
+    job.cleanup()
+    job.result.reject(reason)
+    this.dispatchQueuedJobs()
+  }
+
+  private dispatchQueuedJobs() {
+    while (this.queue.length) {
+      const next = this.queue[0]!
+      const preferred = this.slots.find((slot) => isAvailable(slot) && slot.source === next.source)
+      let slot = preferred ?? this.slots.find(isAvailable)
+      if (!slot) {
+        if (this.slots.length >= this.size) return
+        slot = { failures: 0 }
+        this.slots.push(slot)
+      }
+
+      clearTimeout(slot.idle)
+      slot.job = this.queue.shift()!
+      void this.execute(slot, slot.job)
+    }
+
+    if (this.closing && !this.shuttingDown && this.slots.every((slot) => !slot.job)) {
+      this.finishShutdown(this.closing)
+    }
+  }
+
+  private finishShutdown(closing: PromiseWithResolvers<void>) {
+    this.shuttingDown = true
+    clearTimeout(this.deadline)
+    void Promise.all(this.slots.map((slot) => this.retire(slot))).then(
+      () => closing.resolve(),
+      closing.reject,
+    )
+  }
+
+  private async execute(slot: Slot<S>, job: Job<S>) {
+    try {
+      if (slot.connection && slot.source !== job.source) await this.retire(slot)
+      if (slot.job !== job) return
+
+      if (!slot.connection) {
+        slot.source = job.source
+        slot.connection = new Connection(this.spawn(job.source), () => {
+          slot.failures++
+          void this.retire(slot)
+        })
+      }
+
+      const result = await slot.connection.run(job.key, job.input, job.transfer)
+      slot.failures = 0
+      job.result.resolve(result)
+    } catch (error) {
+      if (!slot.connection && !slot.retiring && slot.job === job) {
+        slot.failures++
+        void this.retire(slot)
+      }
+      job.result.reject(error)
+    } finally {
+      if (slot.job === job) {
+        clearTimeout(job.cancellationTimer)
+        job.cleanup()
+        delete slot.job
+        if (slot.connection) slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
+        this.dispatchQueuedJobs()
+      }
+    }
+  }
+
+  private retire(slot: Slot<S>) {
+    if (slot.retiring) return slot.retiring
+
+    clearTimeout(slot.idle)
+    const closed = slot.connection?.close()
+    const source = slot.source
+    delete slot.connection
+    delete slot.source
+
+    slot.retiring = Promise.resolve(closed)
+      .then(async () => {
+        if (slot.failures >= maxRecoveryFailures) {
+          const error = new Error('Worker recovery budget exhausted')
+          for (const job of this.queue.filter((job) => job.source === source)) {
+            this.queue.splice(this.queue.indexOf(job), 1)
+            job.cleanup()
+            job.result.reject(error)
+          }
+          slot.failures = 0
+        } else if (slot.failures && !this.closing) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, recoveryBaseDelayMs * 2 ** slot.failures),
+          )
+        }
+      })
+      .finally(() => {
+        delete slot.retiring
+        this.dispatchQueuedJobs()
+      })
+
+    // A failed termination must be observed even when triggered by idle expiry.
+    slot.retiring.catch((error) => {
+      if (!this.closing) this.close(0).catch(() => {})
+      this.closing?.reject(error)
+    })
+
+    return slot.retiring
+  }
+
+  /**
+   * Stop admission and drain accepted work. After the timeout, cancel remaining
+   * calls and wait for worker termination. Defaults to 5,000 ms.
+   * Repeated calls return the same promise.
+   */
+  close(timeoutMs = shutdownTimeoutMs): Promise<void> {
+    if (this.closing) return this.closing.promise
+
+    validateLimit(timeoutMs, 0, maxTimerDelayMs, 'shutdown timeout')
+    this.closing = Promise.withResolvers<void>()
+
+    this.deadline = setTimeout(() => {
+      const error = new Error('Pool shutdown timed out')
+      for (const job of [...this.queue]) {
+        this.cancel(job, error)
+      }
+
+      for (const slot of this.slots) {
+        if (slot.job) {
+          this.cancel(slot.job, error, true)
+        }
+      }
+    }, timeoutMs)
+
+    this.dispatchQueuedJobs()
+    return this.closing.promise
+  }
+}

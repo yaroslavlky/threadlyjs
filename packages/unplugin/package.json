@@ -37,7 +37,7 @@
     }
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/vite.ts src/rollup.ts src/rolldown.ts src/esbuild.ts src/webpack.ts src/rspack.ts --format esm --dts",
+    "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

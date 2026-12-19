@@ -19,6 +19,10 @@ function notifyFailure(onFailure: (error: Error) => void): (error: unknown) => v
   }
 }
 
+/**
+ * Start a Node worker from a file or data URL. Worker factories are unsupported.
+ * The caller owns the transport and must terminate it after the last reply.
+ */
 export function createTransport(source: WorkerSource): Transport {
   if (typeof source === 'function') {
     throw new TypeError('Node workers require a URL source; use a URL instead of a bundler factory')
@@ -75,6 +79,7 @@ export function createTransport(source: WorkerSource): Transport {
   }
 }
 
+/** Open the worker side of the parent connection. Throws outside a worker. */
 export function parentTransport(): Transport {
   if (!parentPort) throw new Error('parentTransport() is only available in a worker thread')
   const port = parentPort
@@ -109,6 +114,7 @@ export function parentTransport(): Transport {
   }
 }
 
+/** Inspect the current host without starting a worker. */
 export function capabilities(): Capabilities {
   return {
     moduleWorkers: true,

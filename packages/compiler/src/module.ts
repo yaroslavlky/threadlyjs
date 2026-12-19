@@ -1,11 +1,15 @@
 import { parse } from '@babel/parser'
 import * as t from '@babel/types'
-import { THREADLY } from './bindings.js'
+import { THREADLY } from './analysis/bindings.js'
 
+/** Reports an extraction error at the original call or binding in the input file. */
 export class ThreadlyCompileError extends SyntaxError {
+  /** One-based line and zero-based column in the source module. */
   readonly loc: { line: number; column: number }
 
+  /** Use the start of the offending node, falling back to the start of the file. */
   constructor(
+    /** Path used in diagnostics and source maps. */
     readonly filename: string,
     node: { loc?: { start: { line: number; column: number } } | null | undefined },
     reason: string,

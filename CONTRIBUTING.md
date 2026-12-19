@@ -8,6 +8,12 @@ The initial checkout uses `main` only. Follow Git Flow naming for future feature
 
 Use strict TypeScript and ESM. Add a workspace dependency only where a package uses it. Keep compiler dependencies out of runtime code. Write source, comments and documentation in English. Record important decisions and update the roadmap and docs in the same change.
 
+## Source and test layout
+
+Start at `packages/<package>/src/index.ts` for public exports. Follow direct imports into the modules that own each operation. The compiler and bundler plugin use explicit entry names in `tsdown.config.ts` so moving a CLI, loader or adapter within `src/` keeps its published path stable.
+
+Package tests live in `tests/<package>/`. The runtime matrix lives in `tests/runtimes/` and end-to-end builds and packaging checks in `tests/integrations/`. Keep fixtures beside the tests that use them and put fixtures used by multiple suites in `tests/fixtures/`.
+
 ## Validate from the repository root
 
 Use Node.js 24.18.1 or newer and pnpm 12.25.1. TypeScript 6 is the compatible line for Astro Check and typescript-eslint. The MDX override in pnpm-workspace.yaml matches Starlight's Markdown parser. Recheck peer ranges when upgrading.

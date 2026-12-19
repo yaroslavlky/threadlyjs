@@ -22,6 +22,10 @@ function workerScope() {
   }
 }
 
+/**
+ * Start a worker from a URL. Browser builds also accept a bundler factory.
+ * The caller owns the transport and must terminate it after the last reply.
+ */
 export function createTransport(source: WorkerSource): Transport {
   const worker = typeof source === 'function' ? source() : new Worker(source, { type: 'module' })
   let terminated = false
@@ -62,6 +66,7 @@ export function createTransport(source: WorkerSource): Transport {
   }
 }
 
+/** Open the worker side of the parent connection. Throws outside a worker. */
 export function parentTransport(): Transport {
   const scope = workerScope()
   if (!scope) {
@@ -98,6 +103,7 @@ export function parentTransport(): Transport {
   }
 }
 
+/** Inspect the current host without starting a worker. */
 export function capabilities(): Capabilities {
   const sharedMemory = typeof SharedArrayBuffer !== 'undefined'
   return {

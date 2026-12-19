@@ -1,9 +1,27 @@
 import { atomic, expose } from 'threadly'
-expose({
-  increment: (state) => (other) => {
-    atomic.add(state, 'count', 1)
-    return state === other
+
+expose(
+  {
+    increment: (state) => (other) => {
+      atomic.add(state, 'count', 1)
+      return state === other
+    },
+    alias: (state) => (other) => state === other,
+    snapshot: (data) => () => ++data.count,
   },
-  alias: (state) => (other) => state === other,
-  snapshot: (data) => () => ++data.count,
-})
+  {
+    Alias: {
+      create: (captured) =>
+        class {
+          constructor(argument) {
+            this.argument = argument
+          }
+
+          isAliased() {
+            return captured === this.argument
+          }
+        },
+      methods: ['isAliased'],
+    },
+  },
+)

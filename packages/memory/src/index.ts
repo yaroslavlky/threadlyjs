@@ -1,24 +1,11 @@
-export {
-  atomic,
-  createRestorer,
-  describe,
-  restore,
-  shared,
-  watch,
-  type Descriptor,
-  type Shared,
-} from './shared.js'
+export { atomic } from './shared/atomic.js'
+export type { Descriptor } from './shared/descriptor.js'
+export { createRestorer, describe, restore, shared, watch, type Shared } from './shared/shared.js'
 
-export { describeJson, restoreJson, type JsonDescriptor, type SharedJson } from './json.js'
+export { describeJson, restoreJson, type JsonDescriptor, type SharedJson } from './json/json.js'
 
-export {
-  describeFixed,
-  fixed,
-  restoreFixed,
-  type Fixed,
-  type FixedDescriptor,
-  type FixedSchema,
-} from './fixed.js'
+export { describeFixed, fixed, restoreFixed, type FixedDescriptor } from './fixed/fixed.js'
+export type { Fixed, FixedSchema } from './fixed/schema.js'
 
 export {
   describeMutex,
@@ -28,4 +15,4 @@ export {
   type Mutex,
   type MutexDescriptor,
   type MutexRelease,
-} from './sync.js'
+} from './synchronization/mutex.js'

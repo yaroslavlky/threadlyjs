@@ -7,7 +7,7 @@ This Node.js research fixture uses one fixed SharedArrayBuffer, one published ro
 ```sh
 node --experimental-strip-types benchmarks/heap/bench.ts
 pnpm exec tsc -p benchmarks/heap/tsconfig.json
-pnpm exec vitest run tests/heap.test.ts
+pnpm exec vitest run tests/benchmarks/heap.test.ts
 ```
 
 ## Results

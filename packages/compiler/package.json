@@ -14,7 +14,7 @@
     "./register": "./dist/register.mjs"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/cli.ts src/register.ts --format esm --dts",
+    "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

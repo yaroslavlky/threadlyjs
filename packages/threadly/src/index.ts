@@ -14,16 +14,11 @@ export {
   type SharedJson,
 } from '@threadly/memory'
 
-export { actor, bindActor, type Remote } from './actor.js'
-export * from './concurrency.js'
-export { expose, register, taskSignal } from './register.js'
-export {
-  bindTask,
-  entry,
-  pool,
-  shutdown,
-  thread,
-  type Entry,
-  type Pool,
-  type Task,
-} from './thread.js'
+export { actor, bindActor, type Remote } from './actors/actor.js'
+export { barrier, type Barrier } from './concurrency/barrier.js'
+export { channel, type Channel } from './concurrency/channel.js'
+export { parallel, type ParallelOptions } from './concurrency/parallel.js'
+export { entry, type Entry } from './tasks/entry.js'
+export { pool, type Pool } from './tasks/pool.js'
+export { bindTask, shutdown, thread, type Task } from './tasks/thread.js'
+export { expose, register, taskSignal } from './worker/register.js'
