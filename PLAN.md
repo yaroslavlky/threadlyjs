@@ -487,10 +487,10 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Provide standalone integer and boolean records. **Prerequisites.** RT-005 for portability and POOL-005 for integrated stress runs. Layout work can proceed independently.
 
-- [ ] MEM-001 Define canonical schema, alignment and bounds. Compare deterministic layout fixtures and reject invalid fields.
-- [ ] MEM-002 (MEM-001) Allocate initialized buffers, brand wrappers and install checked atomic accessors. Test integer limits and boolean encoding.
-- [ ] MEM-003 (MEM-002) Encode descriptors and reconstruct views in a second worker. Reject corrupted bounds, tags and conflicting IDs.
-- [ ] MEM-004 (MEM-002) Add integer add, sub and exchange with old-value returns, wrapping tests and invalid-key errors.
+- [x] MEM-001 Define canonical schema, alignment and bounds. Compare deterministic layout fixtures and reject invalid fields.
+- [x] MEM-002 (MEM-001) Allocate initialized buffers, brand wrappers and install checked atomic accessors. Test integer limits and boolean encoding.
+- [x] MEM-003 (MEM-002) Encode descriptors and reconstruct views in a second worker. Reject corrupted bounds, tags and conflicting IDs.
+- [x] MEM-004 (MEM-002) Add integer add, sub and exchange with old-value returns, wrapping tests and invalid-key errors.
 - [ ] MEM-005 (MEM-003, MEM-004, POOL-005) Stress contended updates, aliasing and publication. Exercise unavailable sharing explicitly.
 
 **Deliverables.** Standalone memory workspace and descriptor specification. **Acceptance.** For N workers and M successful increments each, the final count is N × M within range and returned values form a permutation of 0 through N × M − 1. **Tests.** Seeded barriers, forced lost-update control, isolated browser and Node, negative non-isolated case. **Risk.** False claims about composite operations. **Done when** the memory package passes independently of compiler and scheduler imports.
