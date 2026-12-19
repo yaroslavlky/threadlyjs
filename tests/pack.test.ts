@@ -1,0 +1,67 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { expect, test } from 'vitest'
+
+test('packed ESM exports resolve and a Node-only consumer runs without workspace aliases', () => {
+  const root = mkdtempSync(join(tmpdir(), 'threadly-consumer-'))
+  try {
+    execFileSync('pnpm', [
+      '--recursive',
+      '--filter',
+      './packages/*',
+      'pack',
+      '--pack-destination',
+      root,
+    ])
+    const archives = readdirSync(root).filter((name) => name.endsWith('.tgz'))
+    expect(archives).toHaveLength(6)
+    for (const archive of archives) {
+      const path = join(root, archive)
+      const manifest = JSON.parse(
+        execFileSync('tar', ['-xOf', path, 'package/package.json'], { encoding: 'utf8' }),
+      )
+      expect(manifest.private).toBe(true)
+      expect(JSON.stringify(manifest.dependencies ?? {})).not.toContain('workspace:')
+      const folder = join(root, 'node_modules', manifest.name)
+      mkdirSync(folder, { recursive: true })
+      execFileSync('tar', ['-xf', path, '--strip-components=1', '-C', folder])
+      const targets = Object.values(manifest.exports).flatMap((v) =>
+        typeof v === 'string' ? [v] : Object.values(v as Record<string, string>),
+      )
+      for (const target of targets) expect(existsSync(join(folder, target)), target).toBe(true)
+    }
+    writeFileSync(
+      join(root, 'worker.mjs'),
+      "import {register} from 'threadly'; register({add:(a,b)=>a+b})",
+    )
+    writeFileSync(
+      join(root, 'host.mts'),
+      `import {thread,entry,shutdown} from 'threadly'
+const add=thread(entry<(x:number,y:number)=>number>(new URL('./worker.mjs',import.meta.url),'add'))
+try { const result:number = await add(2,3); if (result !== 5) throw Error('incorrect result') } finally {await shutdown()}`,
+    )
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          noEmit: true,
+          module: 'NodeNext',
+          target: 'ES2024',
+          lib: ['ES2024'],
+          types: ['node'],
+          typeRoots: [resolve('node_modules/@types')],
+        },
+      }),
+    )
+    execFileSync(process.execPath, [resolve('node_modules/typescript/bin/tsc'), '-p', root], {
+      cwd: root,
+      stdio: 'inherit',
+    })
+    execFileSync(process.execPath, ['host.mts'], { cwd: root, timeout: 10000 })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}, 45000)

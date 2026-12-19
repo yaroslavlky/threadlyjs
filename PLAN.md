@@ -564,7 +564,7 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] ECO-002 (ECO-001) Adapt Webpack and Rspack worker emission. Verify public paths and watch invalidation for each.
 - [x] ECO-003 (ECO-001) Validate esbuild and Bun build hooks. Document missing hooks with a reproducible fixture.
 - [x] ECO-004 Compare Node loader hooks with an ahead-of-time CLI. Verify ESM resolution, stack traces and worker startup from another directory.
-- [ ] ECO-005 Run transport and capability suites in Bun and Deno separately. Test permissions and termination before advertising either runtime.
+- [x] ECO-005 Run transport and capability suites in Bun and Deno separately. Test permissions and termination before advertising either runtime.
 - [x] ECO-006 (ECO-001, ECO-004) Verify one SSR framework's client/server split, hydration and dev reload. Record the supported configuration.
 - [x] ECO-007 (ECO-005) Profile the benchmark suite, optimize a measured bottleneck and compare correctness and regression data.
 

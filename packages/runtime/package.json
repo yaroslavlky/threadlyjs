@@ -2,12 +2,13 @@
   "name": "@threadly/runtime",
   "version": "0.0.0",
   "private": true,
+  "files": ["dist"],
   "type": "module",
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "browser": "./dist/browser.mjs",
-      "bun": "./dist/browser.mjs",
+      "bun": "./dist/node.mjs",
       "deno": "./dist/browser.mjs",
       "node": "./dist/node.mjs",
       "default": "./dist/index.mjs"

@@ -8,6 +8,19 @@ function asError(error: unknown): Error {
   return new Error(typeof error === 'string' ? error : 'Worker transport failed', { cause: error })
 }
 
+function workerScope() {
+  const scope = globalThis as typeof globalThis & {
+    postMessage: (message: unknown, transfer?: Transferable[]) => void
+  }
+  if (
+    typeof document === 'undefined' &&
+    typeof scope.postMessage === 'function' &&
+    typeof scope.addEventListener === 'function' &&
+    typeof scope.close === 'function'
+  )
+    return scope
+}
+
 export function createTransport(source: WorkerSource): Transport {
   const worker = typeof source === 'function' ? source() : new Worker(source, { type: 'module' })
   let terminated = false
@@ -21,7 +34,10 @@ export function createTransport(source: WorkerSource): Transport {
     listen(onMessage, onFailure) {
       if (terminated) throw new Error('Cannot listen to a terminated worker')
       const handleMessage = (event: MessageEvent<unknown>) => onMessage(event.data)
-      const handleError = (event: ErrorEvent) => onFailure(asError(event.error ?? event.message))
+      const handleError = (event: ErrorEvent) => {
+        event.preventDefault()
+        onFailure(asError(event.error ?? event.message))
+      }
       const handleMessageError = () =>
         onFailure(new Error('Worker message could not be deserialized'))
       worker.addEventListener('message', handleMessage)
@@ -46,18 +62,8 @@ export function createTransport(source: WorkerSource): Transport {
 }
 
 export function parentTransport(): Transport {
-  const scope = globalThis as typeof globalThis & {
-    postMessage: (message: unknown, transfer?: Transferable[]) => void
-    addEventListener: (type: string, listener: EventListener) => void
-    removeEventListener: (type: string, listener: EventListener) => void
-    close?: () => void
-  }
-  const isWorkerScope = typeof document === 'undefined' && typeof scope.close === 'function'
-  if (
-    !isWorkerScope ||
-    typeof scope.postMessage !== 'function' ||
-    typeof scope.addEventListener !== 'function'
-  ) {
+  const scope = workerScope()
+  if (!scope) {
     throw new Error('parentTransport() is only available in a worker global scope')
   }
   let terminated = false
@@ -86,20 +92,20 @@ export function parentTransport(): Transport {
       if (terminated) return
       terminated = true
       for (const unsubscribe of [...listeners]) unsubscribe()
-      scope.close?.()
+      scope.close()
     },
   }
 }
 
 export function capabilities(): Capabilities {
   const sharedMemory = typeof SharedArrayBuffer !== 'undefined'
-  const isWindow = typeof window !== 'undefined' && globalThis === window
   return {
     moduleWorkers: typeof Worker !== 'undefined',
     transferables: typeof structuredClone === 'function',
     sharedMemory:
       sharedMemory && (typeof crossOriginIsolated === 'undefined' || crossOriginIsolated),
-    blocking: !isWindow && typeof Atomics !== 'undefined' && typeof Atomics.wait === 'function',
+    blocking:
+      !!workerScope() && typeof Atomics !== 'undefined' && typeof Atomics.wait === 'function',
     asyncWait: typeof Atomics !== 'undefined' && typeof Atomics.waitAsync === 'function',
     parallelism: typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1,
   }
