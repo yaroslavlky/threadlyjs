@@ -5,6 +5,8 @@ import {
   parentTransport,
   type WorkerSource,
 } from '@threadly/runtime'
+import { actorHandler, type Constructor } from './actor.js'
+export { actor, bindActor, type Remote } from './actor.js'
 import { decodeCall, pack, unpack, snapshotCaptures } from './codec.js'
 
 export { capabilities, type WorkerSource }
@@ -25,14 +27,17 @@ export {
 type Callable = (...args: never[]) => unknown
 type Source = string | (() => Worker)
 type Captures = ReturnType<typeof snapshotCaptures>
-export interface Entry<F extends Callable> {
+export interface Entry<F extends Callable | Constructor> {
   readonly source: WorkerSource
   readonly key: string
   readonly signature?: F
 }
 export type Task<F extends Callable> = (...args: Parameters<F>) => Promise<Awaited<ReturnType<F>>>
 
-export function entry<F extends Callable>(source: WorkerSource, key: string): Entry<F> {
+export function entry<F extends Callable | Constructor>(
+  source: WorkerSource,
+  key: string,
+): Entry<F> {
   if (!(source instanceof URL || typeof source === 'function') || !key)
     throw new TypeError('Expected a worker URL or factory and task name')
   return Object.freeze({ source, key })
@@ -91,20 +96,31 @@ export function bindTask(source: WorkerSource, key: string, values: unknown[]) {
 }
 
 type Factory = (...captures: never[]) => Callable
-export function expose(tasks: Record<string, Factory>) {
+export function expose(
+  tasks: Record<string, Factory>,
+  actors: Record<string, (...captures: never[]) => Constructor> = {},
+) {
   const handlers = Object.create(null) as Record<string, (input: unknown) => unknown>
   for (const [key, factory] of Object.entries(tasks)) {
-    if (typeof factory !== 'function') throw new TypeError('Invalid task factory: ' + key)
+    if (key.startsWith('actor:') || typeof factory !== 'function')
+      throw new TypeError('Invalid task factory: ' + key)
     handlers[key] = async (input) => {
       const { captures, args } = decodeCall(input)
       const handler = Reflect.apply(factory, undefined, captures)
       return pack([await Reflect.apply(handler, undefined, args)])
     }
   }
+  for (const [key, factory] of Object.entries(actors)) {
+    if (!key || typeof factory !== 'function') throw new TypeError('Invalid actor factory')
+    handlers['actor:' + key] = actorHandler(factory)
+  }
   return serve(parentTransport(), handlers)
 }
 
-export function register(tasks: Record<string, Callable>) {
+export function register(
+  tasks: Record<string, Callable>,
+  actors: Record<string, Constructor> = {},
+) {
   return expose(
     Object.fromEntries(
       Object.entries(tasks).map(([key, handler]) => {
@@ -112,5 +128,6 @@ export function register(tasks: Record<string, Callable>) {
         return [key, () => handler]
       }),
     ),
+    Object.fromEntries(Object.entries(actors).map(([key, ctor]) => [key, () => ctor])),
   )
 }

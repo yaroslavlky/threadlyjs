@@ -524,10 +524,10 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Keep mutable class state on one worker. **Prerequisites.** MVP-005.
 
-- [ ] ACT-001 Register an explicit class and method allowlist, construct remotely and return a generation-bound handle.
-- [ ] ACT-002 (ACT-001) Implement a typed method proxy and affinity routing. Reject reserved names and forged or stale handles.
-- [ ] ACT-003 (ACT-002) Serialize async calls through a bounded mailbox. Test ordering through rejection and prevent self-deadlock.
-- [ ] ACT-004 (ACT-003) Drain on disposal and invalidate on owner death. Release affinity and test concurrent disposal.
+- [x] ACT-001 Register an explicit class and method allowlist, construct remotely and return a generation-bound handle.
+- [x] ACT-002 (ACT-001) Implement a typed method proxy and affinity routing. Reject reserved names and forged or stale handles.
+- [x] ACT-003 (ACT-002) Serialize async calls through a bounded mailbox. Test ordering through rejection and prevent self-deadlock.
+- [x] ACT-004 (ACT-003) Drain on disposal and invalidate on owner death. Release affinity and test concurrent disposal.
 
 **Deliverables.** Actor protocol and Counter example. **Acceptance.** Concurrent increments return unique ordered values per mailbox, independent actors retain separate state. **Tests.** Receiver binding, construction failure, worker loss, disposal and overload. **Risk.** Head-of-line blocking or leaked pinned workers. **Done when** repeated create/dispose cycles release all handles.
 
