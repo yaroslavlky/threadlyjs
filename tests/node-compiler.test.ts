@@ -23,15 +23,22 @@ test('Node workers update one captured JSON document in parallel', async () => {
   try {
     await writeFile(
       file,
-      `import { thread, shared, shutdown } from 'threadly'
-const document = shared.json({ count: 0 })
-const increment = thread((iterations: number) => {
-  for (let i = 0; i < iterations; i++) document.update(draft => { draft.count++ })
-})
-await Promise.all(Array.from({ length: 3 }, () => increment(500)))
-console.log(JSON.stringify(document.read()))
-await shutdown()
-`,
+      `
+        import { thread, shared, shutdown } from 'threadly'
+
+        const document = shared.json({ count: 0 })
+        const increment = thread((iterations: number) => {
+          for (let i = 0; i < iterations; i++) {
+            document.update((draft) => {
+              draft.count++
+            })
+          }
+        })
+
+        await Promise.all(Array.from({ length: 3 }, () => increment(500)))
+        console.log(JSON.stringify(document.read()))
+        await shutdown()
+      `,
     )
     const { stdout } = await node(process.execPath, ['--import', loader, file], {
       timeout: 15000,
@@ -52,12 +59,12 @@ test('Node modes preserve relative imports, mapped frames and ESM paths with spa
       `import { thread, shutdown } from 'threadly'
 import { factor } from './factor.mjs'
 import { isMainThread } from 'node:worker_threads'
-const calculate = thread((a:number) => {
-  if (a===0) throw new Error('test')
-  return { value:a * factor, isMainThread }
+const calculate = thread((a: number) => {
+  if (a === 0) throw new Error('test')
+  return { value: a * factor, isMainThread }
 })
-const stack = await calculate(0).catch(error=>error.stack)
-console.log(JSON.stringify({...await calculate(4),stack}))
+const stack = await calculate(0).catch((error) => error.stack)
+console.log(JSON.stringify({ ...(await calculate(4)), stack }))
 await shutdown()
 `,
     )

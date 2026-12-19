@@ -14,6 +14,15 @@ export default defineConfig(
   ]),
   js.configs.recommended,
   {
+    files: ['packages/**/*.ts', 'tests/**/*.{ts,mjs}', 'examples/**/*.ts'],
+    rules: {
+      curly: ['error', 'multi-line', 'consistent'],
+      'no-else-return': 'warn',
+      'no-nested-ternary': 'warn',
+      'max-depth': ['warn', 4],
+    },
+  },
+  {
     files: ['benchmarks/**/*.mjs', 'tests/runtimes/*.mjs'],
     languageOptions: {
       globals: {

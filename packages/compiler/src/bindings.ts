@@ -152,6 +152,7 @@ function captureKind(binding: Binding, read: NodePath): CaptureKind | undefined 
   const init = binding.path.get('init') as NodePath
   const kind = initializerKind(init)
   if (kind) return kind
+
   const shape = literalShape(init)
   if (
     shape instanceof Map &&
@@ -163,6 +164,26 @@ function captureKind(binding: Binding, read: NodePath): CaptureKind | undefined 
   }
 }
 
+function isSharedFactory(callee: NodePath): boolean {
+  if (callee.isIdentifier()) {
+    const api = threadlyImport(callee.scope.getBinding(callee.node.name))
+    return api === 'shared' || api === 'fixed' || api === 'mutex'
+  }
+
+  if (
+    !callee.isMemberExpression() ||
+    callee.node.computed ||
+    !t.isIdentifier(callee.node.property, { name: 'json' })
+  ) {
+    return false
+  }
+
+  const object = unwrap(callee.get('object') as NodePath)
+  return (
+    object.isIdentifier() && threadlyImport(object.scope.getBinding(object.node.name)) === 'shared'
+  )
+}
+
 function initializerKind(path: NodePath): CaptureKind | undefined {
   path = unwrap(path)
   if (path.isIdentifier()) {
@@ -170,44 +191,27 @@ function initializerKind(path: NodePath): CaptureKind | undefined {
     if (binding) return captureKind(binding, path)
     if (['undefined', 'NaN', 'Infinity'].includes(path.node.name)) return 'primitive'
   }
-  if (path.isCallExpression()) {
-    const callee = unwrap(path.get('callee'))
-    if (
-      callee.isIdentifier() &&
-      ['shared', 'fixed', 'mutex'].includes(
-        threadlyImport(callee.scope.getBinding(callee.node.name)) ?? '',
-      )
-    ) {
-      return 'shared'
-    }
-    if (
-      callee.isMemberExpression() &&
-      !callee.node.computed &&
-      t.isIdentifier(callee.node.property, { name: 'json' })
-    ) {
-      const object = unwrap(callee.get('object') as NodePath)
-      if (
-        object.isIdentifier() &&
-        threadlyImport(object.scope.getBinding(object.node.name)) === 'shared'
-      ) {
-        return 'shared'
-      }
-    }
+
+  if (path.isCallExpression() && isSharedFactory(unwrap(path.get('callee')))) {
+    return 'shared'
   }
+
   if (
     path.isStringLiteral() ||
     path.isNumericLiteral() ||
     path.isBigIntLiteral() ||
     path.isBooleanLiteral() ||
     path.isNullLiteral()
-  )
+  ) {
     return 'primitive'
+  }
   if (
     path.isUnaryExpression() &&
     path.node.operator !== 'delete' &&
     initializerKind(path.get('argument')) === 'primitive'
-  )
+  ) {
     return 'primitive'
+  }
   if (
     (path.isBinaryExpression() || path.isLogicalExpression()) &&
     initializerKind(path.get('left') as NodePath) === 'primitive' &&
@@ -239,7 +243,7 @@ function typePosition(path: NodePath, root: NodePath): boolean {
   return Boolean(path.findParent((parent) => inside(parent, root) && parent.isTSType()))
 }
 
-function staticKey(node: t.Node, computed: boolean): string | undefined {
+export function staticKey(node: t.Node, computed: boolean): string | undefined {
   if (!computed && t.isIdentifier(node)) return node.name
   if (t.isStringLiteral(node) || t.isNumericLiteral(node)) return String(node.value)
 }
@@ -284,8 +288,9 @@ function readsData(reference: NodePath, initial: DataShape): boolean {
       if (
         (!parent.isMemberExpression() && !parent.isOptionalMemberExpression()) ||
         path.key !== 'object'
-      )
+      ) {
         return false
+      }
       const key = staticKey(parent.node.property, parent.node.computed)
       const field = key === undefined ? undefined : shape.get(key)
       if (field === undefined) return false
@@ -334,8 +339,9 @@ function writtenIdentifiers(target: t.Node): t.Identifier[] {
   if (t.isIdentifier(target)) return [target]
   if (t.isAssignmentPattern(target)) return writtenIdentifiers(target.left)
   if (t.isRestElement(target)) return writtenIdentifiers(target.argument)
-  if (t.isArrayPattern(target))
+  if (t.isArrayPattern(target)) {
     return target.elements.flatMap((element) => (element ? writtenIdentifiers(element) : []))
+  }
   if (t.isObjectPattern(target)) {
     return target.properties.flatMap((property) =>
       writtenIdentifiers(t.isRestElement(property) ? property.argument : property.value),
@@ -347,9 +353,56 @@ function writtenIdentifiers(target: t.Node): t.Identifier[] {
     t.isTSTypeAssertion(target) ||
     t.isTSNonNullExpression(target) ||
     t.isParenthesizedExpression(target)
-  )
+  ) {
     return writtenIdentifiers(target.expression)
+  }
   return []
+}
+
+function isSharedReference(
+  path: NodePath,
+  root: NodePath,
+  call: NodePath,
+  seen = new Set<Binding>(),
+): boolean {
+  path = unwrap(path)
+  if (path.isMemberExpression() || path.isOptionalMemberExpression()) {
+    return isSharedReference(path.get('object') as NodePath, root, call, seen)
+  }
+  if (!path.isIdentifier()) return initializerKind(path) === 'shared'
+  const binding = path.scope.getBinding(path.node.name)
+  if (!binding || seen.has(binding)) return false
+  if (!inside(binding.path, root)) return captureKind(binding, call) === 'shared'
+  if (
+    !binding.constant ||
+    binding.kind !== 'const' ||
+    !binding.path.isVariableDeclarator() ||
+    !t.isIdentifier(binding.path.node.id) ||
+    !binding.path.node.init
+  ) {
+    return false
+  }
+  seen.add(binding)
+  return isSharedReference(binding.path.get('init') as NodePath, root, call, seen)
+}
+
+function hasLocalPrivateField(path: NodePath<t.PrivateName>, root: NodePath) {
+  let owner = path.findParent((parent) => parent.isClass())
+  while (owner && inside(owner, root)) {
+    if (
+      owner.isClass() &&
+      owner.node.body.body.some(
+        (member) =>
+          'key' in member &&
+          t.isPrivateName(member.key) &&
+          member.key.id.name === path.node.id.name,
+      )
+    ) {
+      return true
+    }
+    owner = owner.findParent((parent) => parent.isClass())
+  }
+  return false
 }
 
 export function collectCaptures(
@@ -359,41 +412,24 @@ export function collectCaptures(
   fail: (node: t.Node, reason: string) => never,
 ): t.Identifier[] {
   const captures = new Map<Binding, t.Identifier>()
+
   const checkWrite = (path: NodePath, target: t.Node) => {
     for (const identifier of writtenIdentifiers(target)) {
       const binding = path.scope.getBinding(identifier.name)
-      if (!binding || !inside(binding.path, root))
+      if (!binding || !inside(binding.path, root)) {
         fail(identifier, `Cannot write to outer binding "${identifier.name}".`)
+      }
     }
-  }
-
-  function isSharedReference(path: NodePath, seen = new Set<Binding>()): boolean {
-    path = unwrap(path)
-    if (path.isMemberExpression() || path.isOptionalMemberExpression())
-      return isSharedReference(path.get('object') as NodePath, seen)
-    if (!path.isIdentifier()) return initializerKind(path) === 'shared'
-    const binding = path.scope.getBinding(path.node.name)
-    if (!binding || seen.has(binding)) return false
-    if (!inside(binding.path, root)) return captureKind(binding, call) === 'shared'
-    if (
-      !binding.constant ||
-      binding.kind !== 'const' ||
-      !binding.path.isVariableDeclarator() ||
-      !t.isIdentifier(binding.path.node.id) ||
-      !binding.path.node.init
-    )
-      return false
-    seen.add(binding)
-    return isSharedReference(binding.path.get('init') as NodePath, seen)
   }
 
   function checkCompound(target: NodePath) {
     const path = unwrap(target)
-    if (path.isMemberExpression() && isSharedReference(path.get('object')))
+    if (path.isMemberExpression() && isSharedReference(path.get('object'), root, call)) {
       fail(
         target.node,
         'Compound updates on shared fields are not atomic. Use atomic operations or an explicit synchronized helper.',
       )
+    }
   }
 
   root.traverse({
@@ -422,17 +458,25 @@ export function collectCaptures(
         ) {
           fail(path.node, `Type-only import "${name}" cannot be used as a worker value.`)
         }
+
         const api = threadlyImport(binding)
-        if (api === 'thread' || api === 'actor')
+        if (api === 'thread' || api === 'actor') {
           fail(path.node, `Cannot use "${api}" inside an extracted worker.`)
+        }
+
         let specifiers = imports.get(declaration)
-        if (!specifiers) imports.set(declaration, (specifiers = new Set()))
+        if (!specifiers) {
+          specifiers = new Set()
+          imports.set(declaration, specifiers)
+        }
         specifiers.add(imported.node)
         return
       }
+
       if (captures.has(binding)) return
-      if (call.scope.getBinding(name) !== binding)
+      if (call.scope.getBinding(name) !== binding) {
         fail(path.node, `Cannot capture "${name}" through a shadowed binding at the actor call.`)
+      }
       if (!captureKind(binding, call)) {
         fail(
           path.node,
@@ -441,6 +485,7 @@ export function collectCaptures(
       }
       captures.set(binding, path.node)
     },
+
     AssignmentExpression(path) {
       checkWrite(path, path.node.left)
       if (path.node.operator !== '=') checkCompound(path.get('left'))
@@ -455,42 +500,36 @@ export function collectCaptures(
     ForOfStatement(path) {
       checkWrite(path, path.node.left)
     },
+
     ThisExpression(path) {
-      if (!localReceiver(path, root, false))
+      if (!localReceiver(path, root, false)) {
         fail(path.node, 'Cannot capture lexical this. Pass an explicit argument.')
+      }
     },
     Super(path) {
       fail(path.node, 'Cannot extract a reference to super.')
     },
     PrivateName(path) {
-      let owner = path.findParent((parent) => parent.isClass())
-      while (owner && inside(owner, root)) {
-        if (
-          owner.isClass() &&
-          owner.node.body.body.some(
-            (member) =>
-              'key' in member &&
-              t.isPrivateName(member.key) &&
-              member.key.id.name === path.node.id.name,
-          )
-        )
-          return
-        owner = owner.findParent((parent) => parent.isClass())
+      if (!hasLocalPrivateField(path, root)) {
+        fail(path.node, 'Cannot capture a private class field.')
       }
-      fail(path.node, 'Cannot capture a private class field.')
     },
     ImportExpression(path) {
       fail(path.node, 'Dynamic imports are unsupported in extracted workers. Use a static import.')
     },
+
     MetaProperty(path) {
-      if (path.node.meta.name === 'import')
+      if (path.node.meta.name === 'import') {
         fail(path.node, 'Cannot extract import.meta from the host module.')
-      if (path.node.meta.name === 'new' && !localReceiver(path, root, false))
+      }
+      if (path.node.meta.name === 'new' && !localReceiver(path, root, false)) {
         fail(path.node, 'Cannot capture lexical new.target.')
+      }
     },
     'JSXElement|JSXFragment'(path) {
       fail(path.node, 'JSX is unsupported in extracted workers.')
     },
   })
+
   return [...captures.values()]
 }

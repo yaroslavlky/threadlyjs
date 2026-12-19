@@ -54,14 +54,17 @@ it.each(['webpack', 'rspack'] as const)(
     ) => {
       const finish = complete
       complete = undefined
-      if (error) finish?.(error)
-      else if (!stats || stats.hasErrors())
+      if (error) {
+        finish?.(error)
+      } else if (!stats || stats.hasErrors()) {
         finish?.(
           new Error(
             stats?.toString({ all: false, errors: true }) ?? 'Missing compilation statistics',
           ),
         )
-      else finish?.()
+      } else {
+        finish?.()
+      }
     }
     const watcher = compiler.watch({ aggregateTimeout: 25 }, onBuild)
     try {

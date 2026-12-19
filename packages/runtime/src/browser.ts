@@ -17,8 +17,9 @@ function workerScope() {
     typeof scope.postMessage === 'function' &&
     typeof scope.addEventListener === 'function' &&
     typeof scope.close === 'function'
-  )
+  ) {
     return scope
+  }
 }
 
 export function createTransport(source: WorkerSource): Transport {

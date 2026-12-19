@@ -24,9 +24,11 @@ type Value =
 function checkData(value: unknown, seen: Set<object>) {
   if (typeof value !== 'object' || value === null || seen.has(value)) return
   seen.add(value)
-  if (describe(value) || describeMutex(value) || describeFixed(value) || describeJson(value))
+  if (describe(value) || describeMutex(value) || describeFixed(value) || describeJson(value)) {
     throw new TypeError('Pass shared handles as direct arguments')
+  }
   if (ArrayBuffer.isView(value)) return
+
   if (value instanceof Map) {
     Map.prototype.forEach.call(value, (item: unknown, key: unknown) => {
       checkData(key, seen)
@@ -37,7 +39,9 @@ function checkData(value: unknown, seen: Set<object>) {
   } else {
     const keys = new Set(Object.keys(value))
     if (value instanceof Error) {
-      for (const key of ['cause', 'errors']) if (Object.hasOwn(value, key)) keys.add(key)
+      for (const key of ['cause', 'errors']) {
+        if (Object.hasOwn(value, key)) keys.add(key)
+      }
     }
     for (const key of keys) {
       const field = Object.getOwnPropertyDescriptor(value, key)
@@ -69,8 +73,9 @@ function envelope(value: unknown): [string, unknown] {
   if (!value || typeof value !== 'object') throw new TypeError('Invalid encoded task value')
   const keys = Reflect.ownKeys(value)
   const key = keys[0]
-  if (keys.length !== 1 || typeof key !== 'string')
+  if (keys.length !== 1 || typeof key !== 'string') {
     throw new TypeError('Invalid task value envelope')
+  }
   const field = Object.getOwnPropertyDescriptor(value, key)
   if (!field?.enumerable || !('value' in field)) throw new TypeError('Invalid task value field')
   return [key, field.value as unknown]
@@ -78,31 +83,39 @@ function envelope(value: unknown): [string, unknown] {
 
 export function unpack(values: unknown): unknown[] {
   if (!Array.isArray(values)) throw new TypeError('Expected encoded task arguments')
+
   // Buffer identity is meaningful within this decoded graph.
   const restore = createRestorer()
   const handles = new Map<unknown, { tag: string; handle: object }>()
   const buffers = new Map<SharedArrayBuffer, object>()
+
   return Array.from(values, (value: unknown) => {
     const [tag, data] = envelope(value)
     if (tag === 'record') return restore(data as Descriptor)
-    if (tag === 'json' || tag === 'fixed' || tag === 'mutex') {
-      const cached = handles.get(data)
-      if (cached?.tag === tag) return cached.handle
-      const wrapper =
-        tag === 'json'
-          ? restoreJson(data as JsonDescriptor, capabilities())
-          : tag === 'fixed'
-            ? restoreFixed(data as FixedDescriptor)
-            : restoreMutex(data as MutexDescriptor)
-      const descriptor = describeJson(wrapper) ?? describeFixed(wrapper) ?? describeMutex(wrapper)
-      if (!descriptor) throw new TypeError('Invalid shared handle')
-      const handle = buffers.get(descriptor.buffer) ?? wrapper
-      buffers.set(descriptor.buffer, handle)
-      handles.set(data, { tag, handle })
-      return handle
-    }
     if (tag === 'copy') return data
-    throw new TypeError('Unknown task argument encoding')
+    if (tag !== 'json' && tag !== 'fixed' && tag !== 'mutex') {
+      throw new TypeError('Unknown task argument encoding')
+    }
+
+    const cached = handles.get(data)
+    if (cached?.tag === tag) return cached.handle
+
+    let wrapper: object
+    if (tag === 'json') {
+      wrapper = restoreJson(data as JsonDescriptor, capabilities())
+    } else if (tag === 'fixed') {
+      wrapper = restoreFixed(data as FixedDescriptor)
+    } else {
+      wrapper = restoreMutex(data as MutexDescriptor)
+    }
+
+    const descriptor = describeJson(wrapper) ?? describeFixed(wrapper) ?? describeMutex(wrapper)
+    if (!descriptor) throw new TypeError('Invalid shared handle')
+
+    const handle = buffers.get(descriptor.buffer) ?? wrapper
+    buffers.set(descriptor.buffer, handle)
+    handles.set(data, { tag, handle })
+    return handle
   })
 }
 
@@ -121,6 +134,7 @@ export function unpackResult(result: unknown, inputs: readonly Value[]): unknown
   if (!Array.isArray(result) || result.length !== 1) throw new TypeError('Expected one task result')
   const [tag, data] = envelope(result[0])
   if (tag !== 'input') return unpack(result)[0]
+
   const input =
     typeof data === 'number' && Number.isSafeInteger(data) && data >= 0 && data < inputs.length
       ? inputs[data]
@@ -138,6 +152,7 @@ export function snapshotCaptures(values: unknown[]) {
 
 export function decodeCall(input: unknown) {
   if (!input || typeof input !== 'object') throw new TypeError('Invalid task payload')
+
   const encoded: unknown = Object.getOwnPropertyDescriptor(input, 'values')?.value
   const count: unknown = Object.getOwnPropertyDescriptor(input, 'count')?.value
   if (
@@ -149,6 +164,7 @@ export function decodeCall(input: unknown) {
   ) {
     throw new TypeError('Invalid task payload')
   }
+
   const values = unpack(encoded)
   return { captures: values.slice(0, count), args: values.slice(count) }
 }

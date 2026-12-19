@@ -1,31 +1,55 @@
 import type { Transport } from './transport.js'
 
 const version = 1
+const maxFrames = 10
+const maxStackLength = 16_384
 
-function frame(value: unknown): value is Record<string, unknown> {
+function isProtocolFrame(value: unknown): value is Record<string, unknown> {
   return (
     typeof value === 'object' && value !== null && 'version' in value && value.version === version
   )
 }
 
-function failure(reason: unknown) {
+function stackLocations(stack: unknown) {
+  if (typeof stack !== 'string') return []
+
+  // Preserve mapped locations without exposing absolute worker paths.
+  const locations: string[] = []
+  for (const line of stack.slice(0, maxStackLength).split('\n')) {
+    const location = /([^/\\()\s]+:\d+:\d+)\)?$/.exec(line)
+    if (location?.[1]) locations.push(location[1])
+    if (locations.length === maxFrames) break
+  }
+  return locations
+}
+
+function deserializeError(name: string, message: string, frames: unknown) {
+  const error = new Error(message)
+  error.name = name
+  if (frames === undefined) return error
+
+  if (!Array.isArray(frames) || frames.length > maxFrames) return
+  const valid = frames.every(
+    (frame) =>
+      typeof frame === 'string' &&
+      frame.length <= maxStackLength &&
+      /^[^/\\()\s]+:\d+:\d+$/.test(frame),
+  )
+  if (!valid) return
+
+  if (frames.length) {
+    error.stack = `${name}: ${message}\n    at worker ${frames.join('\n    at worker ')}`
+  }
+  return error
+}
+
+function serializeError(reason: unknown) {
   try {
     if (reason instanceof Error) {
       return {
         name: String(reason.name).slice(0, 128),
         message: String(reason.message).slice(0, 4096),
-        // Preserve mapped locations without exposing absolute worker paths.
-        frames:
-          typeof reason.stack === 'string'
-            ? reason.stack
-                .slice(0, 16384)
-                .split('\n')
-                .flatMap((line) => {
-                  const location = /([^/\\()\s]+:\d+:\d+)\)?$/.exec(line)
-                  return location ? [location[1]] : []
-                })
-                .slice(0, 10)
-            : [],
+        frames: stackLocations(reason.stack),
       }
     }
     return { name: 'Error', message: String(reason).slice(0, 4096) }
@@ -42,18 +66,25 @@ export function serve(
   for (const [key, handler] of registry) {
     if (!key || typeof handler !== 'function') throw new TypeError('Invalid registry entry: ' + key)
   }
-  let last = 0
+
+  let lastRequestId = 0
   let active: AbortController | undefined
+
   const stop = port.listen(
     async (request) => {
-      if (frame(request) && request.type === 'cancel' && last > 0 && request.id === last) {
+      if (
+        isProtocolFrame(request) &&
+        request.type === 'cancel' &&
+        lastRequestId > 0 &&
+        request.id === lastRequestId
+      ) {
         active?.abort()
         return
       }
       if (
-        !frame(request) ||
+        !isProtocolFrame(request) ||
         request.type !== 'run' ||
-        request.id !== last + 1 ||
+        request.id !== lastRequestId + 1 ||
         typeof request.key !== 'string' ||
         !('input' in request) ||
         active
@@ -61,7 +92,8 @@ export function serve(
         port.post({ version, type: 'fault' })
         return
       }
-      const id = ++last
+
+      const id = ++lastRequestId
       active = new AbortController()
       try {
         const handler = registry.get(request.key)
@@ -70,13 +102,14 @@ export function serve(
         port.post({ version, type: 'result', id, value })
       } catch (reason) {
         // This also handles a successful result that could not be cloned.
-        port.post({ version, type: 'error', id, ...failure(reason) })
+        port.post({ version, type: 'error', id, ...serializeError(reason) })
       } finally {
         active = undefined
       }
     },
     () => port.post({ version, type: 'fault' }),
   )
+
   port.post({ version, type: 'ready', keys: [...registry.keys()] })
   return stop
 }
@@ -107,27 +140,21 @@ export class Connection {
 
   private receive(message: unknown) {
     if (this.failure) return
-    if (!frame(message)) return this.invalid()
+    if (!isProtocolFrame(message)) return this.invalid()
+
     if (message.type === 'ready' && !this.registry) {
-      const { keys } = message
-      if (
-        !Array.isArray(keys) ||
-        !keys.every((key) => typeof key === 'string' && key.length > 0) ||
-        new Set(keys).size !== keys.length
-      )
-        return this.invalid()
-      this.registry = new Set(keys)
-      clearTimeout(this.startup)
-      this.ready.resolve()
-      return
+      return this.acceptRegistry(message.keys)
     }
+
     if (
       typeof message.id !== 'number' ||
       !Number.isSafeInteger(message.id) ||
       message.id < 1 ||
       message.id > this.sequence
-    )
+    ) {
       return this.invalid()
+    }
+
     if (message.type === 'result' && 'value' in message) {
       if (message.id < this.sequence || !this.pending) return
       this.pending.resolve(message.value)
@@ -137,31 +164,27 @@ export class Connection {
       typeof message.message === 'string'
     ) {
       if (message.id < this.sequence || !this.pending) return
-      const error = new Error(message.message)
-      error.name = message.name
-      if (message.frames !== undefined) {
-        if (
-          !Array.isArray(message.frames) ||
-          message.frames.length > 10 ||
-          !message.frames.every(
-            (frame) =>
-              typeof frame === 'string' &&
-              frame.length <= 16384 &&
-              /^[^/\\()\s]+:\d+:\d+$/.test(frame),
-          )
-        )
-          return this.invalid()
-        if (message.frames.length)
-          error.stack =
-            error.name +
-            ': ' +
-            error.message +
-            '\n    at worker ' +
-            message.frames.join('\n    at worker ')
-      }
+      const error = deserializeError(message.name, message.message, message.frames)
+      if (!error) return this.invalid()
       this.pending.reject(error)
-    } else return this.invalid()
+    } else {
+      return this.invalid()
+    }
+
     this.pending = undefined
+  }
+
+  private acceptRegistry(keys: unknown) {
+    if (!Array.isArray(keys) || !keys.every((key) => typeof key === 'string' && key.length > 0)) {
+      return this.invalid()
+    }
+
+    const registry = new Set<string>(keys)
+    if (registry.size !== keys.length) return this.invalid()
+
+    this.registry = registry
+    clearTimeout(this.startup)
+    this.ready.resolve()
   }
 
   private invalid() {
@@ -179,6 +202,7 @@ export class Connection {
     if (this.failure) throw this.failure
     if (!this.registry?.has(key)) throw new Error('Unknown task: ' + key)
     if (this.pending) throw new Error('Worker already busy')
+
     const pending = Promise.withResolvers<unknown>()
     this.pending = pending
     try {
@@ -188,6 +212,7 @@ export class Connection {
       this.pending = undefined
       throw error
     }
+
     return pending.promise
   }
 

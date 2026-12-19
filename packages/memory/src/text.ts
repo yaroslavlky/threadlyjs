@@ -46,8 +46,9 @@ export function publishText(
 ): void {
   const { words, bytes } = storage
   const version = Atomics.load(words, versionIndex)
-  if (version < 0 || version === maxVersion)
+  if (version < 0 || version === maxVersion) {
     throw new RangeError('UTF-8 publication version exhausted')
+  }
   const next = version + 1
   const start = offset + (next % 2) * layout.stride
   for (const [index, byte] of encoded.entries()) {

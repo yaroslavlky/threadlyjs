@@ -124,6 +124,39 @@ function compileSchema(input: unknown): { layout: RecordLayout; schema: FixedSch
   const ancestors = new Set<object>()
   let nodes = 0
 
+  function compileRecord(
+    value: object,
+    keys: (string | symbol)[],
+    depth: number,
+  ): { layout: RecordLayout; schema: FixedSchema } {
+    checkedSize(keys.length, maxNodes, 'Invalid fixed record field count')
+    const names = keys
+      .map((key) => {
+        if (!isFieldName(key) || key.length > 256) throw new TypeError('Invalid fixed field name')
+        return key
+      })
+      .sort()
+
+    const schema: Record<string, FixedSchema | ScalarSchema | ArraySchema> = Object.create(null)
+    const fields: RecordLayout['fields'][number][] = []
+    let bytes = 0
+    let alignment: 4 | 8 = 4
+
+    for (const name of names) {
+      const field = compile(dataValue(value, name), depth + 1)
+      const offset = align(bytes, field.layout.alignment)
+      bytes = checkedSize(offset + field.layout.bytes, maxDataBytes, 'Fixed layout is too large')
+      if (field.layout.alignment === 8) alignment = 8
+      fields.push({ name, offset, layout: field.layout })
+      schema[name] = field.schema
+    }
+
+    return {
+      layout: { kind: 'record', fields, bytes: align(bytes, alignment), alignment },
+      schema,
+    }
+  }
+
   function compile(
     value: unknown,
     depth: number,
@@ -132,25 +165,32 @@ function compileSchema(input: unknown): { layout: RecordLayout; schema: FixedSch
     schema: FixedSchema | ArraySchema | ScalarSchema
   } {
     if (++nodes > maxNodes || depth > maxDepth) throw new RangeError('Fixed schema is too complex')
+
     if (value === 'bool' || value === 'i32' || value === 'f32') {
       return { layout: { kind: value, bytes: 4, alignment: 4 }, schema: value }
     }
+
     if (value === 'i64' || value === 'f64') {
-      if (typeof BigInt64Array !== 'function')
+      if (typeof BigInt64Array !== 'function') {
         throw new Error('Fixed 64-bit fields require BigInt64Array')
+      }
       return { layout: { kind: value, bytes: 8, alignment: 8 }, schema: value }
     }
-    if (typeof value !== 'object' || value === null)
+
+    if (typeof value !== 'object' || value === null) {
       throw new TypeError('Invalid fixed schema node')
+    }
     const prototype: unknown = Object.getPrototypeOf(value)
     if (prototype !== Object.prototype && prototype !== null) {
       throw new TypeError('Expected a plain fixed schema node')
     }
+
     if (ancestors.has(value)) throw new TypeError('Fixed schema cannot contain cycles')
     ancestors.add(value)
     try {
       const keys = Reflect.ownKeys(value)
       const kind = keys.includes('kind') ? dataValue(value, 'kind') : undefined
+
       if (kind === 'utf8') {
         if (keys.length !== 2) throw new TypeError('Unexpected UTF-8 schema property')
         const capacity = checkedSize(
@@ -164,6 +204,7 @@ function compileSchema(input: unknown): { layout: RecordLayout; schema: FixedSch
           schema: { kind, bytes: capacity },
         }
       }
+
       if (kind === 'array') {
         if (keys.length !== 3) throw new TypeError('Unexpected array schema property')
         const length = checkedSize(
@@ -180,29 +221,7 @@ function compileSchema(input: unknown): { layout: RecordLayout; schema: FixedSch
         }
       }
 
-      checkedSize(keys.length, maxNodes, 'Invalid fixed record field count')
-      const names = keys
-        .map((key) => {
-          if (!isFieldName(key) || key.length > 256) throw new TypeError('Invalid fixed field name')
-          return key
-        })
-        .sort()
-      const schema: Record<string, FixedSchema | ScalarSchema | ArraySchema> = Object.create(null)
-      const fields: RecordLayout['fields'][number][] = []
-      let bytes = 0
-      let alignment: 4 | 8 = 4
-      for (const name of names) {
-        const field = compile(dataValue(value, name), depth + 1)
-        const offset = align(bytes, field.layout.alignment)
-        bytes = checkedSize(offset + field.layout.bytes, maxDataBytes, 'Fixed layout is too large')
-        if (field.layout.alignment === 8) alignment = 8
-        fields.push({ name, offset, layout: field.layout })
-        schema[name] = field.schema
-      }
-      return {
-        layout: { kind: 'record', fields, bytes: align(bytes, alignment), alignment },
-        schema,
-      }
+      return compileRecord(value, keys, depth)
     } finally {
       ancestors.delete(value)
     }
@@ -221,6 +240,7 @@ function writeText(storage: Storage, layout: TextLayout, offset: number, value: 
   if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(encoded) !== value) {
     throw new TypeError('Fixed UTF-8 field requires a well-formed string')
   }
+
   const { words } = storage
   const writerIndex = offset / 4
   if (Atomics.compareExchange(words, writerIndex, 0, 1) !== 0) {
@@ -314,6 +334,7 @@ function makeNested(storage: Storage, layout: RecordLayout | ArrayLayout, base: 
     }
     return Object.preventExtensions(wrapper)
   }
+
   const { element, length, stride } = layout
   const address = (index: number) => {
     if (!Number.isInteger(index) || index < 0 || index >= length) {
@@ -328,6 +349,7 @@ function makeNested(storage: Storage, layout: RecordLayout | ArrayLayout, base: 
       set: (index: number, value: unknown) => writeLeaf(storage, element, address(index), value),
     })
   }
+
   const cache = new Map<number, object>()
   return Object.freeze({
     length,
@@ -366,10 +388,12 @@ export function fixed<const S extends FixedSchema>(schema: S): Fixed<S> {
   const canonical = JSON.stringify(compiled.schema)
   const metadata = new TextEncoder().encode(canonical)
   checkedSize(metadata.byteLength, maxSchemaBytes, 'Fixed schema metadata is too large')
+
   const offset = align(headerBytes + metadata.byteLength, 8)
   const buffer = new SharedArrayBuffer(align(offset + compiled.layout.bytes, 8))
   new Int32Array(buffer).set([marker, metadata.byteLength, 0, compiled.layout.bytes])
   new Uint8Array(buffer, headerBytes, metadata.byteLength).set(metadata)
+
   return wrapFixed(buffer, compiled.layout, offset, canonical) as Fixed<S>
 }
 
@@ -392,6 +416,7 @@ export function restoreFixed(descriptor: FixedDescriptor): object {
   ) {
     throw new TypeError('Unsupported fixed descriptor format')
   }
+
   const buffer = dataValue(descriptor, 'buffer')
   const length = fixedBufferLength(buffer)
   if (
@@ -401,6 +426,7 @@ export function restoreFixed(descriptor: FixedDescriptor): object {
   ) {
     throw new RangeError('Invalid fixed buffer bounds')
   }
+
   const sharedBuffer = buffer as SharedArrayBuffer
   const header = new Int32Array(sharedBuffer, 0, headerBytes / 4)
   if (Atomics.load(header, 0) !== marker) throw new TypeError('Invalid fixed buffer marker')
@@ -410,17 +436,22 @@ export function restoreFixed(descriptor: FixedDescriptor): object {
     'Invalid fixed metadata length',
   )
   const dataSize = checkedSize(Atomics.load(header, 3), maxDataBytes, 'Invalid fixed data length')
+
   const offset = align(headerBytes + metadataSize, 8)
   if (align(offset + dataSize, 8) !== length) throw new RangeError('Invalid fixed data bounds')
+
   const source = new Uint8Array(sharedBuffer, headerBytes, metadataSize)
   const copy = new Uint8Array(metadataSize)
   for (let index = 0; index < metadataSize; index++) copy[index] = Atomics.load(source, index)
   const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(copy)
-  if (dataValue(descriptor, 'schema') !== raw)
+  if (dataValue(descriptor, 'schema') !== raw) {
     throw new TypeError('Fixed schema does not match buffer')
+  }
+
   const { layout, schema } = compileSchema(JSON.parse(raw) as unknown)
   if (layout.bytes !== dataSize || raw !== JSON.stringify(schema)) {
     throw new TypeError('Invalid canonical fixed schema')
   }
+
   return wrapFixed(sharedBuffer, layout, offset, raw)
 }

@@ -60,8 +60,9 @@ describe('unplugin-threadly', () => {
       const worker = result.output.find(
         (file) => file.type === 'asset' && /threadly-worker.*\.js$/.test(file.fileName),
       )
-      if (host?.type !== 'chunk' || worker?.type !== 'asset')
+      if (host?.type !== 'chunk' || worker?.type !== 'asset') {
         throw new Error('Expected host and worker outputs')
+      }
       const workerCode = worker.source.toString()
       expect(host.code).toContain(`/threadly/${worker.fileName}`)
       expect(host.code).toContain('new Worker(')

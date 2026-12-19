@@ -192,8 +192,9 @@ test.each(['arena', 'free-list'] as const)(
       } else {
         const length = 4 * (1 + (random() % 32))
         let start = 0
-        while (start + length <= capacity && model.subarray(start, start + length).includes(1))
+        while (start + length <= capacity && model.subarray(start, start + length).includes(1)) {
           start += 4
+        }
         if (start + length > capacity) {
           expect(() => allocateBlock(heap, length)).toThrow('out of memory')
         } else {
@@ -290,8 +291,9 @@ test('dynamic player publication is atomic across allocation failure and concurr
   for (const reader of readers) expect((await reader.next()).type).toBe('started')
   for (let id = 2; id <= 30; id++) appendPlayer(heap, { id, score: -id })
   signalGate(gate)
-  for (const reader of readers)
+  for (const reader of readers) {
     expect(await reader.next()).toEqual({ type: 'observed', length: 30 })
+  }
   signalGate(gate, 1)
   for (let id = 31; id <= 60; id++) appendPlayer(heap, { id, score: -id })
   for (const reader of readers) {

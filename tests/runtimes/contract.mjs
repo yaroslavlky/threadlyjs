@@ -81,9 +81,11 @@ try {
   await broken.terminate()
 }
 
-console.log(
-  JSON.stringify({
-    runtime: typeof Bun !== 'undefined' ? 'bun' : typeof Deno !== 'undefined' ? 'deno' : 'node',
-    capabilities: current,
-  }),
-)
+let runtime = 'node'
+if (typeof Bun !== 'undefined') {
+  runtime = 'bun'
+} else if (typeof Deno !== 'undefined') {
+  runtime = 'deno'
+}
+
+console.log(JSON.stringify({ runtime, capabilities: current }))

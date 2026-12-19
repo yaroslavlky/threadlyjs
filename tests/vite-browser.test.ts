@@ -33,13 +33,14 @@ test('built Vite example runs under a project base and CSP with and without isol
         const page = await browser.newPage()
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
-        if (!isolated)
+        if (!isolated) {
           await page.route('**/*', async (route) => {
             const response = await route.fetch()
             const headers = response.headers()
             delete headers['cross-origin-embedder-policy']
             await route.fulfill({ response, headers })
           })
+        }
         await page.goto(server.resolvedUrls!.local[0]!)
         await expect
           .poll(async () => errors[0] ?? (await page.locator('output').textContent()), {

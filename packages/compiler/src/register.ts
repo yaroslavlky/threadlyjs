@@ -9,15 +9,17 @@ registerHooks({
       specifier.startsWith('file:') &&
       specifier.endsWith(workerSuffix) &&
       entry.test(specifier.slice(0, -workerSuffix.length))
-    )
+    ) {
       return { shortCircuit: true, url: specifier }
+    }
     return next(specifier, context)
   },
   load(url, context, next) {
     const worker = url.endsWith(workerSuffix)
     const source = worker ? url.slice(0, -workerSuffix.length) : url
-    if (!source.startsWith('file:') || !entry.test(source) || source.includes('/node_modules/'))
+    if (!source.startsWith('file:') || !entry.test(source) || source.includes('/node_modules/')) {
       return next(url, context)
+    }
     const output = nodeModules(fileURLToPath(source))
     return { shortCircuit: true, format: 'module', source: worker ? output.worker : output.host }
   },

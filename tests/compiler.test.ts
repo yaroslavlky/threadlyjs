@@ -15,7 +15,7 @@ function transform(source: string) {
   return result
 }
 
-describe('compiler', () => {
+describe('entry extraction', () => {
   it('resolves named aliases and lexical scopes while keeping explicit entries intact', () => {
     const source = `
       import { thread as run } from 'threadly'
@@ -25,15 +25,19 @@ describe('compiler', () => {
       const input = -2, multiplier = input * 3
       export const calculate = run((n: number = multiplier) => ({ multiplier, n }))
     `
+
     const result = transform(source)
+
     expect(result.code).toContain('from "./example.ts?threadly&worker"')
     expect(result.code).toContain('run({')
     expect(result.code).toContain('run(() => 123)')
+
     const revision = createHash('sha256').update(source).digest('hex').slice(0, 12)
     expect(result.code).toContain(`_bindTask(_threadlyWorker, "task0_${revision}", [multiplier])`)
     expect(result.workerCode).toContain(`task0_${revision}: multiplier => (n: number = multiplier)`)
     expect(result.workerCode).toContain('multiplier,')
     expect(result.workerCode).not.toContain('local')
+
     expect(transform(source)).toEqual(result)
     expect(transform(source + '// edit').workerCode).not.toContain(`task0_${revision}:`)
   })
@@ -66,6 +70,7 @@ describe('compiler', () => {
         return alias.count
       })
     `)
+
     expect(result.code).toMatch(/"task0_[0-9a-f]{12}", \[state, alias\]/)
     expect(result.workerCode).toContain("import { atomic as ops } from 'threadly'")
     expect(result.workerCode).toContain("import parse from './helper.js'")
@@ -96,6 +101,7 @@ describe('compiler', () => {
       export const inline = actor(class { result() { return step } })
       export const task = thread(() => step)
     `)
+
     expect(code).toMatch(/_bindActor\(_threadlyWorker, "actor0_[0-9a-f]{12}", \[step\], 5\)/)
     expect(code).toMatch(/_bindActor\(_threadlyWorker, "actor1_[0-9a-f]{12}", \[step\]\)/)
     expect(workerCode).toMatch(/actor0_[0-9a-f]{12}: \{\s+create: step => class Counter/)
@@ -106,6 +112,28 @@ describe('compiler', () => {
     expect(workerCode).toMatch(/task0_[0-9a-f]{12}: step => \(\) => step/)
   })
 
+  it('rewrites a task inside an actor constructor argument before binding the actor', () => {
+    const { code, workerCode } = transform(`
+      import { actor, thread } from 'threadly'
+
+      class Counter {
+        constructor(initial) {
+          this.count = initial
+        }
+      }
+
+      export const counter = actor(Counter, await thread(() => 42)())
+    `)
+
+    expect(code).toMatch(
+      /_bindActor\(_threadlyWorker, "actor0_[0-9a-f]{12}", \[\], await _bindTask\(/,
+    )
+    expect(workerCode).toContain('() => 42')
+    expect(workerCode).toContain('class Counter')
+  })
+})
+
+describe('captured values', () => {
   it('passes literal data to the task binding as one capture', () => {
     const result = transform(`
       import { thread } from 'threadly'
@@ -116,6 +144,7 @@ describe('compiler', () => {
         value * options.scale[0] + options['adjustment'].amount + options.scale.length,
       )
     `)
+
     expect(result.code).toMatch(/_bindTask\(_threadlyWorker, "task0_[0-9a-f]{12}", \[options\]\)/)
     expect(result.workerCode).toContain("options['adjustment'].amount")
     expect(result.workerCode).not.toContain('const options')
@@ -125,30 +154,45 @@ describe('compiler', () => {
     const result = transform(`
       import { thread, shared as memory } from 'threadly'
       const document = memory.json({ count: 0 })
-      export const update = thread(() => document.update(draft => { draft.count++ }))
+      export const update = thread(() => {
+        document.update((draft) => {
+          draft.count++
+        })
+      })
     `)
+
     expect(result.code).toMatch(/\[document\]/)
     expect(result.workerCode).toContain('document.update')
-
-    expect(() =>
-      transform(`import { thread } from 'threadly'
-import { shared } from './lookalike.js'
-const document = shared.json({ count: 0 })
-const update = thread(() => document.read())`),
-    ).toThrow('Cannot capture "document"')
-
-    expect(() =>
-      transform(`import { thread, shared } from 'threadly'
-function make(shared) {
-  const document = shared.json({ count: 0 })
-  return thread(() => document.read())
-}`),
-    ).toThrow('Cannot capture "document"')
   })
 
+  it('rejects JSON documents from unrelated imports and shadowed bindings', () => {
+    const lookalike = `
+      import { thread } from 'threadly'
+      import { shared } from './lookalike.js'
+
+      const document = shared.json({ count: 0 })
+      const update = thread(() => document.read())
+    `
+
+    const shadowed = `
+      import { thread, shared } from 'threadly'
+
+      function make(shared) {
+        const document = shared.json({ count: 0 })
+        return thread(() => document.read())
+      }
+    `
+
+    expect(() => transform(lookalike)).toThrow('Cannot capture "document"')
+    expect(() => transform(shadowed)).toThrow('Cannot capture "document"')
+  })
+})
+
+describe('source maps and diagnostics', () => {
   it('maps extracted function lines to the input', () => {
     const source =
       "import { thread } from 'threadly'\nconst run = thread(() => {\n  throw new Error('failed')\n})\n"
+
     const result = transform(source)
     const generated = result.workerCode.split('\n')
     const line = generated.findIndex((text) => text.includes('throw'))
@@ -221,28 +265,47 @@ function make(shared) {
   })
 })
 
-it.each([
-  'state.count++',
-  '++state.count',
-  'state.count += 2',
-  '{ const alias = state; alias.count++ }',
-  '{ const alias = state; const other = alias; (other as typeof state).count += 1 }',
-  '{ const alias = state; function update() { alias.count++ }; update() }',
-])('rejects non-atomic capture updates: %s', (operation) => {
-  expect(() =>
-    transform(`import {shared,thread} from 'threadly'
-const state=shared({count:0})
-const update=thread(()=>${operation})`),
-  ).toThrow('not atomic')
-})
+describe('shared field updates', () => {
+  it.each([
+    'state.count++',
+    '++state.count',
+    'state.count += 2',
+    '{ const alias = state; alias.count++ }',
+    '{ const alias = state; const other = alias; (other as typeof state).count += 1 }',
+    '{ const alias = state; function update() { alias.count++ }; update() }',
+  ])('rejects non-atomic capture updates: %s', (operation) => {
+    const source = `
+      import { shared, thread } from 'threadly'
 
-it('preserves local updates and captures fixed records and mutexes', () => {
-  const result = transform(`import {fixed,mutex,thread} from 'threadly'
-const data=fixed({x:'f32'})
-const guard=mutex()
-const run=thread(async()=>{let x=0; const unlock=await guard.lock(); try{data.x=++x}finally{unlock()}})`)
-  expect(result.code).toContain('[guard, data]')
-  expect(result.workerCode).toContain('++x')
+      const state = shared({ count: 0 })
+      const update = thread(() => ${operation})
+    `
+
+    expect(() => transform(source)).toThrow('not atomic')
+  })
+
+  it('preserves local updates and captures fixed records and mutexes', () => {
+    const result = transform(`
+      import { fixed, mutex, thread } from 'threadly'
+
+      const data = fixed({ x: 'f32' })
+      const guard = mutex()
+
+      const run = thread(async () => {
+        let x = 0
+        const unlock = await guard.lock()
+
+        try {
+          data.x = ++x
+        } finally {
+          unlock()
+        }
+      })
+    `)
+
+    expect(result.code).toContain('[guard, data]')
+    expect(result.workerCode).toContain('++x')
+  })
 })
 
 it('rejects transitive worker imports of the host and ignores erased declarations', async () => {

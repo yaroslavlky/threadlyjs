@@ -47,6 +47,53 @@ test('RPC survives handler errors and uncloneable results', async () => {
   }
 })
 
+test('worker errors retain mapped locations without disclosing absolute paths', async () => {
+  const [host, worker] = pair()
+  const client = new Connection(host, vi.fn())
+  serve(worker, {
+    fail() {
+      const error = new RangeError('out of range')
+      error.stack = 'RangeError: out of range\n    at calculate (/private/project/task.ts:5:9)'
+      throw error
+    },
+  })
+
+  try {
+    await expect(client.run('fail', null)).rejects.toMatchObject({
+      name: 'RangeError',
+      stack: 'RangeError: out of range\n    at worker task.ts:5:9',
+    })
+  } finally {
+    await client.close()
+    await worker.terminate()
+  }
+})
+
+test('an invalid worker stack frame fails the connection', async () => {
+  const [host, worker] = pair()
+  const failure = vi.fn()
+  const client = new Connection(host, failure)
+
+  try {
+    const pending = client.run('test', null)
+    worker.post({ type: 'ready', version: 1, keys: ['test'] })
+    worker.post({
+      type: 'error',
+      version: 1,
+      id: 1,
+      name: 'Error',
+      message: 'failed',
+      frames: ['/private/project/task.ts:5:9'],
+    })
+
+    await expect(pending).rejects.toThrow('protocol')
+    expect(failure).toHaveBeenCalledOnce()
+  } finally {
+    await client.close()
+    await worker.terminate()
+  }
+})
+
 test('malformed and future responses retire the connection', async () => {
   const [host, worker] = pair()
   const failure = vi.fn()
