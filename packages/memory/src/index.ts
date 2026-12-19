@@ -1,3 +1,4 @@
+import { describeJson, json, type SharedJson } from './json.js'
 import { fixedVersionWords, type FixedBrand } from './fixed.js'
 import {
   dataValue,
@@ -9,6 +10,8 @@ import {
   versionIndex,
 } from './layout.js'
 import { observeVersion } from './sync.js'
+
+export { describeJson, restoreJson, type JsonDescriptor, type SharedJson } from './json.js'
 
 export {
   describeFixed,
@@ -115,7 +118,9 @@ function createWrapper(descriptor: Descriptor, words: Int32Array<SharedArrayBuff
   return wrapper
 }
 
-export function shared<const T extends object>(initial: T & InitialFields<T>): Shared<T> {
+export const shared = Object.assign(createShared, { json })
+
+function createShared<const T extends object>(initial: T & InitialFields<T>): Shared<T> {
   requireSharing()
   if (typeof initial !== 'object' || initial === null) {
     throw new TypeError('Expected a plain shared record initializer')
@@ -171,9 +176,10 @@ export function describe(value: unknown): Descriptor | undefined {
 }
 
 export function watch(
-  state: SharedBrand | FixedBrand,
+  state: SharedBrand | FixedBrand | SharedJson<unknown>,
   changed: (version: number) => void,
 ): () => void {
+  if (describeJson(state)) return (state as SharedJson<unknown>).watch(changed)
   const record = records.get(state)
   const words = record?.words ?? fixedVersionWords(state)
   if (!words) throw new TypeError('Expected a branded shared record')

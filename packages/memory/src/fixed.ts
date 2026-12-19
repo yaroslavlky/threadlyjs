@@ -1,3 +1,4 @@
+import { publishText, readText } from './text.js'
 import {
   dataValue,
   fixedBufferLength,
@@ -15,7 +16,6 @@ const maxTextBytes = 65_536
 const maxArrayLength = 16_384
 const maxDepth = 16
 const maxNodes = 4_096
-const maxVersion = 0x7fffffff
 const maxInt64 = (1n << 63n) - 1n
 const minInt64 = -(1n << 63n)
 
@@ -213,26 +213,6 @@ function compileSchema(input: unknown): { layout: RecordLayout; schema: FixedSch
   return { layout, schema: schema as FixedSchema }
 }
 
-function readText(storage: Storage, layout: TextLayout, offset: number): string {
-  const { words, bytes } = storage
-  const versionIndex = offset / 4 + 1
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const version = Atomics.load(words, versionIndex)
-    if (version < 0) throw new TypeError('Invalid UTF-8 publication version')
-    const start = offset + 8 + (version % 2) * layout.stride
-    const length = Atomics.load(words, start / 4)
-    if (length < 0 || length > layout.capacity) throw new TypeError('Invalid UTF-8 field length')
-    const copy = new Uint8Array(length)
-    for (let index = 0; index < length; index++) {
-      copy[index] = Atomics.load(bytes, start + 4 + index)
-    }
-    if (Atomics.load(words, versionIndex) === version) {
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(copy)
-    }
-  }
-  throw new Error('UTF-8 field changed during consecutive reads')
-}
-
 function writeText(storage: Storage, layout: TextLayout, offset: number, value: unknown): void {
   if (typeof value !== 'string') throw new TypeError('Expected a string for a fixed UTF-8 field')
   if (value.length > layout.capacity) throw new RangeError('Fixed UTF-8 capacity exceeded')
@@ -241,22 +221,13 @@ function writeText(storage: Storage, layout: TextLayout, offset: number, value: 
   if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(encoded) !== value) {
     throw new TypeError('Fixed UTF-8 field requires a well-formed string')
   }
-  const { words, bytes } = storage
+  const { words } = storage
   const writerIndex = offset / 4
   if (Atomics.compareExchange(words, writerIndex, 0, 1) !== 0) {
     throw new Error('Fixed UTF-8 field already has a writer')
   }
   try {
-    const version = Atomics.load(words, writerIndex + 1)
-    if (version < 0 || version === maxVersion)
-      throw new RangeError('UTF-8 publication version exhausted')
-    const next = version + 1
-    const start = offset + 8 + (next % 2) * layout.stride
-    for (const [index, byte] of encoded.entries()) {
-      Atomics.store(bytes, start + 4 + index, byte)
-    }
-    Atomics.store(words, start / 4, encoded.length)
-    Atomics.store(words, writerIndex + 1, next)
+    publishText(storage, layout, offset + 8, writerIndex + 1, encoded)
   } finally {
     Atomics.store(words, writerIndex, 0)
   }
@@ -285,7 +256,7 @@ function readLeaf(
     case 'i64':
       return Atomics.load(wide!, offset / 8)
     case 'utf8':
-      return readText(storage, layout, offset)
+      return readText(storage, layout, offset + 8, offset / 4 + 1)
   }
 }
 

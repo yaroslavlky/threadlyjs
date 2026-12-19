@@ -20,3 +20,24 @@ data.samples.set(0, 0.25)
 `watch(record, listener)` coalesces changes and returns an unsubscribe function. The version can wrap. A notification never promises a multi-field snapshot. Use `mutex()` to coordinate all readers and writers of a compound invariant. Release in `finally`. Each `lock()` requests a distinct owner by default. Pass the same reserved owner token to detect recursive calls. Never reacquire an anonymous lock while holding it. Poison a known owner only after confirming its death. No automatic recovery or fairness guarantee.
 
 Browser sharing requires a secure, cross-origin isolated context. Unsupported sharing fails explicitly.
+
+## Shared JSON snapshots
+
+`shared.json(initial, { capacity })` stores a JSON document in two fixed UTF-8 slots. Capacity defaults to 65,536 bytes **per snapshot**, including JSON punctuation and escapes. One atomic version change publishes a complete replacement. Use this for small documents whose shape changes. For a hot counter, prefer `atomic.add`.
+
+```ts
+import { shared } from '@threadly/memory'
+
+const world = shared.json<{ players: string[] }>({ players: [] }, { capacity: 4096 })
+const stop = world.watch(() => console.log(world.read()))
+world.update((draft) => {
+  draft.players.push('Alex')
+})
+// Call stop() when the subscription is no longer needed.
+```
+
+- `read()` parses a private snapshot. It retries up to four times if a write overlaps the copy, then throws under sustained contention. `write(value)` replaces the entire document.
+- `update(change)` holds the writer lock from reading through publication. Mutate the draft synchronously. Return values are ignored, promises and recursive writes are rejected. A thrown error, invalid data or overflow leaves the previous version intact. External side effects cannot be undone.
+- Use plain objects, dense arrays, strings, finite numbers other than negative zero, booleans and null. Cycles, accessors and non-JSON values are rejected. JSON does not preserve object identity.
+- `watch(world, callback)` and `world.watch(callback)` observe the same version word. Notifications can coalesce. The document stops accepting writes after 2,147,483,647 publications.
+- Pass the handle directly to a Threadly task or capture it with the compiler. For manual transport use `describeJson` and `restoreJson`. New handles and manual restores fail immediately on competing writes. Threadly restores handles with the runtime's blocking capability. Only workers allowed to block wait for a competing writer, for up to one second. A terminated writer can strand the lock. Read the last published snapshot and create a fresh document after confirming worker loss.
