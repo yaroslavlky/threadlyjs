@@ -94,15 +94,8 @@ test('fixed records and mutex aliases survive the worker boundary', async () => 
 
 test('an actor method returning its shared input keeps its original buffer carrier', async () => {
   type State = Shared<{ count: number }>
-  declare class Echo {
-    echo(value: State): State
-  }
-  const facade = new URL('../packages/threadly/dist/index.mjs', import.meta.url)
-  const actorSource = new URL('data:text/javascript,' + encodeURIComponent(`
-    import { register } from ${JSON.stringify(facade.href)}
-    register({}, { Echo: class { echo(value) { return value } } })
-  `))
-  const echo = await actor(entry<typeof Echo>(actorSource, 'Echo'))
+  type Echo = new () => { echo(value: State): State }
+  const echo = await actor(entry<Echo>(source, 'Echo'))
   try {
     const record = shared({ count: 0 })
     const alias = thread(entry<(a: State, b: State) => boolean>(source, 'alias'))
@@ -128,22 +121,7 @@ test('rejects shared handles inside structured-cloned Error, Map and Set values'
 })
 
 test('rejects a malformed protocol result before it can escape as a task return value', async () => {
-  const malformed = new URL(
-    'data:text/javascript,' +
-      encodeURIComponent(`
-    import { parentPort } from 'node:worker_threads'
-    const results = new Map([
-      ['empty', []],
-      ['multiple', [{ copy: 1 }, { copy: 2 }]],
-      ['ambiguous', [{ copy: 1, record: {} }]],
-      ['invalidInput', [{ input: 0 }]],
-    ])
-    parentPort.postMessage({ version: 1, type: 'ready', keys: [...results.keys()] })
-    parentPort.on('message', ({ id, key }) => {
-      parentPort.postMessage({ version: 1, type: 'result', id, value: results.get(key) })
-    })
-  `),
-  )
+  const malformed = new URL('./fixtures/malformed-worker.mjs', import.meta.url)
   for (const [key, message] of [
     ['empty', 'one task result'],
     ['multiple', 'one task result'],
