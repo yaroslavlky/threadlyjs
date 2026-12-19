@@ -206,12 +206,21 @@ importers:
       '@threadly/memory':
         specifier: workspace:*
         version: link:packages/memory
+      '@threadly/react':
+        specifier: workspace:*
+        version: link:packages/react
       '@threadly/runtime':
         specifier: workspace:*
         version: link:packages/runtime
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.4)
       astro:
         specifier: ^7.5.2
         version: 7.5.2(@types/node@24.19.5)(@typescript-eslint/types@8.76.0)(esbuild@0.28.2)(terser@5.51.4)(yaml@2.9.1)
@@ -230,6 +239,12 @@ importers:
       prettier-plugin-astro:
         specifier: ^1.1.2
         version: 1.1.2(prettier@3.10.3)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
       rolldown:
         specifier: ^1.5.1
         version: 1.5.1
@@ -311,6 +326,19 @@ importers:
   packages/core: {}
 
   packages/memory: {}
+
+  packages/react:
+    dependencies:
+      react:
+        specifier: ^18.2.0 || ^19.0.0
+        version: 19.3.1
+      threadly:
+        specifier: workspace:*
+        version: link:../threadly
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.4
 
   packages/runtime:
     dependencies:
@@ -1908,6 +1936,14 @@ packages:
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
 
+  '@types/react-dom@19.3.0':
+    resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
+    peerDependencies:
+      '@types/react': ^19.3.0
+
+  '@types/react@19.3.4':
+    resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
   '@types/sax@1.2.7':
     resolution: {integrity: sha512-rO73L89PJxeYM3s3pPPjiPgVVcymqU490g0YO5n5By0k2Erzj6tay/4lr1CHAAU4JyOWd1rpQ8bCf6cZfHU96A==}
 
@@ -2338,6 +2374,9 @@ packages:
   csso@5.0.5:
     resolution: {integrity: sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0, npm: '>=7.0.0'}
+
+  csstype@3.2.4:
+    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -3211,6 +3250,15 @@ packages:
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
 
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
+    peerDependencies:
+      react: ^19.3.1
+
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
+    engines: {node: '>=0.10.0'}
+
   readdirp@5.1.1:
     resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
     engines: {node: '>= 20.19.0'}
@@ -3303,6 +3351,9 @@ packages:
   sax@1.8.1:
     resolution: {integrity: sha512-eeTfYeNqx5qwVmnVcjreqzKR0tI7o/eTIKSEUjD3Wwje1jnjM0tJSvt4uCgn3HuXbBe7gC58sGhMklF6uCSOpQ==}
     engines: {node: '>=11.0.0'}
+
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   schema-utils@4.8.7:
     resolution: {integrity: sha512-TL0+BLZQMYoG5cSl7jn7SnQKYXMZPrffVBvvQHI47awo/mYo708xdEepGvK6LZ+Y1in9lo7EfcrO7R//OQifZQ==}
@@ -5284,6 +5335,14 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/react-dom@19.3.0(@types/react@19.3.4)':
+    dependencies:
+      '@types/react': 19.3.4
+
+  '@types/react@19.3.4':
+    dependencies:
+      csstype: 3.2.4
+
   '@types/sax@1.2.7':
     dependencies:
       '@types/node': 26.6.12
@@ -5828,6 +5887,8 @@ snapshots:
   csso@5.0.5:
     dependencies:
       css-tree: 2.2.1
+
+  csstype@3.2.4: {}
 
   debug@4.4.3(supports-color@8.1.1):
     dependencies:
@@ -6762,6 +6823,13 @@ snapshots:
 
   radix3@1.1.2: {}
 
+  react-dom@19.3.1(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      scheduler: 0.28.0
+
+  react@19.3.1: {}
+
   readdirp@5.1.1: {}
 
   regex-recursion@6.0.2:
@@ -6931,6 +6999,8 @@ snapshots:
   sax@1.6.1: {}
 
   sax@1.8.1: {}
+
+  scheduler@0.28.0: {}
 
   schema-utils@4.8.7(webpack@5.114.0(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@24.19.5))(svgo@4.1.0)):
     dependencies:

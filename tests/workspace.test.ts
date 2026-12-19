@@ -6,13 +6,14 @@ test.each([
   ['threadly', 'threadly'],
   ['core', '@threadly/core'],
   ['runtime', '@threadly/runtime'],
+  ['react', '@threadly/react'],
   ['memory', '@threadly/memory'],
   ['compiler', '@threadly/compiler'],
   ['unplugin', 'unplugin-threadly'],
 ])('%s retains its private ESM package boundary', (folder, name) => {
   const manifest = JSON.parse(readFileSync('packages/' + folder + '/package.json', 'utf8'))
   expect(manifest).toMatchObject({ name, private: true, type: 'module' })
-  if (['threadly', 'core', 'runtime', 'memory'].includes(folder)) {
+  if (['threadly', 'core', 'runtime', 'memory', 'react'].includes(folder)) {
     const deps = {
       ...manifest.dependencies,
       ...manifest.peerDependencies,

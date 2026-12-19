@@ -8,12 +8,14 @@ Import the Vite adapter in `vite.config.ts`.
 import { defineConfig } from 'vite'
 import threadly from 'unplugin-threadly/vite'
 
-export default defineConfig({ plugins: [threadly()] })
+export default defineConfig({ plugins: [threadly({ crossOriginIsolation: true })] })
 ```
 
 ## Development and production
 
-The plugin extracts tasks before TypeScript syntax is stripped. Vite resolves worker assets under the configured base path. Allow same-origin workers in your content security policy. Shared records also require [isolation headers](../../getting-started/requirements/).
+The plugin extracts tasks before TypeScript syntax is stripped. Vite resolves worker assets under the configured base path. Allow same-origin workers in your content security policy. The optional `crossOriginIsolation` setting adds [isolation headers](../../getting-started/requirements/) to the development and preview servers. Omit it for ordinary tasks or [React message mode](../react/#publish-progress).
+
+A static build cannot serve these headers. Set them on your production server or CDN when using shared memory. Check third-party scripts, frames and authentication popups before enabling the policy.
 
 ## Astro
 

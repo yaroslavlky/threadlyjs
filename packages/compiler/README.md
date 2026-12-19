@@ -4,4 +4,6 @@
 
 An inline task may use worker-safe static imports, supported initialized constants and shared handles. Capture snapshots are taken at binding and copied per call. Imports initialize independently in each worker. Keep initialization side effects and dependencies on the host entry out of the worker graph. The compiler rejects ambiguous closures, lexical receivers and unsafe compound updates on recognized shared captures. No string evaluation is required.
 
+Named [React hooks](../react) keep their calls on the host. The compiler replaces the callback with a worker reference and captures. For `useThreadMemo`, an inline dependency array can explicitly supply props and state by identifier. The generated worker uses `@threadly/react/worker` without importing React.
+
 For Node 24, `node --import @threadly/compiler/register` transforms `*.threadly.ts`, `*.threadly.mts`, `*.threadly.js` and `*.threadly.mjs` at load time. The hook runs in workers too. For deployment prefer `pnpm exec threadly path/to/input.ts`. The CLI writes sibling host and worker ESM files, preserving relative imports. Keep both files together and run the host with `node --enable-source-maps`. Both Node modes use experimental type stripping for erasable TypeScript. Check types separately.

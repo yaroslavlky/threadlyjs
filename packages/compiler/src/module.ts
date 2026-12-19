@@ -35,9 +35,10 @@ export function parseModule(source: string, filename: string) {
 
 export function namedImport(
   names: readonly [exported: string, local: t.Identifier][],
+  source = THREADLY,
 ): t.ImportDeclaration {
   return t.importDeclaration(
     names.map(([exported, local]) => t.importSpecifier(local, t.identifier(exported))),
-    t.stringLiteral(THREADLY),
+    t.stringLiteral(source),
   )
 }

@@ -1,0 +1,32 @@
+{
+  "name": "@threadly/react",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.mts",
+      "import": "./dist/worker.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts src/worker.ts --format esm --dts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "threadly": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0"
+  }
+}

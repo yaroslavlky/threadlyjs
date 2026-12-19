@@ -62,6 +62,7 @@ export default defineConfig({
           label: 'Integrations',
           items: [
             'integrations/vite',
+            'integrations/react',
             'integrations/node',
             'integrations/webpack',
             'integrations/rollup',

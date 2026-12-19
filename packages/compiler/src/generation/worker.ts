@@ -2,10 +2,10 @@ import * as t from '@babel/types'
 import type { Actor, Extraction } from '../extraction/extract.js'
 import { namedImport, ThreadlyCompileError } from '../module.js'
 
-function actorRegistration({ id, factory, methods }: Actor) {
+function actorRegistration({ id, factory, methods, hook }: Actor, reducer: t.Identifier) {
   const names = t.arrayExpression(methods.map((method) => t.stringLiteral(method)))
   const registration = t.objectExpression([
-    t.objectProperty(t.identifier('create'), factory),
+    t.objectProperty(t.identifier('create'), hook ? t.callExpression(reducer, [factory]) : factory),
     t.objectProperty(t.identifier('methods'), names),
   ])
 
@@ -38,11 +38,23 @@ export function buildWorkerModule(
     }
   }
 
+  const helpers: [string, t.Identifier][] = []
+  if (tasks.some((task) => task.hook)) helpers.push(['hookTask', bindings.hookTask])
+  if (actors.some((actor) => actor.hook)) helpers.push(['hookReducer', bindings.hookReducer])
+  if (helpers.length) workerImports.push(namedImport(helpers, '@threadly/react/worker'))
+
   const registries = [
-    t.objectExpression(tasks.map(({ id, factory }) => t.objectProperty(t.identifier(id), factory))),
+    t.objectExpression(
+      tasks.map(({ id, factory, hook }) => {
+        const create = hook ? t.callExpression(bindings.hookTask, [factory]) : factory
+        return t.objectProperty(t.identifier(id), create)
+      }),
+    ),
   ]
   if (actors.length) {
-    registries.push(t.objectExpression(actors.map(actorRegistration)))
+    registries.push(
+      t.objectExpression(actors.map((actor) => actorRegistration(actor, bindings.hookReducer))),
+    )
   }
 
   return t.program(

@@ -4,7 +4,7 @@
 
 Threadly is a multithreading library in early development for JavaScript and TypeScript. The goal is to make CPU-intensive work feel like an ordinary asynchronous function call, with explicit control over shared data and worker lifetimes.
 
-**Early development.** Run the [Node.js](examples/node) and [Vite](examples/vite) examples from this checkout. The six packages are private. The npm package named `threadly` belongs to another project. No license has been selected.
+**Early development.** Run the [Node.js](examples/node) and [Vite](examples/vite) examples from this checkout. The seven packages are private. The npm package named `threadly` belongs to another project. No license has been selected.
 
 ## A shared counter
 
@@ -36,14 +36,15 @@ Use `atomic.add` for concurrent increments. A separate read and write can lose a
 
 ## Architecture
 
-| Package                                 | Responsibility                                           |
-| --------------------------------------- | -------------------------------------------------------- |
-| [threadly](packages/threadly)           | Public API and composition                               |
-| [@threadly/core](packages/core)         | Scheduling, RPC, cancellation and lifecycle              |
-| [@threadly/runtime](packages/runtime)   | Capability detection and host-specific worker transports |
-| [@threadly/memory](packages/memory)     | Standalone shared layouts, views and atomics             |
-| [@threadly/compiler](packages/compiler) | Binding analysis, worker extraction and source maps      |
-| [unplugin-threadly](packages/unplugin)  | Worker builds for six bundlers                           |
+| Package                                 | Responsibility                                                    |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| [threadly](packages/threadly)           | Public API and composition                                        |
+| [@threadly/core](packages/core)         | Scheduling, RPC, cancellation and lifecycle                       |
+| [@threadly/runtime](packages/runtime)   | Capability detection and host-specific worker transports          |
+| [@threadly/memory](packages/memory)     | Standalone shared layouts, views and atomics                      |
+| [@threadly/compiler](packages/compiler) | Binding analysis, worker extraction and source maps               |
+| [@threadly/react](packages/react)       | Experimental React hooks for tasks, reducers and shared snapshots |
+| [unplugin-threadly](packages/unplugin)  | Worker builds for six bundlers                                    |
 
 [Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Worker lifecycle](packages/core) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
@@ -60,6 +61,7 @@ pnpm install --frozen-lockfile
 pnpm build
 node --import @threadly/compiler/register examples/node/demo.threadly.ts
 pnpm exec vite examples/vite
+pnpm exec vite examples/react
 ```
 
 Use `pnpm dev` for [the local documentation](http://localhost:4321/threadly/) on the port Astro reports. Use the production preview to test search.
@@ -67,7 +69,7 @@ Use `pnpm dev` for [the local documentation](http://localhost:4321/threadly/) on
 | Command                              | Purpose                                            |
 | ------------------------------------ | -------------------------------------------------- |
 | `pnpm dev` or `pnpm docs:dev`        | Start Starlight development                        |
-| `pnpm build`                         | Build six ESM packages and their declarations      |
+| `pnpm build`                         | Build seven ESM packages and their declarations    |
 | `pnpm test`                          | Run Vitest                                         |
 | `pnpm lint`                          | Check JavaScript and TypeScript with ESLint        |
 | `pnpm typecheck`                     | Check tests, packages and Astro files              |

@@ -42,6 +42,7 @@ test('built Vite example runs under a project base and CSP with and without isol
           })
         }
         await page.goto(server.resolvedUrls!.local[0]!)
+        expect(await page.evaluate(() => crossOriginIsolated)).toBe(isolated)
         await expect
           .poll(async () => errors[0] ?? (await page.locator('output').textContent()), {
             timeout: 8000,

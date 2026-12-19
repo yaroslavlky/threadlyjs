@@ -14,7 +14,7 @@ export default defineConfig(
   ]),
   js.configs.recommended,
   {
-    files: ['packages/**/*.ts', 'tests/**/*.{ts,mjs}', 'examples/**/*.ts'],
+    files: ['packages/**/*.ts', 'tests/**/*.{ts,tsx,mjs}', 'examples/**/*.{ts,tsx}'],
     rules: {
       curly: ['error', 'multi-line', 'consistent'],
       'no-else-return': 'warn',
@@ -60,5 +60,5 @@ export default defineConfig(
     files: ['tests/runtimes/permissions-worker.mjs'],
     languageOptions: { globals: { Deno: 'readonly', postMessage: 'readonly' } },
   },
-  { files: ['**/*.ts'], extends: [tseslint.configs.recommended] },
+  { files: ['**/*.{ts,tsx}'], extends: [tseslint.configs.recommended] },
 )

@@ -9,6 +9,7 @@ import { createUnplugin } from 'unplugin'
 import type { UnpluginOptions } from 'unplugin'
 import type { Plugin as VitePlugin } from 'vite'
 import type { WebpackPluginInstance } from 'webpack'
+import type { ViteOptions } from './adapters/vite.js'
 import { esbuildWorkerUrl, setupEsbuild, type WorkerEntry } from './workers/esbuild.js'
 import { clean, nativeQuery, urlQuery, workerId } from './workers/requests.js'
 import { webpackPlugin } from './workers/webpack.js'
@@ -21,10 +22,15 @@ type ChunkContext = WatchContext & {
   emitFile(chunk: { type: 'chunk'; id: string; name: string }): string
 }
 
+const isolationHeaders = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+}
+
 /** Bundler-specific factories for the same worker extraction plugin. */
 interface ThreadlyPlugin {
   /** Use Vite module workers in development and production. */
-  vite(): VitePlugin
+  vite(options?: ViteOptions): VitePlugin
   /** Emit worker modules as separate ESM chunks. */
   rollup(): RollupPlugin
   /** Emit worker modules as separate ESM chunks. */
@@ -47,7 +53,7 @@ interface ThreadlyPlugin {
  * const plugins = [threadly.vite()]
  * ```
  */
-const threadly: ThreadlyPlugin = createUnplugin<void, false>((_, meta) => {
+const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>((options, meta) => {
   if (meta.framework === 'webpack' || meta.framework === 'rspack') {
     return webpackPlugin(name)
   }
@@ -142,7 +148,9 @@ const threadly: ThreadlyPlugin = createUnplugin<void, false>((_, meta) => {
     plugin.vite = {
       config(config) {
         const userPlugins = config.worker?.plugins
+        const headers = options?.crossOriginIsolation === true ? isolationHeaders : undefined
         return {
+          ...(headers && { server: { headers }, preview: { headers } }),
           worker: {
             format: config.worker?.format ?? 'es',
             plugins: () => [...(userPlugins?.() ?? []), viteWorkerPlugin()],

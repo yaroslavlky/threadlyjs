@@ -1,8 +1,8 @@
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
-import { initializedBefore, staticKey, threadlyImport, unwrap } from './bindings.js'
+import { REACT, initializedBefore, staticKey, threadlyImport, unwrap } from './bindings.js'
 
-type CaptureKind = 'primitive' | 'shared' | 'plain data'
+type CaptureKind = 'primitive' | 'shared' | 'react state' | 'plain data'
 type DataShape = 'primitive' | Map<string, DataShape>
 
 export function captureKind(binding: Binding, read: NodePath): CaptureKind | undefined {
@@ -59,8 +59,13 @@ export function initializerKind(path: NodePath): CaptureKind | undefined {
     if (['undefined', 'NaN', 'Infinity'].includes(path.node.name)) return 'primitive'
   }
 
-  if (path.isCallExpression() && isSharedFactory(unwrap(path.get('callee')))) {
-    return 'shared'
+  if (path.isCallExpression()) {
+    const callee = unwrap(path.get('callee'))
+    if (isSharedFactory(callee)) return 'shared'
+    if (callee.isIdentifier()) {
+      const hook = threadlyImport(callee.scope.getBinding(callee.node.name), REACT)
+      if (hook === 'useSharedState' || hook === 'useSharedValue') return 'react state'
+    }
   }
 
   if (

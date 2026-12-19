@@ -39,19 +39,29 @@ export function transformHostModule(
   options: CompileOptions,
 ) {
   const helperImports: [string, t.Identifier][] = []
-  if (tasks.length) helperImports.push(['bindTask', bindings.task])
-  if (actors.length) helperImports.push(['bindActor', bindings.actor])
+  if (tasks.some((task) => !task.hook)) helperImports.push(['bindTask', bindings.task])
+  if (actors.some((actor) => !actor.hook)) helperImports.push(['bindActor', bindings.actor])
   if (options.hotReload) helperImports.push(['shutdown', bindings.shutdown])
 
   // Replace inner calls first so an actor keeps any transformed constructor arguments.
   const replacements = [...tasks, ...actors].sort(
     (a, b) => (b.call.node.start ?? 0) - (a.call.node.start ?? 0),
   )
-  for (const { kind, id, call, captures } of replacements) {
+  for (const { kind, id, call, captures, hook } of replacements) {
+    const values = t.arrayExpression(captures.map((capture) => t.cloneNode(capture)))
+    if (hook) {
+      // Keep React's hook call and dependency array intact on the host.
+      call.node.arguments[0] = t.objectExpression([
+        t.objectProperty(t.identifier('source'), bindings.source),
+        t.objectProperty(t.identifier('key'), t.stringLiteral(id)),
+        t.objectProperty(t.identifier('captures'), values),
+      ])
+      continue
+    }
     const replacement = t.callExpression(bindings[kind], [
       bindings.source,
       t.stringLiteral(id),
-      t.arrayExpression(captures.map((capture) => t.cloneNode(capture))),
+      values,
       ...(kind === 'actor' ? call.node.arguments.slice(1) : []),
     ])
     call.replaceWith(t.inherits(replacement, call.node))
@@ -70,7 +80,7 @@ export function transformHostModule(
 
   const prelude: t.Statement[] = [
     workerSource(bindings, workerSpecifier, options),
-    namedImport(helperImports),
+    ...(helperImports.length ? [namedImport(helperImports)] : []),
   ]
 
   if (options.workerConstructor) {

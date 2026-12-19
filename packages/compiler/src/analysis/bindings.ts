@@ -2,6 +2,7 @@ import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 
 export const THREADLY = 'threadly'
+export const REACT = '@threadly/react'
 
 type ImportBinding = NodePath<
   t.ImportSpecifier | t.ImportDefaultSpecifier | t.ImportNamespaceSpecifier
@@ -19,12 +20,15 @@ export function importBinding(binding: Binding): ImportBinding | undefined {
   }
 }
 
-export function threadlyImport(binding: Binding | undefined): string | undefined {
+export function threadlyImport(
+  binding: Binding | undefined,
+  source = THREADLY,
+): string | undefined {
   const path = binding?.path
   if (!path?.isImportSpecifier() || !path.parentPath.isImportDeclaration()) return
   const declaration = path.parentPath.node
   if (
-    declaration.source.value !== THREADLY ||
+    declaration.source.value !== source ||
     declaration.importKind === 'type' ||
     path.node.importKind === 'type'
   ) {

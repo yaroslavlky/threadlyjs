@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto'
 import babelTraverse, { type NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 import {
+  REACT,
   initializedBefore,
   threadlyImport,
   unwrap,
   type WorkerImports,
 } from '../analysis/bindings.js'
 import { collectCaptures } from '../analysis/captures.js'
+import { extractHook } from './hooks.js'
 import { actorMethods, classTarget, validateActor } from './actor.js'
 import { ThreadlyCompileError } from '../module.js'
 
@@ -18,6 +20,7 @@ const traverse =
 
 type Entry = {
   id: string
+  hook?: boolean
   call: NodePath<t.CallExpression>
   captures: t.Identifier[]
   factory: t.ArrowFunctionExpression
@@ -35,6 +38,8 @@ export interface Extraction {
     worker: t.Identifier
     task: t.Identifier
     actor: t.Identifier
+    hookTask: t.Identifier
+    hookReducer: t.Identifier
     expose: t.Identifier
     shutdown: t.Identifier
   }
@@ -58,6 +63,8 @@ export function extractEntries(ast: t.File, source: string, filename: string): E
         worker: path.scope.generateUidIdentifier('threadlyWorkerConstructor'),
         task: path.scope.generateUidIdentifier('bindTask'),
         actor: path.scope.generateUidIdentifier('bindActor'),
+        hookTask: path.scope.generateUidIdentifier('hookTask'),
+        hookReducer: path.scope.generateUidIdentifier('hookReducer'),
         expose: path.scope.generateUidIdentifier('expose'),
         shutdown: path.scope.generateUidIdentifier('shutdown'),
       }
@@ -67,12 +74,44 @@ export function extractEntries(ast: t.File, source: string, filename: string): E
       const callee = unwrap(call.get('callee'))
       if (!callee.isIdentifier()) return
 
-      const api = threadlyImport(callee.scope.getBinding(callee.node.name))
-      if (api !== 'thread' && api !== 'actor') return
+      const binding = callee.scope.getBinding(callee.node.name)
+      const api = threadlyImport(binding)
+      const hook = threadlyImport(binding, REACT)
+      if (api !== 'thread' && api !== 'actor' && !hook) return
 
       const [first] = call.get('arguments')
       if (!first) return
       const argument = unwrap(first)
+
+      if (hook) {
+        if (hook !== 'useThread' && hook !== 'useThreadMemo' && hook !== 'useThreadReducer') return
+        const result = extractHook(hook, call, argument, imports, fail)
+        if (!result) {
+          return fail(
+            argument.node,
+            'Use an inline function, a named function or a worker-safe import as the hook callback.',
+          )
+        }
+        if (hook === 'useThreadReducer') {
+          actors.push({
+            ...result,
+            kind: 'actor',
+            hook: true,
+            id: `actor${actors.length}_${revision}`,
+            call,
+            methods: ['dispatch'],
+          })
+        } else {
+          tasks.push({
+            ...result,
+            kind: 'task',
+            hook: true,
+            id: `task${tasks.length}_${revision}`,
+            call,
+          })
+        }
+        return
+      }
 
       if (api === 'thread') {
         if (!argument.isArrowFunctionExpression() && !argument.isFunctionExpression()) return

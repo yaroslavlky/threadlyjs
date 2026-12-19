@@ -1,14 +1,51 @@
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
-import { importBinding, threadlyImport, unwrap, type WorkerImports } from './bindings.js'
+import { REACT, importBinding, threadlyImport, unwrap, type WorkerImports } from './bindings.js'
 import { workerGlobals } from './globals.js'
 import { captureKind, initializerKind } from './initializers.js'
+
+export function collectWorkerImport(
+  binding: Binding,
+  identifier: t.Identifier,
+  imports: WorkerImports,
+  fail: (node: t.Node, reason: string) => never,
+  reactHook: boolean,
+) {
+  const imported = importBinding(binding)
+  if (!imported || !imported.parentPath.isImportDeclaration()) return false
+
+  const declaration = imported.parentPath.node
+  if (
+    declaration.importKind === 'type' ||
+    (t.isImportSpecifier(imported.node) && imported.node.importKind === 'type')
+  ) {
+    fail(identifier, `Type-only import "${identifier.name}" cannot be used as a worker value.`)
+  }
+
+  const source = declaration.source.value
+  if (source === REACT || (reactHook && source === 'react')) {
+    fail(identifier, 'React belongs on the host. Pass data to the worker instead.')
+  }
+  const api = threadlyImport(binding)
+  if (api === 'thread' || api === 'actor') {
+    fail(identifier, `Cannot use "${api}" inside an extracted worker.`)
+  }
+
+  let specifiers = imports.get(declaration)
+  if (!specifiers) {
+    specifiers = new Set()
+    imports.set(declaration, specifiers)
+  }
+  specifiers.add(imported.node)
+  return true
+}
 
 export function collectCaptures(
   root: NodePath,
   call: NodePath,
   imports: WorkerImports,
   fail: (node: t.Node, reason: string) => never,
+  dependencies?: ReadonlySet<string>,
 ): t.Identifier[] {
   const captures = new Map<Binding, t.Identifier>()
 
@@ -48,35 +85,15 @@ export function collectCaptures(
       }
       if (inside(binding.path, root)) return
 
-      const imported = importBinding(binding)
-      if (imported && imported.parentPath.isImportDeclaration()) {
-        const declaration = imported.parentPath.node
-        if (
-          declaration.importKind === 'type' ||
-          (t.isImportSpecifier(imported.node) && imported.node.importKind === 'type')
-        ) {
-          fail(path.node, `Type-only import "${name}" cannot be used as a worker value.`)
-        }
-
-        const api = threadlyImport(binding)
-        if (api === 'thread' || api === 'actor') {
-          fail(path.node, `Cannot use "${api}" inside an extracted worker.`)
-        }
-
-        let specifiers = imports.get(declaration)
-        if (!specifiers) {
-          specifiers = new Set()
-          imports.set(declaration, specifiers)
-        }
-        specifiers.add(imported.node)
-        return
-      }
+      if (collectWorkerImport(binding, path.node, imports, fail, dependencies !== undefined)) return
 
       if (captures.has(binding)) return
       if (call.scope.getBinding(name) !== binding) {
-        fail(path.node, `Cannot capture "${name}" through a shadowed binding at the actor call.`)
+        fail(path.node, `Cannot capture "${name}" through a shadowed binding at the call site.`)
       }
-      if (!captureKind(binding, call)) {
+      const explicit = binding.constant && dependencies?.has(name)
+      const kind = captureKind(binding, call)
+      if ((!kind && !explicit) || (kind === 'react state' && !dependencies)) {
         fail(
           path.node,
           `Cannot capture "${name}". Use an initialized immutable primitive, plain literal data with read-only field access, a shared record, or an explicit argument.`,
@@ -193,7 +210,10 @@ function isSharedReference(
   if (!path.isIdentifier()) return initializerKind(path) === 'shared'
   const binding = path.scope.getBinding(path.node.name)
   if (!binding || seen.has(binding)) return false
-  if (!inside(binding.path, root)) return captureKind(binding, call) === 'shared'
+  if (!inside(binding.path, root)) {
+    const kind = captureKind(binding, call)
+    return kind === 'shared' || kind === 'react state'
+  }
   if (
     !binding.constant ||
     binding.kind !== 'const' ||
