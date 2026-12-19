@@ -28,10 +28,11 @@ test('Node modes preserve relative imports, mapped frames and ESM paths with spa
 import { factor } from './factor.mjs'
 import { isMainThread } from 'node:worker_threads'
 const calculate = thread((a:number) => {
-  const stack = new Error('test').stack
-  return { stack, value:a * factor, isMainThread }
+  if (a===0) throw new Error('test')
+  return { value:a * factor, isMainThread }
 })
-console.log(JSON.stringify(await calculate(4)))
+const stack = await calculate(0).catch(error=>error.stack)
+console.log(JSON.stringify({...await calculate(4),stack}))
 await shutdown()
 `,
     )

@@ -12,5 +12,14 @@ serve(parentTransport(), {
     if (buffer) Atomics.add(new Int32Array(buffer), 0, 1)
     process.exit(1)
   },
+  cooperative: async (buffer, signal) => {
+    const state = new Int32Array(buffer)
+    Atomics.store(state, 0, 1)
+    try {
+      await delay(10000, null, { signal })
+    } finally {
+      Atomics.store(state, 0, 2)
+    }
+  },
   block: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0),
 })

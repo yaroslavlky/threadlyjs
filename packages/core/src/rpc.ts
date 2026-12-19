@@ -14,6 +14,18 @@ function failure(reason: unknown) {
       return {
         name: String(reason.name).slice(0, 128),
         message: String(reason.message).slice(0, 4096),
+        // Preserve mapped locations without exposing absolute worker paths.
+        frames:
+          typeof reason.stack === 'string'
+            ? reason.stack
+                .slice(0, 16384)
+                .split('\n')
+                .flatMap((line) => {
+                  const location = /([^/\\()\s]+:\d+:\d+)\)?$/.exec(line)
+                  return location ? [location[1]] : []
+                })
+                .slice(0, 10)
+            : [],
       }
     }
     return { name: 'Error', message: String(reason).slice(0, 4096) }
@@ -22,38 +34,45 @@ function failure(reason: unknown) {
   }
 }
 
-export function serve(port: Transport, handlers: Record<string, (input: unknown) => unknown>) {
+export function serve(
+  port: Transport,
+  handlers: Record<string, (input: unknown, signal: AbortSignal) => unknown>,
+) {
   const registry = new Map(Object.entries(handlers))
   for (const [key, handler] of registry) {
     if (!key || typeof handler !== 'function') throw new TypeError('Invalid registry entry: ' + key)
   }
   let last = 0
-  let busy = false
+  let active: AbortController | undefined
   const stop = port.listen(
     async (request) => {
+      if (frame(request) && request.type === 'cancel' && last > 0 && request.id === last) {
+        active?.abort()
+        return
+      }
       if (
         !frame(request) ||
         request.type !== 'run' ||
         request.id !== last + 1 ||
         typeof request.key !== 'string' ||
         !('input' in request) ||
-        busy
+        active
       ) {
         port.post({ version, type: 'fault' })
         return
       }
       const id = ++last
-      busy = true
+      active = new AbortController()
       try {
         const handler = registry.get(request.key)
         if (!handler) throw new Error('Unknown task: ' + request.key)
-        const value = await handler(request.input)
+        const value = await handler(request.input, active.signal)
         port.post({ version, type: 'result', id, value })
       } catch (reason) {
         // This also handles a successful result that could not be cloned.
         port.post({ version, type: 'error', id, ...failure(reason) })
       } finally {
-        busy = false
+        active = undefined
       }
     },
     () => port.post({ version, type: 'fault' }),
@@ -120,6 +139,26 @@ export class Connection {
       if (message.id < this.sequence || !this.pending) return
       const error = new Error(message.message)
       error.name = message.name
+      if (message.frames !== undefined) {
+        if (
+          !Array.isArray(message.frames) ||
+          message.frames.length > 10 ||
+          !message.frames.every(
+            (frame) =>
+              typeof frame === 'string' &&
+              frame.length <= 16384 &&
+              /^[^/\\()\s]+:\d+:\d+$/.test(frame),
+          )
+        )
+          return this.invalid()
+        if (message.frames.length)
+          error.stack =
+            error.name +
+            ': ' +
+            error.message +
+            '\n    at worker ' +
+            message.frames.join('\n    at worker ')
+      }
       this.pending.reject(error)
     } else return this.invalid()
     this.pending = undefined
@@ -150,6 +189,16 @@ export class Connection {
       throw error
     }
     return pending.promise
+  }
+
+  requestStop(): boolean {
+    if (!this.pending || this.failure) return false
+    try {
+      this.port.post({ version, type: 'cancel', id: this.sequence })
+      return true
+    } catch {
+      return false
+    }
   }
 
   close(reason = new Error('Worker closed')): Promise<void> {

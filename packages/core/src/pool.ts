@@ -19,6 +19,7 @@ type Job<S> = {
   input: unknown
   transfer: ArrayBuffer[]
   result: PromiseWithResolvers<unknown>
+  grace?: ReturnType<typeof setTimeout>
   cleanup: () => void
 }
 
@@ -53,11 +54,15 @@ function snapshot(input: unknown, transfer: ArrayBuffer[]) {
     if (value instanceof ArrayBuffer) missing.delete(value)
     else if (ArrayBuffer.isView(value)) visit(value.buffer)
     else if (value instanceof Map)
-      value.forEach((v, k) => {
+      Map.prototype.forEach.call(value, (v: unknown, k: unknown) => {
         visit(k)
         visit(v)
       })
-    else if (value instanceof Set) value.forEach(visit)
+    else if (value instanceof Set) Set.prototype.forEach.call(value, visit)
+    else if (value instanceof Error) {
+      const cause = Object.getOwnPropertyDescriptor(value, 'cause')
+      if (cause && 'value' in cause) visit(cause.value)
+    }
     // Structured clone copies enumerable data fields of class instances too.
     // Built-ins such as Date and RegExp discard extra fields.
     else if (
@@ -120,7 +125,7 @@ export class Scheduler<S> {
     if (this.closing) throw new Error('Pool is closed')
     signal?.throwIfAborted()
     if (timeoutMs !== undefined) limit(timeoutMs, 1, 0x7fffffff, 'task timeout')
-    const occupied = this.slots.filter((slot) => slot.job).length
+    const occupied = this.slots.filter((slot) => slot.job || slot.retiring).length
     if (occupied + this.queue.length + this.copying >= this.capacity)
       throw new Error('Worker queue is full')
     const started = Date.now()
@@ -159,15 +164,20 @@ export class Scheduler<S> {
     return result.promise
   }
 
-  private cancel(job: Job<S>, reason: unknown) {
+  private cancel(job: Job<S>, reason: unknown, force = false) {
     const queued = this.queue.indexOf(job)
     if (queued !== -1) this.queue.splice(queued, 1)
     else {
       const slot = this.slots.find((s) => s.job === job)
       if (!slot) return
-      // A synchronous worker cannot receive a cancel message. Retire this generation before reuse.
-      delete slot.job
-      void this.retire(slot)
+      if (!force && slot.connection?.requestStop()) {
+        // Keep this slot occupied until the handler settles or its worker is retired.
+        job.grace = setTimeout(() => this.cancel(job, reason, true), 50)
+      } else {
+        clearTimeout(job.grace)
+        delete slot.job
+        void this.retire(slot)
+      }
     }
     job.cleanup()
     job.result.reject(reason)
@@ -220,6 +230,7 @@ export class Scheduler<S> {
       job.result.reject(error)
     } finally {
       if (slot.job === job) {
+        clearTimeout(job.grace)
         job.cleanup()
         delete slot.job
         if (slot.connection) slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
@@ -268,7 +279,7 @@ export class Scheduler<S> {
       this.deadline = setTimeout(() => {
         const error = new Error('Pool shutdown timed out')
         for (const job of [...this.queue]) this.cancel(job, error)
-        for (const slot of this.slots) if (slot.job) this.cancel(slot.job, error)
+        for (const slot of this.slots) if (slot.job) this.cancel(slot.job, error, true)
       }, timeoutMs)
       this.pump()
     }

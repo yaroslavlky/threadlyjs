@@ -149,3 +149,52 @@ test('transfer follows cloned instance fields and ignores discarded built-in pro
   )
   expect(buffer.byteLength).toBe(8)
 })
+
+test('retiring workers count toward a zero-capacity queue until termination settles', async () => {
+  const retired = Promise.withResolvers<void>()
+  const pool = new Scheduler(
+    () => ({
+      post() {},
+      listen() {
+        return () => {}
+      },
+      terminate: () => retired.promise,
+    }),
+    1,
+    { size: 1, maxQueue: 0 },
+  )
+  const controller = new AbortController()
+  const first = pool.run(source, 'id', null, { signal: controller.signal })
+  controller.abort()
+  const buffer = new ArrayBuffer(4)
+  try {
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(pool.run(source, 'echo', buffer, { transfer: [buffer] })).rejects.toThrow('full')
+    expect(buffer.byteLength).toBe(4)
+  } finally {
+    retired.resolve()
+    await pool.close(0)
+  }
+})
+
+test('cooperative cancellation runs cleanup before the worker accepts another task', async () => {
+  const pool = makePool()
+  const id = await pool.run(source, 'id', null)
+  const state = new Int32Array(new SharedArrayBuffer(4))
+  const controller = new AbortController()
+  const call = pool.run(source, 'cooperative', state.buffer, { signal: controller.signal })
+  await expect.poll(() => Atomics.load(state, 0)).toBe(1)
+  controller.abort()
+  await expect(call).rejects.toMatchObject({ name: 'AbortError' })
+  expect(await pool.run(source, 'id', null)).toBe(id)
+  expect(Atomics.load(state, 0)).toBe(2)
+})
+
+test('overriding collection traversal cannot detach an unreachable buffer', async () => {
+  const pool = makePool()
+  const buffer = new ArrayBuffer(4)
+  const map = new Map()
+  map.forEach = (callback) => callback(buffer, 0, map)
+  await expect(pool.run(source, 'echo', map, { transfer: [buffer] })).rejects.toThrow('Unreachable')
+  expect(buffer.byteLength).toBe(4)
+})
