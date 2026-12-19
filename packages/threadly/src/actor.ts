@@ -18,18 +18,25 @@ const reserved = new Set(['then', 'dispose', 'constructor', '__proto__', 'protot
 const mailboxLimit = 64
 
 // A private worker and a single connection bind each handle to its original generation.
-export function actorHandler(factory: (...captures: never[]) => Constructor) {
+export type ActorFactory = {
+  create: (...captures: never[]) => Constructor
+  methods: readonly string[]
+}
+
+export function actorHandler({ create, methods: allowed }: ActorFactory) {
   let receiver: object | undefined
   const methods = new Map<string, (...args: never[]) => unknown>()
   return async (input: unknown) => {
     if (!receiver) {
       const { captures, args } = decodeCall(input)
-      const ctor = Reflect.apply(factory, undefined, captures)
+      const ctor = Reflect.apply(create, undefined, captures)
       const prototype = ctor.prototype
       if (Object.getPrototypeOf(prototype) !== Object.prototype)
         throw new TypeError('Actor inheritance is unsupported')
-      for (const name of Object.getOwnPropertyNames(prototype)) {
-        if (name === 'constructor') continue
+      if (!Array.isArray(allowed)) throw new TypeError('Expected an actor method allowlist')
+      for (const name of allowed) {
+        if (typeof name !== 'string' || methods.has(name))
+          throw new TypeError('Invalid actor method name')
         const method = Object.getOwnPropertyDescriptor(prototype, name)?.value
         if (reserved.has(name) || typeof method !== 'function')
           throw new TypeError('Unsupported actor member: ' + name)

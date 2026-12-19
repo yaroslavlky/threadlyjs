@@ -1,8 +1,7 @@
 import { expect, expectTypeOf, test } from 'vitest'
 import { actor, entry } from 'threadly'
 
-declare class Counter {
-  constructor(start: number)
+type Counter = new (start: number) => {
   increment(wait?: number): Promise<number>
   read(arg: { value: number }): number
   fail(): Promise<void>
@@ -10,13 +9,14 @@ declare class Counter {
 }
 
 const source = new URL('./fixtures/actor-worker.mjs', import.meta.url)
-const counter = entry<typeof Counter>(source, 'Counter')
+const counter = entry<Counter>(source, 'Counter')
 
 test('actor mailboxes serialize through rejection and isolate instances', async () => {
   const a = await actor(counter, 0)
   const b = await actor(counter, 10)
   try {
     expectTypeOf<ReturnType<typeof a.increment>>().toEqualTypeOf<Promise<number>>()
+    expect(Reflect.get(a, 'reset')).toBeUndefined()
     expect(Reflect.get(a, 'then')).toBeUndefined()
     expect(Reflect.get(a, 'constructor')).toBeUndefined()
     expect(Reflect.get(a, 'toString')).toBeUndefined()
@@ -37,8 +37,8 @@ test('actor mailboxes serialize through rejection and isolate instances', async 
 
 test('construction rejects invalid targets and cleans up', async () => {
   await expect(actor(counter, -1)).rejects.toThrow('negative start')
-  await expect(actor(entry<typeof Counter>(source, 'Invalid'), 1)).rejects.toThrow('then')
-  await expect(actor(entry<typeof Counter>(source, 'Missing'), 1)).rejects.toThrow('Unknown task')
+  await expect(actor(entry<Counter>(source, 'Invalid'), 1)).rejects.toThrow('then')
+  await expect(actor(entry<Counter>(source, 'Missing'), 1)).rejects.toThrow('Unknown task')
   expect(() => actor(class {})).toThrow('compiler')
 })
 

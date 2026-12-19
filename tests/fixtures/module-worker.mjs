@@ -1,4 +1,4 @@
-import { atomic, register } from 'threadly'
+import { atomic, register, taskSignal } from 'threadly'
 import { threadId } from 'node:worker_threads'
 class Echo {
   echo(value) {
@@ -7,6 +7,12 @@ class Echo {
 }
 register(
   {
+    async cooperative(state) {
+      const signal = taskSignal()
+      state.started = true
+      await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      state.stopped = true
+    },
     add: (a, b) => a + b,
     async increment(state) {
       return atomic.add(state, 'count', 1)
@@ -15,5 +21,5 @@ register(
     echo: (value) => value,
     id: () => threadId,
   },
-  { Echo },
+  { Echo: { ctor: Echo, methods: ['echo'] } },
 )

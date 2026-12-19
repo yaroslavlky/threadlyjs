@@ -5,7 +5,7 @@ import {
   parentTransport,
   type WorkerSource,
 } from '@threadly/runtime'
-import { actorHandler, type Constructor } from './actor.js'
+import { actorHandler, type ActorFactory, type Constructor } from './actor.js'
 import { decodeCall, pack, packResult, snapshotCaptures, unpackResult } from './codec.js'
 
 export { actor, bindActor, type Remote } from './actor.js'
@@ -100,23 +100,36 @@ export function bindTask(source: WorkerSource, key: string, values: unknown[]) {
   return thread(task)
 }
 
+let currentSignal: AbortSignal | undefined
+
+/** Read once inside a running worker task before starting cancellable operations. */
+export function taskSignal(): AbortSignal {
+  if (!currentSignal) throw new Error('taskSignal() requires an active worker task')
+  return currentSignal
+}
+
 type Factory = (...captures: never[]) => Callable
-export function expose(
-  tasks: Record<string, Factory>,
-  actors: Record<string, (...captures: never[]) => Constructor> = {},
-) {
-  const handlers = Object.create(null) as Record<string, (input: unknown) => unknown>
+export function expose(tasks: Record<string, Factory>, actors: Record<string, ActorFactory> = {}) {
+  const handlers = Object.create(null) as Record<
+    string,
+    (input: unknown, signal: AbortSignal) => unknown
+  >
   for (const [key, factory] of Object.entries(tasks)) {
     if (key.startsWith('actor:') || typeof factory !== 'function')
       throw new TypeError('Invalid task factory: ' + key)
-    handlers[key] = async (input) => {
+    handlers[key] = async (input, signal) => {
       const { captures, args } = decodeCall(input)
       const handler = Reflect.apply(factory, undefined, captures)
-      return packResult(await Reflect.apply(handler, undefined, args), [...captures, ...args])
+      currentSignal = signal
+      try {
+        return packResult(await Reflect.apply(handler, undefined, args), [...captures, ...args])
+      } finally {
+        currentSignal = undefined
+      }
     }
   }
   for (const [key, factory] of Object.entries(actors)) {
-    if (!key || typeof factory !== 'function') throw new TypeError('Invalid actor factory')
+    if (!key || typeof factory?.create !== 'function') throw new TypeError('Invalid actor factory')
     handlers['actor:' + key] = actorHandler(factory)
   }
   return serve(parentTransport(), handlers)
@@ -124,7 +137,7 @@ export function expose(
 
 export function register(
   tasks: Record<string, Callable>,
-  actors: Record<string, Constructor> = {},
+  actors: Record<string, { ctor: Constructor; methods: readonly string[] }> = {},
 ) {
   return expose(
     Object.fromEntries(
@@ -133,7 +146,12 @@ export function register(
         return [key, () => handler]
       }),
     ),
-    Object.fromEntries(Object.entries(actors).map(([key, ctor]) => [key, () => ctor])),
+    Object.fromEntries(
+      Object.entries(actors).map(([key, { ctor, methods }]) => [
+        key,
+        { create: () => ctor, methods },
+      ]),
+    ),
   )
 }
 export * from './concurrency.js'

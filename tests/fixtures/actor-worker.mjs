@@ -19,6 +19,9 @@ class Counter {
   async fail() {
     throw new Error('call failed')
   }
+  reset() {
+    this.#value = 0
+  }
   crash() {
     process.exit(1)
   }
@@ -26,9 +29,12 @@ class Counter {
 register(
   {},
   {
-    Counter,
-    Invalid: class {
-      then() {}
+    Counter: { ctor: Counter, methods: ['read', 'increment', 'fail', 'crash'] },
+    Invalid: {
+      ctor: class {
+        then() {}
+      },
+      methods: ['then'],
     },
   },
 )

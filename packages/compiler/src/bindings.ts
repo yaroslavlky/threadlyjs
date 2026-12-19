@@ -1,4 +1,3 @@
-import { dirname, resolve } from 'node:path'
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 
@@ -69,21 +68,6 @@ const workerGlobals = new Set([
   'undefined',
 ])
 
-export class ThreadlyCompileError extends SyntaxError {
-  readonly loc: { line: number; column: number }
-
-  constructor(
-    readonly filename: string,
-    node: t.Node,
-    reason: string,
-  ) {
-    const { line, column } = node.loc?.start ?? { line: 1, column: 0 }
-    super(`${filename}:${line}:${column + 1}: ${reason}`)
-    this.name = 'ThreadlyCompileError'
-    this.loc = { line, column }
-  }
-}
-
 function importBinding(binding: Binding): ImportBinding | undefined {
   const { path } = binding
   if (
@@ -151,7 +135,8 @@ export function initializedBefore(binding: NodePath, read: NodePath): boolean {
   return false
 }
 
-type CaptureKind = 'primitive' | 'shared'
+type CaptureKind = 'primitive' | 'shared' | 'plain data'
+type DataShape = 'primitive' | Map<string, DataShape>
 
 function captureKind(binding: Binding, read: NodePath): CaptureKind | undefined {
   if (
@@ -163,7 +148,19 @@ function captureKind(binding: Binding, read: NodePath): CaptureKind | undefined 
   ) {
     return
   }
-  if (binding.path.node.init) return initializerKind(binding.path.get('init') as NodePath)
+  if (!binding.path.node.init) return
+  const init = binding.path.get('init') as NodePath
+  const kind = initializerKind(init)
+  if (kind) return kind
+  const shape = literalShape(init)
+  if (
+    shape instanceof Map &&
+    !binding.scope.hasGlobal('eval') &&
+    !binding.path.parentPath.parentPath?.isExportDeclaration() &&
+    binding.referencePaths.every((reference) => readsData(reference, shape))
+  ) {
+    return 'plain data'
+  }
 }
 
 function initializerKind(path: NodePath): CaptureKind | undefined {
@@ -229,6 +226,82 @@ function typePosition(path: NodePath, root: NodePath): boolean {
   return Boolean(path.findParent((parent) => inside(parent, root) && parent.isTSType()))
 }
 
+function staticKey(node: t.Node, computed: boolean): string | undefined {
+  if (!computed && t.isIdentifier(node)) return node.name
+  if (t.isStringLiteral(node) || t.isNumericLiteral(node)) return String(node.value)
+}
+
+function literalShape(path: NodePath): DataShape | undefined {
+  path = unwrap(path)
+  if (path.isObjectExpression()) {
+    const shape = new Map<string, DataShape>()
+    for (const property of path.get('properties')) {
+      if (!property.isObjectProperty() || property.node.computed) return
+      const key = staticKey(property.node.key, false)
+      const value = literalShape(property.get('value'))
+      if (key === undefined || key === '__proto__' || value === undefined) return
+      shape.set(key, value)
+    }
+    return shape
+  }
+  if (path.isArrayExpression()) {
+    const shape = new Map<string, DataShape>([['length', 'primitive']])
+    for (const [index, element] of path.get('elements').entries()) {
+      if (!element.node) return
+      const value = literalShape(element as NodePath)
+      if (value === undefined) return
+      shape.set(String(index), value)
+    }
+    return shape
+  }
+  if (initializerKind(path) === 'primitive') return 'primitive'
+}
+
+function readsData(reference: NodePath, initial: DataShape): boolean {
+  if (reference.findParent((parent) => parent.isTSType())) return true
+  let shape = initial
+  let path = reference
+  while (path.parentPath) {
+    const parent = path.parentPath
+    if (path.key === 'expression' && unwrap(parent) !== parent) {
+      path = parent
+      continue
+    }
+    if (shape !== 'primitive') {
+      if (
+        (!parent.isMemberExpression() && !parent.isOptionalMemberExpression()) ||
+        path.key !== 'object'
+      )
+        return false
+      const key = staticKey(parent.node.property, parent.node.computed)
+      const field = key === undefined ? undefined : shape.get(key)
+      if (field === undefined) return false
+      shape = field
+      path = parent
+      continue
+    }
+    if (
+      parent.isArrayPattern() ||
+      parent.isObjectPattern() ||
+      (parent.isObjectProperty() && parent.parentPath?.isObjectPattern() && path.key === 'value') ||
+      (parent.isAssignmentPattern() && path.key === 'left') ||
+      parent.isRestElement()
+    ) {
+      path = parent
+      continue
+    }
+    return !(
+      ((parent.isAssignmentExpression() ||
+        parent.isForInStatement() ||
+        parent.isForOfStatement()) &&
+        path.key === 'left') ||
+      parent.isUpdateExpression() ||
+      (parent.isUnaryExpression() && parent.node.operator === 'delete')
+    )
+  }
+  return false
+}
+
 function localReceiver(path: NodePath, root: NodePath, isArguments: boolean): boolean {
   for (let parent = path.parentPath; parent; parent = parent.parentPath) {
     if (parent.isFunction() && !parent.isArrowFunctionExpression()) {
@@ -269,13 +342,10 @@ function writtenIdentifiers(target: t.Node): t.Identifier[] {
 export function collectCaptures(
   root: NodePath,
   call: NodePath,
-  filename: string,
   imports: WorkerImports,
+  fail: (node: t.Node, reason: string) => never,
 ): t.Identifier[] {
   const captures = new Map<Binding, t.Identifier>()
-  const fail = (node: t.Node, reason: string): never => {
-    throw new ThreadlyCompileError(filename, node, reason)
-  }
   const checkWrite = (path: NodePath, target: t.Node) => {
     for (const identifier of writtenIdentifiers(target)) {
       const binding = path.scope.getBinding(identifier.name)
@@ -284,15 +354,31 @@ export function collectCaptures(
     }
   }
 
-  function checkCompound(path: NodePath, target: t.Node) {
-    if (!t.isMemberExpression(target)) return
-    let receiver = target.object
-    while (t.isMemberExpression(receiver)) receiver = receiver.object
-    if (!t.isIdentifier(receiver)) return
-    const binding = path.scope.getBinding(receiver.name)
-    if (binding && captureKind(binding, call) === 'shared')
+  function isSharedReference(path: NodePath, seen = new Set<Binding>()): boolean {
+    path = unwrap(path)
+    if (path.isMemberExpression() || path.isOptionalMemberExpression())
+      return isSharedReference(path.get('object') as NodePath, seen)
+    if (!path.isIdentifier()) return initializerKind(path) === 'shared'
+    const binding = path.scope.getBinding(path.node.name)
+    if (!binding || seen.has(binding)) return false
+    if (!inside(binding.path, root)) return captureKind(binding, call) === 'shared'
+    if (
+      !binding.constant ||
+      binding.kind !== 'const' ||
+      !binding.path.isVariableDeclarator() ||
+      !t.isIdentifier(binding.path.node.id) ||
+      !binding.path.node.init
+    )
+      return false
+    seen.add(binding)
+    return isSharedReference(binding.path.get('init') as NodePath, seen)
+  }
+
+  function checkCompound(target: NodePath) {
+    const path = unwrap(target)
+    if (path.isMemberExpression() && isSharedReference(path.get('object')))
       fail(
-        target,
+        target.node,
         'Compound updates on shared fields are not atomic. Use atomic operations or an explicit synchronized helper.',
       )
   }
@@ -326,13 +412,6 @@ export function collectCaptures(
         const api = threadlyImport(binding)
         if (api === 'thread' || api === 'actor')
           fail(path.node, `Cannot use "${api}" inside an extracted worker.`)
-        const source = declaration.source.value
-        if (
-          source.startsWith('.') &&
-          modulePath(resolve(dirname(filename), source)) === modulePath(resolve(filename))
-        ) {
-          fail(path.node, 'Cannot import the host module from its extracted worker.')
-        }
         let specifiers = imports.get(declaration)
         if (!specifiers) imports.set(declaration, (specifiers = new Set()))
         specifiers.add(imported.node)
@@ -344,17 +423,17 @@ export function collectCaptures(
       if (!captureKind(binding, call)) {
         fail(
           path.node,
-          `Cannot capture "${name}". Use an initialized immutable primitive, a shared record, or an explicit argument.`,
+          `Cannot capture "${name}". Use an initialized immutable primitive, plain literal data with read-only field access, a shared record, or an explicit argument.`,
         )
       }
       captures.set(binding, path.node)
     },
     AssignmentExpression(path) {
       checkWrite(path, path.node.left)
-      if (path.node.operator !== '=') checkCompound(path, path.node.left)
+      if (path.node.operator !== '=') checkCompound(path.get('left'))
     },
     UpdateExpression(path) {
-      checkCompound(path, path.node.argument)
+      checkCompound(path.get('argument'))
       checkWrite(path, path.node.argument)
     },
     ForInStatement(path) {
@@ -401,8 +480,4 @@ export function collectCaptures(
     },
   })
   return [...captures.values()]
-}
-
-function modulePath(path: string): string {
-  return path.replace(/[?#].*$/, '').replace(/\.[cm]?[jt]sx?$/, '')
 }

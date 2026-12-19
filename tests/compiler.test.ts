@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { SourceMap } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { compile, ThreadlyCompileError } from '../packages/compiler/src/index.js'
 
@@ -81,7 +84,13 @@ describe('compiler', () => {
       class Counter {
         #value: number
         constructor(initial: number) { this.#value = initial }
+        #hidden() { return this.#value }
+        private hidden() { return this.#hidden() }
+        protected protectedMethod() { return this.hidden() }
+        static reset() { return 0 }
+        get value() { return this.#value }
         add() { return this.#value += step }
+        'read'() { return this.protectedMethod() }
       }
       export const counter = actor(Counter, 5)
       export const inline = actor(class { result() { return step } })
@@ -89,10 +98,27 @@ describe('compiler', () => {
     `)
     expect(code).toMatch(/_bindActor\(_threadlyWorker, "actor0_[0-9a-f]{12}", \[step\], 5\)/)
     expect(code).toMatch(/_bindActor\(_threadlyWorker, "actor1_[0-9a-f]{12}", \[step\]\)/)
-    expect(workerCode).toMatch(/actor0_[0-9a-f]{12}: step => class Counter/)
-    expect(workerCode).toMatch(/actor1_[0-9a-f]{12}: step => class/)
+    expect(workerCode).toMatch(/actor0_[0-9a-f]{12}: \{\s+create: step => class Counter/)
+    expect(workerCode).toMatch(/actor1_[0-9a-f]{12}: \{\s+create: step => class/)
+    expect(workerCode).toContain('methods: ["add", "read"]')
+    expect(workerCode).toContain('methods: ["result"]')
     expect(workerCode).toContain('return this.#value += step')
     expect(workerCode).toMatch(/task0_[0-9a-f]{12}: step => \(\) => step/)
+  })
+
+  it('passes literal data to the task binding as one capture', () => {
+    const result = transform(`
+      import { thread } from 'threadly'
+      const options = { scale: [-2, 4], adjustment: { amount: 1 } } as const
+      type Options = typeof options
+      const hostValue = options.scale[1]
+      const calculate = thread((value: number) =>
+        value * options.scale[0] + options['adjustment'].amount + options.scale.length,
+      )
+    `)
+    expect(result.code).toMatch(/_bindTask\(_threadlyWorker, "task0_[0-9a-f]{12}", \[options\]\)/)
+    expect(result.workerCode).toContain("options['adjustment'].amount")
+    expect(result.workerCode).not.toContain('const options')
   })
 
   it('maps extracted function lines to the input', () => {
@@ -104,6 +130,7 @@ describe('compiler', () => {
     const column = generated[line]?.indexOf('throw') ?? 0
     const map = new SourceMap({
       ...result.workerMap,
+      file: result.workerMap.file ?? 'worker.mjs',
       sourceRoot: result.workerMap.sourceRoot ?? '',
       sourcesContent: result.workerMap.sourcesContent ?? [],
     })
@@ -116,7 +143,30 @@ describe('compiler', () => {
   it.each([
     ['let value = 2; thread(() => value)', 'Cannot capture "value"'],
     ['const value = () => 2; thread(() => value())', 'Cannot capture "value"'],
-    ['const value = { n: 2 }; thread(() => value.n)', 'Cannot capture "value"'],
+    ['const value = { get n() { return 2 } }; thread(() => value.n)', 'Cannot capture "value"'],
+    ['const value = { n: 2 }; value.n = 3; thread(() => value.n)', 'Cannot capture "value"'],
+    [
+      'const value = { n: 2 }; eval("value.n = 3"); thread(() => value.n)',
+      'Cannot capture "value"',
+    ],
+    ['const value = { n: 2 }; thread(() => ++value.n)', 'Cannot capture "value"'],
+    [
+      'const value = { n: 2 }; thread(() => { ({ n: value.n } = { n: 3 }); })',
+      'Cannot capture "value"',
+    ],
+    [
+      'const value = { n: { x: 2 } }; thread(() => Object.assign(value.n, { x: 3 }))',
+      'Cannot capture "value"',
+    ],
+    [
+      'const value = { n: 2 }; const alias = value; thread(() => alias.n)',
+      'Cannot capture "alias"',
+    ],
+    ['const value = { n: 2 }; thread(() => value)', 'Cannot capture "value"'],
+    ['export const value = { n: 2 }; thread(() => value.n)', 'Cannot capture "value"'],
+    ['const value = { n: 2 }; thread(() => value.toString())', 'Cannot capture "value"'],
+    ['actor(class { then() {} })', 'Actor method "then" is reserved'],
+    ['actor(class { dispose() {} })', 'Actor method "dispose" is reserved'],
     ['thread(() => value); const value = 2', 'Cannot capture "value"'],
     [
       'make(); const value = 2; function make() { return thread(() => value) }',
@@ -146,16 +196,20 @@ describe('compiler', () => {
   })
 })
 
-it.each(['state.count++', '++state.count', 'state.count += 2'])(
-  'rejects non-atomic capture updates: %s',
-  (operation) => {
-    expect(() =>
-      transform(`import {shared,thread} from 'threadly'
+it.each([
+  'state.count++',
+  '++state.count',
+  'state.count += 2',
+  '{ const alias = state; alias.count++ }',
+  '{ const alias = state; const other = alias; (other as typeof state).count += 1 }',
+  '{ const alias = state; function update() { alias.count++ }; update() }',
+])('rejects non-atomic capture updates: %s', (operation) => {
+  expect(() =>
+    transform(`import {shared,thread} from 'threadly'
 const state=shared({count:0})
 const update=thread(()=>${operation})`),
-    ).toThrow('not atomic')
-  },
-)
+  ).toThrow('not atomic')
+})
 
 it('preserves local updates and captures fixed records and mutexes', () => {
   const result = transform(`import {fixed,mutex,thread} from 'threadly'
@@ -164,4 +218,45 @@ const guard=mutex()
 const run=thread(async()=>{let x=0; const unlock=await guard.lock(); try{data.x=++x}finally{unlock()}})`)
   expect(result.code).toContain('[guard, data]')
   expect(result.workerCode).toContain('++x')
+})
+
+it('rejects transitive worker imports of the host and ignores erased declarations', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'threadly-imports-'))
+  const input = join(root, 'host.ts')
+  const bridge = join(root, 'bridge.ts')
+  const dependency = join(root, 'dependency.ts')
+  const source = `
+    import { thread } from 'threadly'
+    import { multiplier } from './bridge.js'
+    export type TypeOnly = number
+    export const calculate = thread((x: number) => x * multiplier)
+  `
+  try {
+    await writeFile(input, source)
+    await writeFile(bridge, "export * from './dependency.js'")
+    await writeFile(dependency, "import './host.js'; export const multiplier = 2")
+    expect(() => compile(source, input, worker)).toThrow(
+      './bridge.js -> ./dependency.js -> ./host.js',
+    )
+    await writeFile(dependency, "export { calculate as multiplier } from './host.js'")
+    expect(() => compile(source, input, worker)).toThrow('Cannot import the host module')
+    await writeFile(
+      dependency,
+      "import { type TypeOnly } from './host.js'; export const multiplier = 2",
+    )
+    expect(() => compile(source, input, worker)).toThrow('Cannot import the host module')
+    await writeFile(
+      dependency,
+      `
+      import type { TypeOnly } from './host.js'
+      export type * from './host.js'
+      import './bridge.js'
+      throw new Error('Graph inspection must not execute modules')
+      export const multiplier: TypeOnly = 2
+    `,
+    )
+    expect(compile(source, input, worker)?.workerCode).toContain("from './bridge.js'")
+  } finally {
+    await rm(root, { force: true, recursive: true })
+  }
 })

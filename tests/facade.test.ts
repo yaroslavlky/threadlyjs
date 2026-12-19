@@ -132,3 +132,23 @@ test('rejects a malformed protocol result before it can escape as a task return 
     await expect(task(1)).rejects.toThrow(message)
   }
 })
+
+test('registered tasks observe cancellation and finish cleanup', async () => {
+  const workers = pool({ size: 1 })
+  const controller = new AbortController()
+  const state = shared({ started: false, stopped: false })
+  const run = workers.run(
+    entry<(input: typeof state) => Promise<void>>(source, 'cooperative'),
+    [state],
+    { signal: controller.signal },
+  )
+  try {
+    await expect.poll(() => state.started).toBe(true)
+    controller.abort()
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' })
+    await workers.close()
+    expect(state.stopped).toBe(true)
+  } finally {
+    await workers.close(0)
+  }
+})

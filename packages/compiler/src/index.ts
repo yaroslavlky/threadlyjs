@@ -1,20 +1,13 @@
 import { createHash } from 'node:crypto'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, extname, resolve } from 'node:path'
 import babelGenerate from '@babel/generator'
 import { parse } from '@babel/parser'
 import babelTraverse from '@babel/traverse'
 import type { NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
-import {
-  collectCaptures,
-  initializedBefore,
-  THREADLY,
-  ThreadlyCompileError,
-  threadlyImport,
-  unwrap,
-} from './bindings.js'
+import { collectCaptures, initializedBefore, THREADLY, threadlyImport, unwrap } from './bindings.js'
 import type { WorkerImports } from './bindings.js'
-
-export { ThreadlyCompileError } from './bindings.js'
 
 // Babel 7's CommonJS exports appear either directly or under default depending on the loader.
 const generate =
@@ -24,7 +17,15 @@ const traverse =
   (babelTraverse as typeof babelTraverse & { default?: typeof babelTraverse }).default ??
   babelTraverse
 
-type SourceMap = NonNullable<ReturnType<typeof generate>['map']>
+interface SourceMap {
+  version: number
+  file?: string | undefined
+  sources: string[]
+  names: string[]
+  mappings: string
+  sourceRoot?: string | undefined
+  sourcesContent?: string[] | undefined
+}
 export interface Compilation {
   code: string
   map: SourceMap
@@ -38,11 +39,119 @@ export interface CompileOptions {
   hotReload?: boolean
 }
 
+export class ThreadlyCompileError extends SyntaxError {
+  readonly loc: { line: number; column: number }
+
+  constructor(
+    readonly filename: string,
+    node: { loc?: { start: { line: number; column: number } } | null | undefined },
+    reason: string,
+  ) {
+    const { line, column } = node.loc?.start ?? { line: 1, column: 0 }
+    super(`${filename}:${line}:${column + 1}: ${reason}`)
+    this.name = 'ThreadlyCompileError'
+    this.loc = { line, column }
+  }
+}
+
 type Extracted = {
   id: string
   call: NodePath<t.CallExpression>
   captures: t.Identifier[]
   factory: t.ArrowFunctionExpression
+}
+
+function parseModule(source: string, filename: string) {
+  return parse(source, {
+    sourceType: 'module',
+    sourceFilename: filename,
+    createImportExpressions: true,
+    plugins: [
+      ...(/\.[cm]?tsx?$/.test(filename) ? ['typescript' as const] : []),
+      ...(/\.[jt]sx$/.test(filename) ? ['jsx' as const] : []),
+    ],
+  })
+}
+
+function staticDependency(statement: t.Statement): string | undefined {
+  // Inline type specifiers can leave a side-effect import with verbatimModuleSyntax.
+  if (t.isImportDeclaration(statement) && statement.importKind !== 'type')
+    return statement.source.value
+  if (
+    (t.isExportNamedDeclaration(statement) || t.isExportAllDeclaration(statement)) &&
+    statement.exportKind !== 'type'
+  )
+    return statement.source?.value
+}
+
+const scriptExtensions = ['.js', '.ts', '.jsx', '.tsx', '.mjs', '.mts', '.cjs', '.cts']
+const relativeModule = /^\.\.?\//
+const typeScriptExtension: Record<string, readonly string[]> = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts'],
+}
+
+function assertWorkerImports(filename: string, imports: Iterable<t.ImportDeclaration>) {
+  const roots = [...imports].filter((declaration) => relativeModule.test(declaration.source.value))
+  if (!roots.length) return
+  const host = resolve(filename)
+  const realHost = statSync(host, { throwIfNoEntry: false })?.isFile() ? realpathSync(host) : host
+  const visited = new Set<string>()
+
+  function reachesHost(importer: string, specifier: string): string[] | undefined {
+    if (!relativeModule.test(specifier)) return
+    const path = resolve(dirname(importer), specifier.replace(/[?#].*$/, ''))
+    const ext = extname(path)
+    if (ext && !scriptExtensions.includes(ext)) return
+    const candidates = [
+      path,
+      ...(ext
+        ? (typeScriptExtension[ext] ?? []).map(
+            (extension) => path.slice(0, -ext.length) + extension,
+          )
+        : scriptExtensions.flatMap((extension) => [
+            path + extension,
+            resolve(path, 'index' + extension),
+          ])),
+    ]
+    for (const candidate of candidates) {
+      if (candidate === host || candidate === realHost) return [specifier]
+      if (!statSync(candidate, { throwIfNoEntry: false })?.isFile()) continue
+      const file = realpathSync(candidate)
+      if (file === realHost) return [specifier]
+      if (visited.has(file)) return
+      visited.add(file)
+      const dependency = parseModule(readFileSync(file, 'utf8'), file)
+      for (const statement of dependency.program.body) {
+        const source = staticDependency(statement)
+        const chain = source && reachesHost(file, source)
+        if (chain) return [specifier, ...chain]
+      }
+      return
+    }
+  }
+
+  for (const declaration of roots) {
+    let chain: string[] | undefined
+    try {
+      chain = reachesHost(host, declaration.source.value)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new ThreadlyCompileError(
+        filename,
+        declaration,
+        `Cannot inspect worker imports. ${reason}`,
+      )
+    }
+    if (chain)
+      throw new ThreadlyCompileError(
+        filename,
+        declaration,
+        `Cannot import the host module from its extracted worker (${chain.join(' -> ')}).`,
+      )
+  }
 }
 
 function namedImport(
@@ -80,17 +189,9 @@ export function compile(
   options: CompileOptions = {},
 ): Compilation | null {
   if (!source.includes(THREADLY) && !source.includes('\\')) return null
-  const ast = parse(source, {
-    sourceType: 'module',
-    sourceFilename: filename,
-    createImportExpressions: true,
-    plugins: [
-      ...(/\.[cm]?tsx?$/.test(filename) ? ['typescript' as const] : []),
-      ...(/\.[jt]sx$/.test(filename) ? ['jsx' as const] : []),
-    ],
-  })
+  const ast = parseModule(source, filename)
   const tasks: Extracted[] = []
-  const actors: Extracted[] = []
+  const actors: (Extracted & { methods: string[] })[] = []
   const imports: WorkerImports = new Map()
   const revision = createHash('sha256').update(source).digest('hex').slice(0, 12)
   let bindings:
@@ -132,7 +233,7 @@ export function compile(
         if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
         if (call.node.arguments.length !== 1)
           fail(call.node, 'Extracted tasks accept exactly one function.')
-        const captures = collectCaptures(argument, call, filename, imports)
+        const captures = collectCaptures(argument, call, imports, fail)
         const factory = t.arrowFunctionExpression(
           captures.map(({ name }) => t.identifier(name)),
           t.cloneNode(argument.node),
@@ -162,17 +263,46 @@ export function compile(
             target.node,
             'Actor classes cannot use inheritance, decorators, computed names, or static initialization.',
           )
-        const captures = collectCaptures(target, call, filename, imports)
+        const captures = collectCaptures(target, call, imports, fail)
+        const methods = new Set<string>()
+        for (const member of target.node.body.body) {
+          if (!t.isClassMethod(member) || member.static) continue
+          const { key } = member
+          const name = t.isIdentifier(key)
+            ? key.name
+            : t.isStringLiteral(key) || t.isNumericLiteral(key)
+              ? String(key.value)
+              : undefined
+          if (name === undefined) continue
+          if (
+            member.kind !== 'method' ||
+            member.accessibility === 'private' ||
+            member.accessibility === 'protected'
+          ) {
+            methods.delete(name)
+            continue
+          }
+          if (name === 'then' || name === 'dispose')
+            fail(key, `Actor method "${name}" is reserved.`)
+          methods.add(name)
+        }
         const expression = t.toExpression(t.cloneNode(target.node))
         const factory = t.arrowFunctionExpression(
           captures.map(({ name }) => t.identifier(name)),
           expression,
         )
-        actors.push({ id: `actor${actors.length}_${revision}`, call, captures, factory })
+        actors.push({
+          id: `actor${actors.length}_${revision}`,
+          call,
+          captures,
+          factory,
+          methods: [...methods],
+        })
       }
     },
   })
   if ((!tasks.length && !actors.length) || !bindings) return null
+  assertWorkerImports(filename, imports.keys())
 
   const workerImports: t.ImportDeclaration[] = []
   for (const statement of ast.program.body) {
@@ -194,12 +324,27 @@ export function compile(
     }
   }
 
-  const registry = (entries: Extracted[]) =>
-    t.objectExpression(
-      entries.map(({ id, factory }) => t.objectProperty(t.identifier(id), factory)),
+  const registries = [
+    t.objectExpression(tasks.map(({ id, factory }) => t.objectProperty(t.identifier(id), factory))),
+  ]
+  if (actors.length) {
+    registries.push(
+      t.objectExpression(
+        actors.map(({ id, factory, methods }) =>
+          t.objectProperty(
+            t.identifier(id),
+            t.objectExpression([
+              t.objectProperty(t.identifier('create'), factory),
+              t.objectProperty(
+                t.identifier('methods'),
+                t.arrayExpression(methods.map((method) => t.stringLiteral(method))),
+              ),
+            ]),
+          ),
+        ),
+      ),
     )
-  const registries = [registry(tasks)]
-  if (actors.length) registries.push(registry(actors))
+  }
   const worker = t.program(
     [
       ...workerImports,
