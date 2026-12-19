@@ -1,6 +1,6 @@
 # Threadly engineering plan
 
-**Write JavaScript. Run in parallel.** | Early development | Phase 0
+**Write JavaScript. Run in parallel.** | Early development | Local phases complete, hosted verification pending
 
 This is the working specification. Only checked tasks describe delivered work. Every API, message, diagram and example below describes a proposal. Before starting a task, read its dependencies and the decision it affects. Keep IDs stable, append new tasks when splitting work, and record proof in the change that checks each box. Update this plan, examples and reference pages together. A local pass cannot establish compatibility across runtimes.
 
@@ -516,7 +516,7 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] MVP-002 (MVP-001) Integrate `shared` and `atomic` with argument encoding and automatic shared capture. Verify aliases survive reconstruction.
 - [x] MVP-003 (MVP-002) Build Node ESM and Vite browser examples for addition, recursion and progress. Run from clean outputs.
 - [x] MVP-004 (MVP-003) Run end-to-end failure, shutdown, transfer, isolation and missing-transform scenarios. Verify no compiler code ships to workers.
-- [ ] MVP-005 (MVP-004) Review exported declarations, lifecycle defaults, diagnostics and compatibility table. Update the proposal labels only for verified behavior.
+- [x] MVP-005 (MVP-004) Review exported declarations, lifecycle defaults, diagnostics and compatibility table. Update the proposal labels only for verified behavior.
 
 **Deliverables.** Two runnable examples and a reviewed API contract. **Acceptance.** Two increments produce 2, completion is visible and ordinary tasks run without shared memory. **Tests.** Type assertions, browser and Node consumers plus release-like local tarball inspection. **Risk.** Packaging differences hide broken URLs. **Done when** external fixture consumers pass without workspace path aliases. Publication remains gated.
 

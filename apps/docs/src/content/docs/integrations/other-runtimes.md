@@ -2,10 +2,8 @@
 title: Other runtimes
 ---
 
-**Exploratory.** Bun and Deno are future targets. A global named `Worker` does not establish support for every required operation.
+The transport suite covers Bun 1.3.11 through its Node-compatible worker API and Deno 2.9.9 through module workers. It checks capabilities, cloning, ownership transfer, failure and termination. Full compiler and application parity remains unverified.
 
-## Capability checks
+## Host differences
 
-For each host, run the transport tests for ESM resolution, structured clone, transfer detachment, shared bytes, startup errors and termination. Exercise Deno permissions and Bun's build hooks separately.
-
-An optional same-thread execution mode would need explicit selection. It would have different responsiveness and isolation properties from worker execution.
+Deno can restrict worker permissions independently. The permissions fixture uses `--unstable-worker-options` to deny reads inside the worker. Bun build hooks are an experiment for Node output. The fixture runs a separate build process for the worker. There is no public Bun bundler adapter.

@@ -2,7 +2,7 @@
 title: Overview
 ---
 
-The proposed design separates the work of defining a task from the work of executing it. Both an explicit module export and an extracted function should reach the same registry.
+The design separates the work of defining a task from the work of executing it. Both an explicit module export and an extracted function reach the same registry.
 
 ## From call to result
 

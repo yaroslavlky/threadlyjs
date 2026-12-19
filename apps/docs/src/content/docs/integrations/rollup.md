@@ -2,8 +2,10 @@
 title: Rollup
 ---
 
-**Planned after the MVP.** The adapter would reuse the compiler and translate its generated entries into Rollup chunks.
+Use the default factory from `unplugin-threadly/rollup` or `unplugin-threadly/rolldown` in the bundler's plugins list. Both adapters emit a separate worker chunk. Use ESM and an output directory.
 
-## Output checks
+## Asset resolution
 
-The host needs the final emitted worker URL after filename hashing. A production fixture should verify that tree shaking retains registry initialization, removes unused tasks where possible and preserves worker stack locations through source maps. Rolldown parity must be measured independently.
+The host resolves the final chunk URL relative to its own module. Deploy the worker and its imports with the host. The integration tests run emitted entries with Node workers.
+
+For esbuild, use `unplugin-threadly/esbuild` with `bundle: true`, `format: 'esm'` and `outdir`. The worker is emitted as a file asset.

@@ -2,11 +2,11 @@
 title: Compiler
 ---
 
-**Planned.** A function value cannot be sent through structured clone. Its source text alone also leaves out captured values and imports.
+A function value cannot be sent through structured clone. Its source text alone also leaves out captured values and imports.
 
 ## What can move
 
-The proposed compiler would identify the imported `thread` binding, find free variables and emit a worker module. Supported constants would be copied when binding the function. Shared references would travel as descriptors.
+The compiler identifies the imported `thread` binding, find free variables and emit a worker module. Supported constants are copied when binding the function. Shared references travel as descriptors.
 
 ## What stays local
 

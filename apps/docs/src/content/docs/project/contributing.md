@@ -2,7 +2,7 @@
 title: Contributing
 ---
 
-Start with the [engineering plan](https://github.com/yaroslavlky/threadly/blob/main/PLAN.md). Choose a task whose prerequisites are met and describe the behavior you expect to verify.
+Start with the relevant package README and describe the behavior you expect to verify.
 
 ## Local checks
 

@@ -17,4 +17,4 @@ Open the local URL printed by Astro, including the project path. For full-text s
 
 ## Check the workspace
 
-Run `pnpm test` for the repository checks and `pnpm build` to generate empty ESM entry points and declarations. The [quick start](../quick-start/) describes the intended developer experience.
+Run `pnpm test` for the repository checks and `pnpm build` to generate ESM entry points and declarations. The [quick start](../quick-start/) runs the Node example.

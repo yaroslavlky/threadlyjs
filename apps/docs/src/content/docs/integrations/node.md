@@ -2,10 +2,16 @@
 title: Node.js
 ---
 
-**Planned first server runtime.** The adapter will target `node:worker_threads` with built ES modules. A static entry should run without a TypeScript loader.
+For a registered module, use a file URL relative to `import.meta.url`. The Node adapter uses `node:worker_threads`. Close explicit pools and dispose actors when their owner finishes.
 
-## Entry and lifetime
+## Inline tasks
 
-Resolve the worker file relative to the importing module with `import.meta.url`. The entry uses `parentPort` to announce readiness. The host must handle both error and exit events without rejecting twice.
+Use the preload hook for development or build static ESM entries for deployment.
 
-Idle workers should let a command-line process exit. The first example will test explicit shutdown and normal process exit separately. Loader support is a later experiment.
+```sh
+node --import @threadly/compiler/register examples/node/demo.threadly.ts
+pnpm exec threadly examples/node/demo.threadly.ts
+node --enable-source-maps examples/node/demo.threadly.ts.threadly-host.mjs
+```
+
+Keep the emitted worker beside the host. The Node compiler path uses experimental type stripping and accepts erasable TypeScript. Run type checks separately.

@@ -2,14 +2,12 @@
 title: Project status
 ---
 
-**Early development.** The workspace, build system, documentation and implementation plan are the current deliverables. The six packages are private scaffolds with empty entry points.
+**Early development.** The private workspace contains runnable code. Try the [quick start](../../getting-started/quick-start/) from a checkout. The registry name `threadly` belongs to another project.
 
-## What you can try
+## Coverage
 
-Run the repository checks, browse these pages and review the design decisions. There is no Threadly runtime from this repository to install. The public npm name `threadly` belongs to another project.
+Node.js and Chrome run extracted tasks, shared counters and actors. Bun and Deno have transport-level checks. The bundler adapters have different output requirements. Start with [Vite](../../integrations/vite/) for a browser project.
 
-## What comes next
+## Limits
 
-The first implementation milestone is a transport contract tested with real Node.js and browser workers. Task execution, pooling, fixed records and function extraction follow. See the [roadmap](../../project/roadmap/) for the acceptance gates.
-
-No performance or thread-safety claims have been established. The owner has yet to select a license or resolve publication rights.
+The direct API may change before release. Dynamic collections remain a research prototype. See the [roadmap](../../project/roadmap/) for the next decisions. No license has been assigned.

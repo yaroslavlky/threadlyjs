@@ -1,6 +1,6 @@
 # Contributing to Threadly
 
-Read [PLAN.md](PLAN.md) and choose a task with satisfied prerequisites. Include its ID, expected behavior, failure cases and validation evidence in the change description. Keep changes small enough to review independently.
+Start from the relevant package README and a reproducible example. Include expected behavior, failure cases and validation evidence in the change description. Keep changes small enough to review independently.
 
 ## Workflow
 
@@ -21,6 +21,8 @@ pnpm test
 pnpm build
 pnpm docs:build
 ```
+
+The integration suite uses Chrome stable, local HTTP listeners, and `tar` for the isolated package test. See [runtime checks](packages/runtime) for Bun and Deno.
 
 Use `pnpm format` to apply formatting. Add unit tests for each feature and real worker coverage for runtime behavior. Record host versions and seeds for concurrency failures. Do not infer thread safety from one successful run.
 

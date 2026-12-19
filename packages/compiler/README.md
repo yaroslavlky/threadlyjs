@@ -1,5 +1,7 @@
 # @threadly/compiler
 
-Build-time binding analysis, dependency extraction, worker module generation, diagnostics and source maps.
+`compile(source, filename, workerSpecifier, options)` resolves named imports and lexical bindings with Babel. It returns host and worker modules with source maps, or `null` if no eligible calls exist. Use the [bundler adapters](../unplugin) or the [Node example](../../examples/node).
 
-Private scaffold with no API yet. See the [implementation plan](../../PLAN.md).
+An inline task may use worker-safe static imports, supported initialized constants and shared handles. Capture snapshots are taken at binding and copied per call. Imports initialize independently in each worker. Keep initialization side effects and dependencies on the host entry out of the worker graph. The compiler rejects ambiguous closures, lexical receivers and unsafe compound updates on recognized shared captures. No string evaluation is required.
+
+For Node 24, `node --import @threadly/compiler/register` transforms `*.threadly.ts`, `*.threadly.mts`, `*.threadly.js` and `*.threadly.mjs` at load time. The hook runs in workers too. For deployment prefer `pnpm exec threadly path/to/input.ts`. The CLI writes sibling host and worker ESM files, preserving relative imports. Keep both files together and run the host with `node --enable-source-maps`. Both Node modes use experimental type stripping for erasable TypeScript. Check types separately.

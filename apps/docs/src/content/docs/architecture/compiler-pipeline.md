@@ -2,7 +2,7 @@
 title: Compiler pipeline
 ---
 
-**Proposed design.** The first compiler would use Babel for JavaScript and TypeScript parsing, lexical scope analysis and mapped output.
+The compiler uses Babel for JavaScript and TypeScript parsing, lexical scope analysis and mapped output.
 
 ```ts
 const multiplier = 10
@@ -15,7 +15,7 @@ Resolve the actual imported function, including aliases. The parameter `x` belon
 
 ## Generated modules
 
-The host would bind a registry ID and a snapshot of `multiplier`. The worker module would receive that value and `x` as inputs. Static imports are resolved in the worker's own module graph. Shared records take a different path through a descriptor.
+The host binds a registry ID and a snapshot of `multiplier`. The worker module receives that value and `x` as inputs. Static imports are resolved in the worker's own module graph. Shared records take a different path through a descriptor.
 
 ## Diagnostics
 

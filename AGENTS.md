@@ -1,8 +1,8 @@
 # Working on Threadly
 
-- Read [PLAN.md](PLAN.md) before implementation. Select a task and check its prerequisites.
+- Read the root and relevant package READMEs before implementation. Trace a working example and its tests.
 - Respect the existing architecture and package boundaries. Keep runtime code independent of compiler and bundler dependencies.
-- Keep PLAN.md synchronized with progress. Preserve stable IDs and mark tasks complete only after verifying acceptance criteria. Record important architectural decisions and alternatives.
+- Keep the roadmap and package contracts synchronized with changes. Verify acceptance criteria before declaring work complete. Record important architectural decisions and alternatives.
 - Add tests for every implemented feature. Test worker behavior with real workers. Never claim thread safety without appropriate testing.
 - Preserve explicit synchronization and ownership semantics. Never silently emulate shared memory with messages.
 - Do not introduce unsafe dynamic code evaluation by default.

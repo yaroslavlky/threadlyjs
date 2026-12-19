@@ -8,7 +8,7 @@ This repository has no library release. The npm package currently using that nam
 
 ## Will every function work in a worker?
 
-Workers have separate globals and module instances. A function that closes over a DOM node or a mutable local variable cannot move transparently. The proposed compiler would reject unsupported captures.
+Workers have separate globals and module instances. A function that closes over a DOM node or a mutable local variable cannot move transparently. The compiler rejects unsupported captures.
 
 ## Will workers always be faster?
 

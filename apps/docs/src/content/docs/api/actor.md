@@ -2,7 +2,7 @@
 title: actor()
 ---
 
-**Experimental · Phase 7.** Construct a registered class remotely and receive an asynchronous method proxy.
+**Experimental.** Construct a registered class remotely and receive an asynchronous method proxy.
 
 ```ts
 class Counter {
@@ -22,4 +22,4 @@ try {
 
 ## Method calls
 
-This inline class would require a build step. The worker keeps the instance, checks method names and calls each method with its original receiver. Direct property access is excluded. The names `then` and `dispose` are reserved.
+This inline class requires a build step. The worker keeps the instance, checks method names and calls each method with its original receiver. Direct property access is excluded. The names `then` and `dispose` are reserved.

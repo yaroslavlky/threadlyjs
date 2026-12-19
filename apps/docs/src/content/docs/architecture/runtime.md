@@ -2,11 +2,11 @@
 title: Runtime
 ---
 
-**Proposed design.** Core owns scheduling and a small transport contract. Adapters start workers, deliver messages, report failures and release resources.
+Core owns scheduling and a small transport contract. Adapters start workers, deliver messages, report failures and release resources.
 
 ## Startup
 
-A browser adapter would create a module Worker. The Node adapter would resolve a built file URL and use `worker_threads`. A worker must announce the expected protocol and registry revision before the pool admits work to it.
+The browser adapter creates a module Worker. The Node adapter resolves a built file URL and uses `worker_threads`. A worker must announce the protocol version and registry keys before the pool admits work to it.
 
 ## Data ownership
 

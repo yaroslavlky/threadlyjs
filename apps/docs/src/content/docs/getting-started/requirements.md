@@ -2,9 +2,9 @@
 title: Requirements
 ---
 
-For local development use Node.js 24.18.1 or newer and pnpm 12.25.1. These are repository tool versions. Supported consumer runtimes will be established by integration tests.
+For local development use Node.js 24.18.1 or newer and pnpm 12.25.1. These are repository tool versions. Use Chrome stable for the Playwright suite.
 
-## Planned execution requirements
+## Execution requirements
 
 Workers need module support, a reachable worker entry and structured cloning. Browser policies must allow the worker script. In Node.js the entry should point to built ESM.
 

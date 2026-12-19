@@ -2,7 +2,7 @@
 title: Actors
 ---
 
-**Experimental proposal.** An actor would keep a class instance inside one worker. Calls travel to that worker, allowing its private fields to stay local.
+**Experimental.** An actor keeps a class instance inside one worker. Calls travel to that worker, allowing its private fields to stay local.
 
 ## Sequential processing
 

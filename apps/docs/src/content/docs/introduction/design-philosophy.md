@@ -6,11 +6,11 @@ A call should be easy to read. A reader should also be able to tell where the wo
 
 ## Make ownership visible
 
-Ordinary arguments would be copied on submission. Explicit transfers would move ownership of buffers. A shared record would expose the same bytes to every participant. If the browser disallows shared memory, requesting it should fail with an explanation.
+Ordinary arguments are copied on submission. Explicit transfers move ownership of buffers. A shared record exposes the same bytes to every participant. If the browser disallows shared memory, requesting it should fail with an explanation.
 
 ## Keep synchronization explicit
 
-Reading a field and writing it back leaves another worker time to intervene. The proposed [atomic operations](../../concepts/atomic-operations/) give the update a single ordering point. Several field updates still require a separate consistency protocol.
+Reading a field and writing it back leaves another worker time to intervene. The [atomic operations](../../concepts/atomic-operations/) give the update a single ordering point. Several field updates still require a separate consistency protocol.
 
 ## Keep the compiler optional
 

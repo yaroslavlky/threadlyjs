@@ -2,19 +2,29 @@
 title: Quick start
 ---
 
-**Proposed API.** This walkthrough illustrates the design. It cannot run in the current checkout.
+After [repository setup](../installation/), run the Node demo or start the browser example from the workspace root.
 
-```ts
-import { thread } from 'threadly'
-
-const calculate = thread((a: number, b: number) => a + b)
-const result = await calculate(10, 20)
+```sh
+pnpm build
+node --import @threadly/compiler/register examples/node/demo.threadly.ts
+pnpm exec vite examples/vite
 ```
 
-## What would happen
+Both examples compute a sum, three Fibonacci numbers and a counter value in workers. The browser example reports when shared memory is unavailable.
 
-The compiler would move the function into a worker module. Calling `calculate` would submit two numbers and return a promise. A worker would run the function and send back 30.
+## Write a task
 
-The arithmetic is intentionally small. Real tasks need enough independent computation to justify dispatch costs. Without a compiler, the proposed entry point takes a registered module handle.
+Save this as `sum.threadly.ts` in the checkout. Run it with `node --import @threadly/compiler/register sum.threadly.ts`.
 
-Read about [threads](../../concepts/threads/) and [worker pools](../../concepts/worker-pools/) before adding shared state.
+```ts
+import { thread, shutdown } from 'threadly'
+
+const calculate = thread((a: number, b: number) => a + b)
+try {
+  console.log(await calculate(10, 20)) // 30
+} finally {
+  await shutdown()
+}
+```
+
+The compiler emits a separate worker entry. For a small sum the dispatch cost outweighs the arithmetic. Use CPU-intensive work to evaluate [worker pools](../../concepts/worker-pools/).
