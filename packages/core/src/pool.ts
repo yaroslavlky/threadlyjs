@@ -58,10 +58,12 @@ function snapshot(input: unknown, transfer: ArrayBuffer[]) {
         visit(v)
       })
     else if (value instanceof Set) value.forEach(visit)
+    // Structured clone copies enumerable data fields of class instances too.
+    // Built-ins such as Date and RegExp discard extra fields.
     else if (
       Array.isArray(value) ||
-      Object.getPrototypeOf(value) === Object.prototype ||
-      Object.getPrototypeOf(value) === null
+      (!(Symbol.toStringTag in value) &&
+        Object.prototype.toString.call(value) === '[object Object]')
     ) {
       for (const key of Object.keys(value)) {
         const prop = Object.getOwnPropertyDescriptor(value, key)

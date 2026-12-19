@@ -132,3 +132,20 @@ test('recovery exhaustion rejects only work for the lost module', async () => {
   })
   expect(results[4]).toEqual({ status: 'fulfilled', value: 42 })
 })
+
+test('transfer follows cloned instance fields and ignores discarded built-in properties', async () => {
+  class Payload {
+    bytes = Uint8Array.of(42)
+  }
+  const pool = makePool()
+  const payload = new Payload()
+  const moved = pool.run(source, 'echo', payload, { transfer: [payload.bytes.buffer] })
+  expect(payload.bytes.byteLength).toBe(0)
+  expect(await moved).toEqual({ bytes: Uint8Array.of(42) })
+  const buffer = new ArrayBuffer(8)
+  const date = Object.assign(new Date(), { buffer })
+  await expect(pool.run(source, 'echo', date, { transfer: [buffer] })).rejects.toThrow(
+    'Unreachable',
+  )
+  expect(buffer.byteLength).toBe(8)
+})
