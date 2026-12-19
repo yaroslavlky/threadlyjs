@@ -503,8 +503,8 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] COMP-002 (COMP-001) Classify free bindings and emit located diagnostics for writes, uncertain initialization, lexical receivers and unsupported values.
 - [x] COMP-003 (COMP-002) Extract sync, async and recursive functions, preserve safe static imports and snapshot approved dependencies at binding.
 - [x] COMP-004 (COMP-003) Emit deterministic worker modules, manifest, registration and host replacements with composed source maps.
-- [ ] COMP-005 (COMP-004) Integrate resolve, load and transform through Unplugin for Vite. Verify production chunks, dev updates, base paths and SSR separation.
-- [ ] COMP-006 (COMP-005) Execute emitted fixtures in real workers under CSP. Compare results and mapped failure locations with source expectations.
+- [x] COMP-005 (COMP-004) Integrate resolve, load and transform through Unplugin for Vite. Verify production chunks, dev updates, base paths and SSR separation.
+- [x] COMP-006 (COMP-005) Execute emitted fixtures in real workers under CSP. Compare results and mapped failure locations with source expectations.
 
 **Deliverables.** Compiler, Vite integration and positive and negative fixtures. **Acceptance.** The multiplier example executes without importing the host or evaluating strings. Unsupported captures fail with spans. **Tests.** Golden output, type checking, executable fixtures, HMR and CSP. **Risk.** Hoisting a read or repeating initialization changes behavior. **Done when** snapshots and runtime observations agree in dev and production builds.
 
@@ -514,8 +514,8 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 - [x] MVP-001 Wire facade overloads, explicit entry path and lazy pool lifecycle. Reject untransformed functions and infer arguments and awaited returns.
 - [x] MVP-002 (MVP-001) Integrate `shared` and `atomic` with argument encoding and automatic shared capture. Verify aliases survive reconstruction.
-- [ ] MVP-003 (MVP-002) Build Node ESM and Vite browser examples for addition, recursion and progress. Run from clean outputs.
-- [ ] MVP-004 (MVP-003) Run end-to-end failure, shutdown, transfer, isolation and missing-transform scenarios. Verify no compiler code ships to workers.
+- [x] MVP-003 (MVP-002) Build Node ESM and Vite browser examples for addition, recursion and progress. Run from clean outputs.
+- [x] MVP-004 (MVP-003) Run end-to-end failure, shutdown, transfer, isolation and missing-transform scenarios. Verify no compiler code ships to workers.
 - [ ] MVP-005 (MVP-004) Review exported declarations, lifecycle defaults, diagnostics and compatibility table. Update the proposal labels only for verified behavior.
 
 **Deliverables.** Two runnable examples and a reviewed API contract. **Acceptance.** Two increments produce 2, completion is visible and ordinary tasks run without shared memory. **Tests.** Type assertions, browser and Node consumers plus release-like local tarball inspection. **Risk.** Packaging differences hide broken URLs. **Done when** external fixture consumers pass without workspace path aliases. Publication remains gated.
@@ -560,12 +560,12 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Expand only where parity can be tested. **Prerequisites.** MVP-005 for the baseline. Heap research is optional.
 
-- [ ] ECO-001 Run shared compiler fixtures through Rollup and Rolldown, checking chunk references and maps separately.
-- [ ] ECO-002 (ECO-001) Adapt Webpack and Rspack worker emission. Verify public paths and watch invalidation for each.
-- [ ] ECO-003 (ECO-001) Validate esbuild and Bun build hooks. Document missing hooks with a reproducible fixture.
+- [x] ECO-001 Run shared compiler fixtures through Rollup and Rolldown, checking chunk references and maps separately.
+- [x] ECO-002 (ECO-001) Adapt Webpack and Rspack worker emission. Verify public paths and watch invalidation for each.
+- [x] ECO-003 (ECO-001) Validate esbuild and Bun build hooks. Document missing hooks with a reproducible fixture.
 - [x] ECO-004 Compare Node loader hooks with an ahead-of-time CLI. Verify ESM resolution, stack traces and worker startup from another directory.
 - [ ] ECO-005 Run transport and capability suites in Bun and Deno separately. Test permissions and termination before advertising either runtime.
-- [ ] ECO-006 (ECO-001, ECO-004) Verify one SSR framework's client/server split, hydration and dev reload. Record the supported configuration.
+- [x] ECO-006 (ECO-001, ECO-004) Verify one SSR framework's client/server split, hydration and dev reload. Record the supported configuration.
 - [ ] ECO-007 (ECO-005) Profile the benchmark suite, optimize a measured bottleneck and compare correctness and regression data.
 
 **Deliverables.** Per-target fixtures, CLI/loader decision and support matrix. **Acceptance.** Every supported target runs its documented examples in CI. **Tests.** Cold builds, watch rebuilds, asset URLs, worker failures and performance baselines. **Risk.** Hook parity and runtime names hide semantic differences. **Done when** unsupported combinations are explicit and each advertised target has a maintainer and reproducible test.

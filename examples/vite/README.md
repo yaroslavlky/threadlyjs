@@ -1,3 +1,5 @@
-# Vite example
+# Vite
 
-Phase 6 will exercise browser worker assets and shared progress under cross-origin isolation. It must also demonstrate the expected capability error without isolation. See [MVP-003](../../PLAN.md#implementation-roadmap).
+Run `pnpm build` then `pnpm exec vite examples/vite` at the workspace root. Open the local URL printed by Vite. The plugin extracts the tasks and counter class into a separate module worker.
+
+Build with `pnpm exec vite build examples/vite`. Serve the result with COOP and COEP as in `vite.config.ts` to enable the shared counter. Without isolation the example still runs addition, recursion and the actor. It explicitly reports that shared progress is unavailable.
