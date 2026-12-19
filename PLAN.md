@@ -540,7 +540,7 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] MEM-103 (MEM-101) Add bounded UTF-8 fields and stable decoding. Test multibyte overflow and concurrent readers.
 - [x] MEM-104 (MEM-102, MEM-103) Compile nested fixed shapes and array strides. Reject cycles, resize and out-of-bounds indices.
 - [x] MEM-105 (MEM-101) Implement version subscriptions, unsubscribe and nonblocking waits. Test missed wakeups, wrap and unavailable waitAsync.
-- [ ] MEM-106 (MEM-105) Evaluate bounded channels, barriers and ordered parallel mapping with cancellation and clean shutdown.
+- [x] MEM-106 (MEM-105) Evaluate bounded channels, barriers and ordered parallel mapping with cancellation and clean shutdown.
 
 **Deliverables.** Versioned extensions with capability requirements. **Acceptance.** Unsupported variants fail explicitly, old layouts decode or reject deterministically. **Tests.** Cross-host contention, layout fuzzing, fairness and interrupted writers. **Risk.** Deadlock and torn snapshots. **Done when** each accepted variant has documented invariants and stress evidence.
 

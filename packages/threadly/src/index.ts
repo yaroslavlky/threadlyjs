@@ -6,8 +6,9 @@ import {
   type WorkerSource,
 } from '@threadly/runtime'
 import { actorHandler, type Constructor } from './actor.js'
+import { decodeCall, pack, packResult, snapshotCaptures, unpackResult } from './codec.js'
+
 export { actor, bindActor, type Remote } from './actor.js'
-import { decodeCall, pack, unpack, snapshotCaptures } from './codec.js'
 
 export { capabilities, type WorkerSource }
 export type { PoolOptions, RunOptions }
@@ -38,7 +39,7 @@ export function entry<F extends Callable | Constructor>(
   source: WorkerSource,
   key: string,
 ): Entry<F> {
-  if (!(source instanceof URL || typeof source === 'function') || !key)
+  if (!(source instanceof URL || typeof source === 'function') || typeof key !== 'string' || !key)
     throw new TypeError('Expected a worker URL or factory and task name')
   return Object.freeze({ source, key })
 }
@@ -64,7 +65,7 @@ export function pool(options: PoolOptions = {}) {
         input,
         options,
       )
-      return unpack(result)[0] as Awaited<ReturnType<F>>
+      return unpackResult(result, input.values) as Awaited<ReturnType<F>>
     },
     close: (timeoutMs?: number) => scheduler.close(timeoutMs),
   }
@@ -72,12 +73,16 @@ export function pool(options: PoolOptions = {}) {
 
 export type Pool = ReturnType<typeof pool>
 let defaults: Pool | undefined
+let defaultClosing: Promise<void> | undefined
 const bound = new WeakMap<object, Captures>()
 
 export function shutdown(): Promise<void> {
-  const active = defaults
-  defaults = undefined
-  return active?.close() ?? Promise.resolve()
+  if (!defaults) return Promise.resolve()
+  defaultClosing ??= defaults.close().finally(() => {
+    defaults = undefined
+    defaultClosing = undefined
+  })
+  return defaultClosing
 }
 
 export function thread<F extends Callable>(task: Entry<F> | F): Task<F> {
@@ -107,7 +112,7 @@ export function expose(
     handlers[key] = async (input) => {
       const { captures, args } = decodeCall(input)
       const handler = Reflect.apply(factory, undefined, captures)
-      return pack([await Reflect.apply(handler, undefined, args)])
+      return packResult(await Reflect.apply(handler, undefined, args), [...captures, ...args])
     }
   }
   for (const [key, factory] of Object.entries(actors)) {
@@ -131,3 +136,4 @@ export function register(
     Object.fromEntries(Object.entries(actors).map(([key, ctor]) => [key, () => ctor])),
   )
 }
+export * from './concurrency.js'

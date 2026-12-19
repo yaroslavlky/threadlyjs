@@ -1,6 +1,6 @@
 import { Connection } from '@threadly/core'
 import { createTransport, type WorkerSource } from '@threadly/runtime'
-import { decodeCall, pack, unpack } from './codec.js'
+import { decodeCall, pack, packResult, unpack, unpackResult } from './codec.js'
 import type { Entry } from './index.js'
 
 export type Constructor = new (...args: never[]) => object
@@ -56,7 +56,8 @@ export function actorHandler(factory: (...captures: never[]) => Constructor) {
       throw new TypeError('Invalid actor call')
     const method = methods.get(input.method)
     if (!method) throw new Error('Unknown actor method')
-    return pack([await Reflect.apply(method, receiver, unpack(input.args))])
+    const args = unpack(input.args)
+    return packResult(await Reflect.apply(method, receiver, args), args)
   }
 }
 
@@ -114,14 +115,15 @@ export async function bindActor(
     if (lost) throw lost
     if (closing) throw new Error('Actor disposed')
     if (pending >= mailboxLimit) throw new Error('Actor mailbox is full')
-    const args = structuredClone(pack(values))
+    const input = pack(values)
+    const args = structuredClone(input)
     pending++
     const call = tail.then(() => connection.run(registryKey, { method, args }))
     const release = () => {
       pending--
     }
     tail = call.then(release, release)
-    return unpack(await call)[0]
+    return unpackResult(await call, input)
   }
   return new Proxy(Object.freeze(Object.create(null) as object), {
     get(_, key) {

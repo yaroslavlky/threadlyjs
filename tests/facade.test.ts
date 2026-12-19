@@ -1,5 +1,6 @@
 import { afterEach, expect, expectTypeOf, test } from 'vitest'
 import {
+  actor,
   fixed,
   mutex,
   entry,
@@ -19,6 +20,7 @@ test('explicit module entries preserve signatures and work without a plugin', as
   const add = thread(entry<(a: number, b: number) => number>(source, 'add'))
   expectTypeOf(add).toEqualTypeOf<(a: number, b: number) => Promise<number>>()
   expect(await add(10, 20)).toBe(30)
+  expect(() => entry(source, 1 as unknown as string)).toThrow('task name')
   expect(() => thread((x: number) => x * 2)).toThrow('compiler')
   const workers = pool({ size: 1, maxQueue: 1 })
   try {
@@ -48,6 +50,8 @@ test('shared records retain identity across explicit arguments and compiler capt
   const copy = await echo(record)
   copy.count = 10
   expect(record.count).toBe(10)
+  const alias = thread(entry<(a: State, b: State) => boolean>(source, 'alias'))
+  expect(await alias(record, copy)).toBe(true)
   const nested = thread(entry<(arg: object) => object>(source, 'echo'))
   await expect(nested({ record })).rejects.toThrow('direct arguments')
 })
@@ -64,7 +68,12 @@ test('ordinary captures snapshot once at binding, then clone per invocation', as
 test('shutting down the default pool releases workers and allows later calls', async () => {
   const id = thread(entry<() => number>(source, 'id'))
   const original = await id()
-  await shutdown()
+  const accepted = id()
+  const closing = shutdown()
+  expect(shutdown()).toBe(closing)
+  await expect(id()).rejects.toThrow('Pool is closed')
+  await expect(accepted).resolves.toBe(original)
+  await closing
   expect(await id()).not.toBe(original)
 })
 
@@ -78,4 +87,70 @@ test('fixed records and mutex aliases survive the worker boundary', async () => 
   const guard = mutex()
   expect(await alias(values, values)).toBe(true)
   expect(await alias(guard, guard)).toBe(true)
+  expect(await alias(values, view)).toBe(true)
+  const echoGuard = thread(entry<(input: typeof guard) => typeof guard>(source, 'echo'))
+  expect(await alias(guard, await echoGuard(guard))).toBe(true)
+})
+
+test('an actor method returning its shared input keeps its original buffer carrier', async () => {
+  type State = Shared<{ count: number }>
+  declare class Echo {
+    echo(value: State): State
+  }
+  const facade = new URL('../packages/threadly/dist/index.mjs', import.meta.url)
+  const actorSource = new URL('data:text/javascript,' + encodeURIComponent(`
+    import { register } from ${JSON.stringify(facade.href)}
+    register({}, { Echo: class { echo(value) { return value } } })
+  `))
+  const echo = await actor(entry<typeof Echo>(actorSource, 'Echo'))
+  try {
+    const record = shared({ count: 0 })
+    const alias = thread(entry<(a: State, b: State) => boolean>(source, 'alias'))
+    expect(await alias(record, await echo.echo(record))).toBe(true)
+  } finally {
+    await echo.dispose()
+  }
+})
+
+test('rejects shared handles inside structured-cloned Error, Map and Set values', async () => {
+  const echo = thread(entry<(value: object) => object>(source, 'echo'))
+  const record = shared({ count: 0 })
+  const map = new Map([['shared', record]])
+  map[Symbol.iterator] = () => new Map<string, typeof record>().entries()
+  const set = new Set([record])
+  set[Symbol.iterator] = () => new Set<typeof record>().values()
+
+  for (const value of [map, set, new Error('shared cause', { cause: record })]) {
+    await expect(echo(value)).rejects.toThrow('direct arguments')
+  }
+  const cause = { reason: 'ordinary data' }
+  expect(await echo(new Error('ordinary cause', { cause }))).toMatchObject({ cause })
+})
+
+test('rejects a malformed protocol result before it can escape as a task return value', async () => {
+  const malformed = new URL(
+    'data:text/javascript,' +
+      encodeURIComponent(`
+    import { parentPort } from 'node:worker_threads'
+    const results = new Map([
+      ['empty', []],
+      ['multiple', [{ copy: 1 }, { copy: 2 }]],
+      ['ambiguous', [{ copy: 1, record: {} }]],
+      ['invalidInput', [{ input: 0 }]],
+    ])
+    parentPort.postMessage({ version: 1, type: 'ready', keys: [...results.keys()] })
+    parentPort.on('message', ({ id, key }) => {
+      parentPort.postMessage({ version: 1, type: 'result', id, value: results.get(key) })
+    })
+  `),
+  )
+  for (const [key, message] of [
+    ['empty', 'one task result'],
+    ['multiple', 'one task result'],
+    ['ambiguous', 'task value envelope'],
+    ['invalidInput', 'input reference'],
+  ] as const) {
+    const task = thread(entry<(arg: number) => number>(malformed, key))
+    await expect(task(1)).rejects.toThrow(message)
+  }
 })
