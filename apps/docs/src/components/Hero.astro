@@ -1,535 +1,104 @@
 ---
 import { Icon, Code } from '@astrojs/starlight/components'
-import { github } from '../site'
 import { landing } from './landing'
+import viteGuide from '../content/docs/integrations/vite.md?raw'
 
 const { lang, siteTitleHref: base } = Astro.locals.starlightRoute
 const copy = landing[lang === 'ru' ? 'ru' : 'en']
-const example = `import {
-  atomic, shared, shutdown, thread
-} from '@threadlyjs/core'
-
-const state = shared({ count: 0 })
-const increment = thread(() => {
-  atomic.add(state, 'count', 1)
-})
-
-try {
-  await Promise.all([increment(), increment()])
-  console.log(state.count) // 2
-} finally {
-  await shutdown()
-}`
-
-const commands = `npm install @threadlyjs/core@next
-npm install -D @threadlyjs/compiler@next
-node --import @threadlyjs/compiler/register counter.threadly.ts`
-
-const features = [
-  ['tasks', 'api/parallel', 'M2 5h20m-4-4 4 4-4 4M2 12h13m-4-4 4 4-4 4M2 19h20m-4-4 4 4-4 4'],
-  ['memory', 'concepts/shared-memory', 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'],
-  [
-    'runtime',
-    'architecture/runtime',
-    'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
-  ],
-  ['compiler', 'architecture/compiler-pipeline', 'm7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18'],
-  ['types', 'api/thread', 'M2 5h12M8 5v15m-4 0h8M15 12h7M18.5 9v9q0 2 3 2'],
-  ['pools', 'concepts/worker-pools', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
-] as const
+const example = viteGuide.match(/```ts title="main.ts"\n([\s\S]+?)\n```/)?.[1]
+if (!example) throw new Error('Missing order filter example in the Vite guide')
 ---
 
-<section class="hero" data-enter>
-  <div class="copy">
-    <span class="status">{copy.status}</span>
+<section class="hero">
+  <div>
+    <p class="status">{copy.status}</p>
     <h1 id="_top" data-page-title>
       {copy.title}
-      <br />
-      <span>{copy.subtitle}</span>
     </h1>
-    <p>{Astro.locals.starlightRoute.entry.data.description}</p>
+    <p class="intro">{Astro.locals.starlightRoute.entry.data.description}</p>
     <div class="actions">
-      <a href={base + 'getting-started/installation/'}>
-        {copy.install} <Icon name="right-arrow" size="18px" />
+      <a href={base + 'integrations/vite/'}>
+        {copy.browser} <Icon name="right-arrow" size="18px" />
       </a>
-      <a href={github}>
-        <Icon name="github" size="18px" /> {copy.github}
-      </a>
+      <a href={base + 'getting-started/quick-start/'}>{copy.node}</a>
     </div>
-  </div>
-  <div class="editor" data-visual>
-    <div class="bar">
-      <span class="filename">
-        <b>TS</b> counter.threadly.ts
-      </span>
-      <span class="label">{copy.example}</span>
-    </div>
-    <Code code={example} lang="ts" frame="none" />
-  </div>
-  <svg
-    class="threads"
-    aria-hidden="true"
-    viewBox="0 0 1440 260"
-    preserveAspectRatio="none"
-    fill="none"
-    stroke="currentColor"
-  >
-    {Array.from({ length: 26 }, (_, i) => (
-      <path
-        d={`M-10 ${64 + i * 6} C280 ${3 + i * 8} 389 ${260 - i * 4} 732 ${159 + i * 2} S1160 ${270 - i * 10} 1450 ${84 + i * 5}`}
-      />
-    ))}
-  </svg>
-</section>
-<section class="guide" aria-labelledby="walkthrough">
-  <div>
-    <h2 id="walkthrough">{copy.walkthrough}</h2>
-    <ol>
-      {copy.steps.map((step) => (
-        <li>{step}</li>
-      ))}
-    </ol>
-    <a href={base + 'architecture/overview/'}>
-      {copy.details} <Icon name="right-arrow" size="16px" />
-    </a>
   </div>
   <div>
-    <h2>{copy.start}</h2>
-    <p>{copy.instructions}</p>
-    <Code code={commands} lang="sh" frame="none" />
-    <p>{copy.browser}</p>
-    <div class="guides">
-      <a href={base + 'integrations/vite/'}>{copy.vite}</a>
-      <a href={base + 'integrations/react/'}>{copy.react}</a>
-      <a href={base + 'getting-started/registered-workers/'}>{copy.manual}</a>
-    </div>
+    <Code code={example} lang="ts" title="main.ts" />
+    <p class="example">{copy.explanation}</p>
   </div>
 </section>
-<section aria-labelledby="features">
-  <h2 id="features">{copy.features}</h2>
-  <div class="features">
-    {features.map(([key, path, icon]) => (
-      <a href={base + path + '/'}>
-        <svg
-          width="25"
-          height="25"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="1.55"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path d={icon} />
-        </svg>
-        <h3>{copy[key][0]}</h3>
-        <p>{copy[key][1]}</p>
-      </a>
-    ))}
-  </div>
-</section>
-<footer class="end">
-  <span>Threadly</span>
-  <a href={base + 'project/roadmap/'}>{copy.roadmap}</a>
-  <a href={base + 'project/contributing/'}>{copy.contribute}</a>
-  <a href={base + 'project/faq/'}>{copy.faq}</a>
-</footer>
+<nav class="links" aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
+  <a href={base + 'getting-started/installation/'}>{copy.comparison}</a>
+  <a href={base + 'guide/performance/'}>{copy.performance}</a>
+  <a href={base + 'api/thread/'}>{copy.reference}</a>
+</nav>
 
 <style>
   .hero {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem;
-    align-items: start;
-    position: relative;
-    isolation: isolate;
-    padding: clamp(4rem, 7vw, 7.25rem) 0 clamp(8rem, 11.4vw, 12rem);
-  }
-  .copy,
-  .editor {
-    animation: enter 0.45s ease-out both;
-  }
-  @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(7px);
-    }
-  }
-  .threads {
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 100vw;
-    height: clamp(10rem, 16vw, 18rem);
-    z-index: -1;
-    color: #373737;
-    stroke-width: 0.8;
-    pointer-events: none;
-  }
-  a {
-    color: inherit;
-    text-decoration: none;
-  }
-  .status,
-  .actions,
-  .actions a,
-  .bar,
-  .filename,
-  .end {
-    display: flex;
     align-items: center;
-  }
-  .status {
-    width: fit-content;
-    gap: 0.55rem;
-    border: 1px solid #323232;
-    background: #111;
-    border-radius: 20px;
-    padding: 0.31rem 0.82rem;
-    font-size: 0.81rem;
-    line-height: 1.55;
-    color: #ccc;
-  }
-  .status::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    background: #dedede;
-    box-shadow: 0 0 0 3px #292929;
-    border-radius: 50%;
-    margin-right: 2px;
+    gap: clamp(2rem, 5vw, 5rem);
+    padding-block: clamp(3rem, 9vw, 8rem);
   }
   h1 {
-    font-size: clamp(2rem, 4.82vw, 4.45rem);
-    font-weight: 560;
-    letter-spacing: -0.053em;
-    line-height: 1.06;
-    color: #fafafa;
-    margin: 1.65rem 0 1.4rem;
+    font-size: clamp(2.4rem, 5.3vw, 4.65rem);
+    line-height: 1.04;
+    text-wrap: balance;
   }
   :global(html[lang='ru']) h1 {
-    font-size: clamp(1.7rem, 4.1vw, 3.75rem);
+    font-size: clamp(2.3rem, 4.2vw, 3.75rem);
   }
-  h1 span {
-    color: #a3a3a3;
+  .status {
+    color: var(--sl-color-gray-3);
+    font-size: 0.88rem;
+    margin-bottom: 1rem;
   }
-  .copy p {
-    font-size: clamp(1rem, 1.34vw, 1.18rem);
-    line-height: 1.62;
-    letter-spacing: -0.014em;
-    color: #a8a8a8;
-    max-width: 29rem;
+  .intro {
+    margin-top: 1.25rem;
+    max-width: 46ch;
+    font-size: 1.14rem;
   }
-  .actions {
-    gap: 0.75rem;
-    margin-top: 2rem;
-  }
-  .actions a {
-    font-size: 0.92rem;
-    font-weight: 550;
-    letter-spacing: -0.012em;
-    gap: 0.6rem;
-    justify-content: center;
-    min-height: 46px;
-    padding: 0 1.1rem;
-    border-radius: 7px;
-    transition:
-      background 0.18s,
-      transform 0.18s;
-    background: #151515;
-    color: #efefef;
-    border: 1px solid #353535;
-  }
-  .actions a:first-child {
-    background: #f3f3f3;
-    color: #0a0a0a;
-    border-color: transparent;
-  }
-  .actions a:hover {
-    background: #242424;
-    transform: translateY(-2px);
-  }
-  .actions a:first-child:hover {
-    background: white;
-  }
-  .actions a:active {
-    transform: translateY(1px);
-  }
-  .editor {
-    min-width: 0;
-    background: #101010;
-    border: 1px solid #333;
-    border-radius: 12px;
-    animation-delay: 0.06s;
-    box-shadow: 0 8px 32px #0003;
-  }
-  .bar {
-    border-bottom: 1px solid #2a2a2a;
-    padding: 0 0.45rem 0 1.3rem;
-    height: 3.2rem;
-    color: #aaa;
-    font-size: 0.8rem;
-  }
-  .filename {
-    gap: 0.65rem;
-    color: #ddd;
-    font: 0.84rem var(--sl-font-mono);
-  }
-  .filename b {
-    font: bold 0.72rem var(--sl-font);
-    border: 1px solid #777;
-    border-radius: 3px;
-    padding: 1px 2px;
-  }
-  .label {
-    margin: 0 2.85rem 0 auto;
-    border-right: 1px solid #333;
-    line-height: 1.25;
-    padding-right: 1rem;
-  }
-  .editor :global(.copy) {
-    inset: -3rem 0.28rem auto auto;
-  }
-  .editor :global(.copy button) {
-    opacity: 1;
-    width: 44px;
-    height: 44px;
-  }
-  .editor :global(.copy button::after) {
-    margin: 13px;
-  }
-  .editor :global(.copy button::before),
-  .editor :global(.copy button div) {
-    display: none;
-  }
-  .editor :global(pre code) {
-    padding: 0;
-    font: inherit;
-  }
-  .editor :global(.ec-line .code) {
-    padding-inline: 0;
-    border: 0;
-  }
-  .editor :global(pre) {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    border: none;
-    background: transparent;
-    filter: grayscale(0.8);
-    margin: 0;
-    padding: 1.35rem 1rem 1.6rem 0;
-    overflow: auto;
-    line-height: 1.78;
-    font-size: clamp(0.74rem, 1.04vw, 0.94rem);
-    font-family: var(--sl-font-mono);
-    counter-reset: line;
-  }
-  .editor :global(.ec-line)::before {
-    counter-increment: line;
-    content: counter(line);
-    display: inline-block;
-    width: 3em;
-    text-align: right;
-    margin-right: 1.65em;
-    color: #858585;
-    user-select: none;
-    font-size: 0.9em;
-  }
-  .guide {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(2rem, 5vw, 5rem);
-    color: #bcbcbc;
+  .intro,
+  .example {
+    color: var(--sl-color-gray-2);
     line-height: 1.65;
-    padding-block: 2rem 3.5rem;
   }
-  .guide ol {
-    padding-left: 1.25rem;
+  .example {
+    margin-top: 1.15rem;
+    max-width: 60ch;
   }
-  .guide li + li,
-  .guide :global(.expressive-code),
-  .guide p {
-    margin-block: 1rem;
-  }
-  .guides {
+  .actions,
+  .links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem 1.4rem;
+    gap: 0.75rem 1.5rem;
   }
-  .guide a {
+  .actions {
+    margin-top: 1.5rem;
+  }
+  a {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    color: #eee;
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-    text-decoration-color: #555;
-  }
-  .guide a:hover {
-    text-decoration-color: currentColor;
-  }
-  .guide :global(pre) {
-    filter: grayscale(0.8);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  h2 {
-    font-size: 1.4rem;
-    font-weight: 510;
-    color: #eee;
-    margin: 0 0 1.6rem;
-  }
-  .features {
-    border-block: 1px solid #262626;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .features a {
-    padding: 2.5rem;
-    transition: background 0.2s;
-  }
-  .features a:hover {
-    background: #111;
-  }
-  .features svg {
-    display: block;
-    color: #ddd;
-    transition: transform 0.2s;
-  }
-  .features a:hover svg {
-    transform: translateY(-3px);
-  }
-  .features a:not(:nth-child(3n + 1)) {
-    border-left: 1px solid #262626;
-  }
-  .features a:nth-child(n + 4) {
-    border-top: 1px solid #262626;
-  }
-  .features h3 {
-    color: #f5f5f5;
-    font-weight: 550;
-    font-size: 1.23rem;
-    letter-spacing: -0.025em;
-    margin: 1.4rem 0 0.45rem;
-  }
-  .features p {
-    font-size: 1rem;
-    line-height: 1.6;
-    color: #a3a3a3;
-  }
-  .end {
-    gap: 1.6rem;
-    padding: 2.5rem 0;
-    color: #a3a3a3;
-    font-size: 0.92rem;
-  }
-  .end span {
-    margin-right: auto;
-    letter-spacing: -0.04em;
-    color: white;
-    font-size: 1.15rem;
-    font-weight: 550;
-  }
-  .end a {
-    display: flex;
-    align-items: center;
+    gap: 0.55rem;
     min-height: 44px;
+    text-underline-offset: 0.25em;
   }
-  .end a:hover {
-    color: white;
+  .actions a:first-child {
+    padding-inline: 1rem;
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+    border-radius: 0.375rem;
+    text-decoration: none;
   }
-  @media (max-width: 70rem) {
-    .actions a {
-      padding: 0 0.75rem;
-      font-size: 0.83rem;
-    }
-    .features a {
-      padding: 1.7rem;
-    }
+  .links {
+    border-top: 1px solid var(--sl-color-hairline);
+    padding-block: 1.25rem;
   }
-  @media (max-width: 60rem) {
-    .guide,
+  @media (max-width: 58rem) {
     .hero {
       grid-template-columns: minmax(0, 1fr);
-      gap: 2.5rem;
-      max-width: 36rem;
-      margin: auto;
-    }
-    .hero {
-      padding: 3.5rem 0 6rem;
-    }
-    h1 {
-      font-size: clamp(2rem, 11.2vw, 4.15rem);
-    }
-    :global(html[lang='ru']) h1 {
-      font-size: clamp(1.7rem, 9.2vw, 3.75rem);
-    }
-    .editor :global(pre) {
-      font-size: clamp(0.74rem, 2.1vw, 0.94rem);
-    }
-    .threads {
-      height: 8rem;
-    }
-    .features {
-      grid-template-columns: repeat(2, 1fr);
-    }
-    .features a:nth-child(n) {
-      border-left: 0;
-    }
-    .features a:nth-child(even) {
-      border-left: 1px solid #262626;
-    }
-    .features a:nth-child(n + 3) {
-      border-top: 1px solid #262626;
-    }
-  }
-  @media (max-width: 38rem) {
-    .hero {
-      padding-top: 2.5rem;
-      gap: 2rem;
-    }
-    .actions {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.65rem;
-      margin-top: 1.6rem;
-    }
-    .actions a {
-      font-size: 0.94rem;
-    }
-    .features {
-      grid-template-columns: 1fr;
-    }
-    .features a:nth-child(n) {
-      border-left: 0;
-      padding: 1.8rem 0;
-    }
-    .features a + a {
-      border-top: 1px solid #262626;
-    }
-    .features h3 {
-      margin-top: 1rem;
-    }
-    .editor :global(.ec-line)::before {
-      display: none;
-    }
-    .editor :global(pre) {
-      font-size: 0.78rem;
-      padding: 1.2rem 1rem;
-      line-height: 1.65;
-    }
-    .end {
-      gap: 1rem;
-      font-size: 0.84rem;
-      flex-wrap: wrap;
-    }
-    .label {
-      display: none;
-    }
-    .bar {
-      padding-left: 1rem;
     }
   }
 </style>

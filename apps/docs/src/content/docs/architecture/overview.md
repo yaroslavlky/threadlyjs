@@ -3,7 +3,7 @@ title: How a task runs
 description: Trace a function from the host queue to a worker and back, including the registration handshake and failures.
 ---
 
-Take `sum([3, 5])` from the [quick start](../../getting-started/quick-start/). The host is the JavaScript environment that calls `sum`. It owns the promise and the queue. A worker runs the function in a separate environment with its own globals.
+Take `sum([3, 5])` from the [registered-worker tutorial](../../getting-started/registered-workers/). The host is the JavaScript environment that calls `sum`. It owns the promise and the queue. A worker runs the function in a separate environment with its own globals.
 
 ## Two ways to register the same work
 
@@ -27,7 +27,7 @@ sum([3, 5])
 3. **Dispatch.** The connection checks the registry key and assigns a request ID. The worker decodes the arguments and awaits the handler. Each connection has at most one call in flight.
 4. **Reply.** The host matches the response ID to the pending promise. A returned value resolves it and a handler error rejects it. Once the slot is available the scheduler can send another job.
 
-The [shared counter](../../concepts/atomic-operations/) follows the same path. Instead of copying a number, the host sends a descriptor for the record. The worker builds a local view over the same bytes. Changes can be visible **before** the reply arrives.
+A [shared record](../../api/shared/) follows the same path. The message carries a descriptor, and the worker builds local accessors over the same bytes. Changes can become visible before the reply.
 
 ## Which package does what?
 
@@ -41,6 +41,11 @@ The [shared counter](../../concepts/atomic-operations/) follows the same path. I
 | [@threadlyjs/unplugin](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin/src)   | Connects the compiler to the bundler and resolves worker assets.      |
 | [@threadlyjs/react](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/react/src)         | Ties jobs, actors and state subscriptions to the component lifetime.  |
 
-## If the worker exits
+## Why the boundaries are explicit
 
-A worker may increment the counter and crash before sending its reply. Retrying automatically could count the same item twice. Threadly rejects the pending call and leaves the retry decision to you. See [cancellation and recovery](../runtime/) and the [memory model](../memory-model/).
+| Choice                                           | Consequence                                                                                                                                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Static worker files or build-time extraction     | Workers load ordinary modules under a restrictive CSP. Closures must satisfy the [capture rules](../../guide/captures/), so callers can also register a worker manually.                                     |
+| A bounded queue with one active call per worker  | The runtime can associate cancellation and worker failure with one active task. A burst can fill the queue and the caller must apply backpressure.                                                           |
+| Shared bytes only when the host can share memory | The same handle keeps the same synchronization semantics. A browser without isolation gets an explicit capability error. Use cloned values for separate state or React's explicit message mode for progress. |
+| No automatic retry of dispatched work            | A worker could complete an external write and fail before sending the reply. The caller must decide if a retry is safe.                                                                                      |

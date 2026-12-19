@@ -1,11 +1,10 @@
 ---
-title: Your first worker task
-description: Run a TypeScript function on Node.js workers and collect its results in order.
+title: 'Node.js'
 ---
 
-Use Node.js 24 and an empty directory. This example computes two sums in workers and prints the results in the order you requested them.
+Move a scan for matching order IDs into a worker. You will pass it a query, get a count and close the pool on exit.
 
-## Create an ESM project
+In a directory for the example, use Node.js 24, then install the runtime and compiler.
 
 ```sh
 npm init -y
@@ -14,45 +13,30 @@ npm install @threadlyjs/core@next
 npm install -D @threadlyjs/compiler@next
 ```
 
-## Write a task
+Save the following as `orders.threadly.ts`. The loader transforms files with the `.threadly.ts` suffix. The worker generates IDs locally, so only the query and count cross the boundary.
 
-Save this as `sum.threadly.ts`. The `.threadly.ts` suffix tells the [Node loader](../../integrations/node/) which files to transform.
-
-```ts
+```ts title="orders.threadly.ts"
 import { shutdown, thread } from '@threadlyjs/core'
 
-const sum = thread((values: number[]) => {
-  return values.reduce((total, value) => total + value, 0)
+const countOrders = thread((query: string) => {
+  let matches = 0
+
+  for (let id = 1; id <= 1_000_000; id++) {
+    if (String(id).includes(query)) matches++
+  }
+
+  return matches
 })
 
 try {
-  const results = await Promise.all([sum([3, 5]), sum([10, 20])])
-  console.log(results) // [8, 30]
+  console.log(await countOrders('777')) // 3700
 } finally {
   await shutdown()
 }
 ```
 
 ```sh
-node --import @threadlyjs/compiler/register sum.threadly.ts
+node --import @threadlyjs/compiler/register orders.threadly.ts
 ```
 
-## What runs where?
-
-The compiler extracts the function into a worker module. Calling `sum` twice submits two jobs to the default pool. Each worker receives a copy of its array and returns a number. The second job may finish first. `Promise.all` still puts `8` first in the output.
-
-`shutdown()` closes the default pool even if a call fails. In a long-running application, keep the pool open between requests. The [architecture walkthrough](../../architecture/overview/) follows one request from start to finish.
-
-For five numbers, copying and dispatch cost more than addition. Try [parallel()](../../api/parallel/) for larger batches, or [register a module](../registered-workers/) if you want to skip the compiler.
-
-## Run the repository examples
-
-From a checkout with workspace dependencies installed, run the Node demo or start the browser example.
-
-```sh
-pnpm build
-node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
-pnpm exec vite examples/vite
-```
-
-Both examples compute a sum, three Fibonacci numbers and a counter value in workers. The browser example reports when shared memory is unavailable.
+The first call starts a worker. Further calls can reuse it. Keep a worker pool around for a service and [close it during shutdown](../../api/shutdown/). For deployment, see [ahead-of-time compilation](../../integrations/node/). If the runtime reports that inline tasks require the compiler, check the filename and the loader flag.

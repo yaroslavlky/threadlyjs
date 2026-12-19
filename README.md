@@ -1,8 +1,8 @@
 # <img src="apps/docs/public/favicon.svg" width="36" alt=""> Threadly
 
-**Write JavaScript. Run in parallel.**
+**Run CPU-intensive JavaScript and TypeScript in workers.**
 
-Threadly is a multithreading library in early development for JavaScript and TypeScript. The goal is to make CPU-intensive work feel like an ordinary asynchronous function call, with explicit control over shared data and worker lifetimes.
+Call a typed function and await the result while the browser or Node.js main thread handles other work. Threadly handles message routing and worker reuse. The optional compiler generates the worker module from an inline function. Try the [browser order filter](examples/responsiveness) to compare a main-thread calculation, a Web Worker and Threadly.
 
 **Public alpha · [MIT](LICENSE).** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
 
@@ -56,7 +56,7 @@ Use `atomic.add` for concurrent increments. A separate read and write can lose a
 | [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
 | [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
-[Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Документация на русском](apps/docs/src/content/docs/ru/introduction/overview.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
+[Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
 ## Compatibility
 

@@ -5,7 +5,28 @@ import { repository, github, siteLocation } from './src/site'
 
 const { site, base } = siteLocation(repository, env.DOCS_URL)
 
+const retiredPages = {
+  'introduction/overview': 'getting-started/installation',
+  'introduction/status': 'getting-started/requirements',
+  'introduction/design-philosophy': 'architecture/overview',
+  'concepts/threads': 'api/thread',
+  'concepts/worker-pools': 'api/pool',
+  'concepts/shared-memory': 'guide/data',
+  'concepts/atomic-operations': 'api/atomic',
+  'concepts/actors': 'api/actor',
+  'concepts/compiler': 'guide/captures',
+  'project/faq': 'getting-started/installation',
+}
+
 export default defineConfig({
+  redirects: Object.fromEntries(
+    ['', 'ru/'].flatMap((locale) =>
+      Object.entries(retiredPages).map(([from, to]) => [
+        '/' + locale + from + '/',
+        base + locale + to + '/',
+      ]),
+    ),
+  ),
   site,
   base,
   trailingSlash: 'always',
@@ -34,59 +55,68 @@ export default defineConfig({
       },
       sidebar: [
         {
-          label: 'Introduction',
-          translations: { ru: 'Знакомство' },
-          items: ['introduction/overview', 'introduction/status', 'introduction/design-philosophy'],
-        },
-        {
-          label: 'Getting Started',
+          label: 'Getting started',
           translations: { ru: 'Быстрый старт' },
           items: [
             'getting-started/installation',
             'getting-started/quick-start',
-            'getting-started/registered-workers',
-            'getting-started/requirements',
-          ],
-        },
-        {
-          label: 'Core Concepts',
-          translations: { ru: 'Основные понятия' },
-          items: [
-            'concepts/threads',
-            'concepts/worker-pools',
-            'concepts/shared-memory',
-            'concepts/atomic-operations',
-            'concepts/actors',
-            'concepts/compiler',
-          ],
-        },
-        {
-          label: 'API Reference',
-          translations: { ru: 'Справочник API' },
-          items: [
-            'api/thread',
-            'api/parallel',
-            'api/shared',
-            'api/atomic',
-            'api/actor',
-            'api/pool',
-          ],
-        },
-        {
-          label: 'Integrations',
-          translations: { ru: 'Интеграции' },
-          items: [
             'integrations/vite',
             'integrations/react',
-            'integrations/node',
-            'integrations/webpack',
-            'integrations/rollup',
-            'integrations/other-runtimes',
+          ],
+        },
+        {
+          label: 'Guides',
+          translations: { ru: 'Руководства' },
+          collapsed: true,
+          items: [
+            'getting-started/registered-workers',
+            'guide/captures',
+            'guide/data',
+            'guide/cancellation',
+            'guide/performance',
+            'getting-started/requirements',
+            'project/troubleshooting',
+          ],
+        },
+        {
+          label: 'API reference',
+          translations: { ru: 'Справочник API' },
+          collapsed: true,
+          items: [
+            {
+              label: 'Tasks and actors',
+              translations: { ru: 'Задачи и акторы' },
+              items: [
+                'api/thread',
+                'api/pool',
+                'api/parallel',
+                'api/entry',
+                'api/register',
+                'api/task-signal',
+                'api/shutdown',
+                'api/actor',
+              ],
+            },
+            {
+              label: 'Memory and synchronization',
+              translations: { ru: 'Память и синхронизация' },
+              collapsed: true,
+              items: [
+                'api/shared',
+                'api/shared-json',
+                'api/fixed',
+                'api/atomic',
+                'api/synchronization',
+              ],
+            },
+            'api/react',
+            'api/compiler',
           ],
         },
         {
           label: 'Architecture',
           translations: { ru: 'Архитектура' },
+          collapsed: true,
           items: [
             'architecture/overview',
             'architecture/runtime',
@@ -95,13 +125,16 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Project',
-          translations: { ru: 'Проект' },
+          label: 'Build tools and project',
+          translations: { ru: 'Сборка и проект' },
+          collapsed: true,
           items: [
+            'integrations/node',
+            'integrations/webpack',
+            'integrations/rollup',
+            'integrations/other-runtimes',
             'project/roadmap',
             'project/contributing',
-            'project/faq',
-            'project/troubleshooting',
           ],
         },
       ],

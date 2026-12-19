@@ -9,7 +9,7 @@ description: Запустите воркер на Node.js с помощью entr
 
 В `worker.mjs` вызовите `register` один раз при загрузке модуля.
 
-```js
+```js title="worker.mjs"
 import { register } from '@threadlyjs/core'
 
 register({
@@ -21,7 +21,7 @@ register({
 
 В `main.mjs` функция `entry` связывает URL воркера с ключом обработчика. Воркер запустится только при первом вызове `sum`.
 
-```js
+```js title="main.mjs"
 import { entry, shutdown, thread } from '@threadlyjs/core'
 
 const source = new URL('./worker.mjs', import.meta.url)

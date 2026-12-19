@@ -1,8 +1,8 @@
 ---
-title: Write JavaScript. Run in parallel.
-description: Run CPU-intensive JavaScript and TypeScript in browser workers or Node.js. Call a function, await the result and keep the main thread free to handle input.
+title: Run heavy JavaScript in a worker
+description: Move CPU-intensive functions into browser or Node.js workers. Call a typed function and await its result without writing worker files or message handlers.
 template: splash
 hero:
-  title: Write JavaScript. Run in parallel.
+  title: Run heavy JavaScript in a worker
 pagefind: false
 ---

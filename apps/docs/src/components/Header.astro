@@ -10,7 +10,7 @@ const { lang, siteTitleHref, id } = Astro.locals.starlightRoute
 
 <nav aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
   <SiteTitle />
-  <a class="doc" href={siteTitleHref + 'introduction/overview/'}>
+  <a class="doc" href={siteTitleHref + 'getting-started/installation/'}>
     {lang === 'ru' ? 'Документация' : 'Documentation'}
   </a>
   <Search />

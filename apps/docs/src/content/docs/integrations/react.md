@@ -12,37 +12,25 @@ npm install -D @threadlyjs/unplugin@next
 
 Run `pnpm build` and `pnpm exec vite examples/react` from the repository root. The example filters one million generated orders and runs a separate scan with progress updates.
 
-## Recompute when a filter changes
+## Recompute when the query changes
 
-Use the [Vite adapter](../vite/) and named hook imports. Keep JSX outside the worker callback.
+The working example keeps order generation and aggregation in one imported module. Pass the query across the boundary and render counts from the returned summary.
 
 ```tsx
 import { useThreadMemo } from '@threadlyjs/react'
+import { summarize } from './orders.js'
 
-function Results({ rows, query }: { rows: string[]; query: string }) {
-  const { data, pending, error } = useThreadMemo(
-    () => rows.filter((row) => row.includes(query)),
-    [rows, query],
-  )
+function Results({ query }: { query: string }) {
+  const { data, pending, error } = useThreadMemo(() => summarize(query), [query])
 
-  if (error) return <p role="alert">{String(error)}</p>
-  return <output aria-busy={pending}>{data?.length ?? 0} matches</output>
+  if (error != null) return <p role="alert">{String(error)}</p>
+  return <output aria-busy={pending}>{data?.count ?? 0} matches</output>
 }
 ```
 
-The compiler extracts the callback. List each captured prop or state variable by name in the inline dependency array. React compares entries with `Object.is`. A changed dependency requests cancellation and the last successful result remains visible until its replacement arrives. This example copies the rows and returns all matches on each change. If the UI needs only a count, return the length from the worker. The [orders example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react) generates the data in the worker so the host can send just the filter.
+Open the example and type `777`. The report shows 3,700 matching orders. Start the independent scan and change the filter while progress updates. The previous report stays on screen as the next one runs. Keep JSX in the component and list each captured prop or state variable by name in the inline dependency array. Use the [hook reference](../../api/react/) for cancellation, cleanup and state contracts.
 
-## Choose a hook
-
-| Hook                                | Use it for                                                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `useThread(fn)`                     | Call `run(...args)` from an event. Read `data`, `pending` and `error`.                                    |
-| `useThreadMemo(fn, deps)`           | Recompute after mount and dependency changes.                                                             |
-| `useThreadReducer(reduce, initial)` | Send actions to a dedicated [actor](../../concepts/actors/). Await `dispatch(action)` for the next state. |
-| `useSharedState(initial)`           | Capture a flat record in a callback. Assign fields in the worker and read frozen snapshots in React.      |
-| `useSharedValue(initial)`           | Publish one scalar through `.value`.                                                                      |
-
-Tasks use one pool per hook. The latest run wins and unmounting cancels outstanding work. Reducer actions run in order. A failed action rejects its promise and leaves the previous state intact. Use plain cloneable data for state and actions.
+[Full order analysis example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react)
 
 ## Dispatch actions in order
 

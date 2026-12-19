@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Threadly order filter</title>
+  </head>
+  <body>
+    <h1>Filter one million generated orders</h1>
+    <label for="query">Order ID contains</label>
+    <input id="query" value="777" inputmode="numeric" />
+    <button id="main">Main thread</button>
+    <button id="native">Web Worker</button>
+    <button id="threadly">Threadly</button>
+    <p role="status">Ready</p>
+    <output id="report"></output>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

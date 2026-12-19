@@ -103,6 +103,22 @@ export async function benchmark({ samples, source, createTransport, spawn }) {
       const pool = create(size)
       try {
         await Promise.all(Array.from({ length: size }, () => pool.run('noop', null)))
+        if (size === 1) {
+          const durations = []
+          for (let i = 0; i < samples; i++) {
+            const start = performance.now()
+            if ((await pool.run('noop', null)) !== 1) throw new Error('Warm call check failed')
+            durations.push(performance.now() - start)
+          }
+          results.push(
+            summarize(
+              name + '/round-trip',
+              size,
+              durations,
+              durations.reduce((a, b) => a + b),
+            ),
+          )
+        }
         results.push(
           await measure(
             name + '/noop',

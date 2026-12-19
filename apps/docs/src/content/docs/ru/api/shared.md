@@ -1,47 +1,32 @@
 ---
-title: shared()
-description: Когда использовать общие поля, фиксированные схемы и снимки JSON.
+title: 'shared()'
 ---
 
-Функция создаёт запись фиксированной формы. В качестве начальных значений подходят целые числа в диапазоне Int32 и логические значения.
+Создаёт запись из 1–1 024 полей Int32 или boolean в общей памяти.
 
 ```ts
-import { shared, thread } from '@threadlyjs/core'
+type ReservedName = '__proto__' | 'constructor' | 'prototype'
+type FieldName<K> = K extends string | number ? `${K}` : never
+type InitialValue<V> = [V] extends [number] ? number : [V] extends [boolean] ? boolean : never
+type InitialFields<T> = {
+  [K in keyof T]-?: K extends string | number
+    ? FieldName<K> extends ReservedName
+      ? never
+      : InitialValue<T[K]>
+    : never
+}
 
-const state = shared({ progress: 0, completed: false })
-const finish = thread(() => {
-  state.progress = 100
-  state.completed = true
-})
-await finish()
+function shared<const T extends object>(initial: T & InitialFields<T>): Shared<T>
 ```
 
-## Ограничения
+`initial` принимает обычный объект с собственными перечисляемыми свойствами данных. `Shared<T>` возвращает нерасширяемый объект с доступными для чтения и записи полями. Каждое чтение и запись атомарны по отдельности. Для атомарного инкремента используйте [atomic.add()](../atomic/).
 
-Чтобы захватить `state` внутри функции, нужен компилятор. Воркер восстанавливает свойства объекта поверх исходного буфера. Если общая память недоступна, создание записи сразу завершится ошибкой.
-
-Присваивание заменяет значение поля. Для одновременного изменения счётчика используйте [atomic](../atomic/). Функция `fixed()` подходит для строк UTF-8 с ограничением длины, вложенных записей и массивов фиксированной длины. Для коллекций переменного размера с лимитом в байтах подойдёт JSON.
-
-## Документы JSON
-
-С помощью `shared.json()` можно хранить небольшой список или вложенный объект, структура которого меняется. В примере компилятор передаёт обеим задачам доступ к одному документу.
+Недопустимые поля и присваивания вызывают `TypeError`, а неверное число полей — `RangeError`. Если общая память недоступна, создание записи вызывает `Error`. Передавайте запись отдельным аргументом задачи или [захватывайте её](../../guide/captures/) с компилятором. Дополнительные типы полей есть в [fixed()](../fixed/), целые снимки — в [shared.json()](../shared-json/), уведомления — в [watch()](../synchronization/#watch).
 
 ```ts
-import { shared, thread } from '@threadlyjs/core'
+import { atomic, shared } from '@threadlyjs/core'
 
-type World = { players: { id: number; name: string }[] }
-const world = shared.json<World>({ players: [] }, { capacity: 4096 })
-
-const join = thread((id: number, name: string) => {
-  world.update((draft) => {
-    draft.players.push({ id, name })
-  })
-})
-
-await Promise.all([join(1, 'Alex'), join(2, 'Sam')])
-console.log(world.read().players.length) // 2
+const state = shared({ count: 0, ready: false })
+atomic.add(state, 'count', 1)
+state.ready = true
 ```
-
-`read()` возвращает отдельный снимок. `write(value)` заменяет документ целиком. Если новое значение зависит от предыдущего, вызывайте `update()`. Метод захватывает блокировку и синхронно выполняет переданную функцию. Чтобы следить за версиями, используйте `world.watch(listener)`. Для отписки вызовите возвращённую функцию.
-
-Каждая запись сериализует весь документ. По умолчанию лимит составляет 65 536 байт UTF-8. Если данные несовместимы с JSON, функция выбросила исключение или размер превышен, сохранится последний снимок. При занятой блокировке запись в основном потоке сразу завершится ошибкой. Воркер может ждать до одной секунды. Поведение при сбоях описано в [модели памяти](../../architecture/memory-model/).

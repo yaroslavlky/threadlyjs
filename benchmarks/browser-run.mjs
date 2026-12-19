@@ -12,7 +12,7 @@ try {
   await page.route('http://localhost/**', (route) => {
     const path = new URL(route.request().url()).pathname.slice(1)
     if (
-      !/^(?:benchmarks\/(?:browser|runtime)\/[\w-]+\.(?:html|mjs)|packages\/(?:core\/dist\/index|runtime\/dist\/browser)\.mjs)$/.test(
+      !/^(?:benchmarks\/(?:browser|runtime)\/[\w-]+\.(?:html|mjs)|packages\/(?:scheduler\/dist\/index|runtime\/dist\/browser)\.mjs)$/.test(
         path,
       )
     )

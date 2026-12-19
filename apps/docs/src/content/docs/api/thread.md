@@ -1,25 +1,37 @@
 ---
-title: thread()
-description: Call a typed task on the default worker pool and close it with shutdown().
+title: 'thread()'
 ---
 
-Bind a function to a worker task and infer a promise-returning callable.
+Run a registered function in the default pool. With the compiler, pass an inline function to generate the worker module and registration.
 
 ```ts
-import { thread } from '@threadlyjs/core'
+type Callable = (...args: never[]) => unknown
+type Task<F extends Callable> = (...args: Parameters<F>) => Promise<Awaited<ReturnType<F>>>
 
-const fib = thread(function fibonacci(n: number): number {
-  return n <= 1 ? n : fibonacci(n - 1) + fibonacci(n - 2)
-})
-const results = await Promise.all([fib(40), fib(41), fib(42)])
+function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 ```
 
-## Behavior
+`task` is a function expression extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
 
-Each top-level call schedules one job. The recursive calls stay inside that job. Results retain input order through `Promise.all`. A rejection does not cancel other submissions.
+Arguments cross the worker boundary at each call. The compiler snapshots ordinary captures when binding the function. Pass changing values as arguments and see the [data rules](../../guide/data/) for shared handles and unsupported values.
 
-The runtime-only overload accepts an explicit registry handle. Passing an inline function without transformation throws a configuration error.
+A named recursive function can call itself in the same worker. Scheduling a separate task at each recursive step is outside the transform.
 
-## Lifetime
+## Errors and cancellation
 
-All calls made through `thread` share the default pool in this module instance. Call `await shutdown()` from `@threadlyjs/core` when the application finishes. A later call can start a fresh pool. To set a deadline or move a buffer, use a [registered entry](../../getting-started/registered-workers/) with [pool()](../pool/).
+Calling `thread(fn)` without the transform throws `TypeError` synchronously. A call to the returned function rejects on invalid data, a full queue, a worker exception or worker loss. Worker exceptions are reconstructed as `Error` with the original name and message. To supply an abort signal, deadline or transfer list, use [pool.run()](../pool/) with a registered entry. Use [shutdown()](../shutdown/) to close the default pool.
+
+## Example
+
+The compiler turns the callback below into a worker entry. See the [Node.js tutorial](../../getting-started/quick-start/) for a runnable project.
+
+```ts
+import { shutdown, thread } from '@threadlyjs/core'
+
+const double = thread((value: number) => value * 2)
+try {
+  console.log(await double(4)) // 8
+} finally {
+  await shutdown()
+}
+```

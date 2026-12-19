@@ -1,39 +1,27 @@
 ---
-title: Installation
-description: Install Threadly from npm for Node.js, a bundler or a React application.
+title: 'Start here'
 ---
 
-## Install the alpha
+Threadly moves CPU-intensive work into module workers and gives the caller a typed promise. Common uses include filtering rows, parsing local files and processing images while the UI or Node event loop handles other work.
 
-Use an ESM project with `"type": "module"` in `package.json`. Install the same version of every `@threadlyjs` package. The unscoped `threadly` package on npm belongs to another project.
+| Environment            | Start with                                                 | Packages at `next`            |
+| ---------------------- | ---------------------------------------------------------- | ----------------------------- |
+| Node.js 24 and ESM     | [Run an extracted function](../quick-start/)               | `core` + `compiler`           |
+| Browser with Vite      | [Filter a million orders](../../integrations/vite/)        | `core` + `unplugin`           |
+| React 18.2 or 19       | [Recompute and report progress](../../integrations/react/) | `core` + `unplugin` + `react` |
+| Existing worker module | [Register a task](../registered-workers/)                  | `core`                        |
 
-```sh
-npm install @threadlyjs/core@next
-```
+Package names use the `@threadlyjs/` scope. Install matching versions using `@next`. This is a public alpha with a changing API. See [platform coverage and browser headers](../requirements/).
 
-[Registered worker modules](../registered-workers/) need only the core package. For inline functions, run the command that matches your environment.
+## Choose a worker interface
 
-```sh
-# Node.js 24
-npm install -D @threadlyjs/compiler@next
+| Tool       | What to write                                                     | When it fits                                                                                                                              |
+| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Web Worker | Worker entry, messages, reply routing and errors                  | You need a custom protocol or a single worker and control both ends.                                                                      |
+| Comlink    | Worker entry with an exposed object and a host proxy              | You want browser RPC over an existing worker, including proxied callbacks.                                                                |
+| Piscina    | Node worker entry and task submission to its pool                 | Your application runs on Node and needs a dedicated worker pool with a configurable queue.                                                |
+| Threadly   | An inline callback with a build transform, or a registered module | You want typed function calls and bounded queues across Node and browser builds, with explicit buffer transfer and optional shared state. |
 
-# Vite and other supported bundlers
-npm install -D @threadlyjs/unplugin@next
-```
+See the same calculation with [native messages and Threadly](../../integrations/vite/#compare-the-worker-interfaces). The transform saves worker and message plumbing. The calculation still runs on the same host worker primitive, and cloning and startup still cost time. [Performance measurements](../../guide/performance/) show where these costs dominate.
 
-For [React hooks](../../integrations/react/), also install `@threadlyjs/react@next` alongside React 18.2 or 19. See the [quick start](../quick-start/) for a Node task and the [Vite guide](../../integrations/vite/) for plugin setup.
-
-## Run the documentation
-
-Use Node.js 24.18.1 or later and the pnpm version pinned in the root manifest. From a checkout, run
-
-```sh
-pnpm install --frozen-lockfile
-pnpm docs:dev
-```
-
-Open the local URL printed by Astro, including the project path. For full-text search, use `pnpm docs:build` followed by `pnpm docs:preview`. Pagefind indexes the built pages.
-
-## Check the workspace
-
-Run `pnpm test` for the repository checks and `pnpm build` to generate ESM entry points and declarations. The [quick start](../quick-start/) runs the Node example.
+[Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) · [Comlink](https://github.com/GoogleChromeLabs/comlink) · [Piscina](https://piscinajs.dev/)

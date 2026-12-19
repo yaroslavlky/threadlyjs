@@ -9,7 +9,7 @@ If you already maintain worker files, give each handler a name and use that name
 
 In `worker.mjs`, call `register` once when the module loads.
 
-```js
+```js title="worker.mjs"
 import { register } from '@threadlyjs/core'
 
 register({
@@ -21,7 +21,7 @@ register({
 
 In `main.mjs`, `entry` pairs the worker URL with the registry key. Creating the reference does not start a worker. The first call to `sum` does.
 
-```js
+```js title="main.mjs"
 import { entry, shutdown, thread } from '@threadlyjs/core'
 
 const source = new URL('./worker.mjs', import.meta.url)

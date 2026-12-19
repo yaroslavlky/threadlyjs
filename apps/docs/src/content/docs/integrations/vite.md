@@ -1,5 +1,5 @@
 ---
-title: Vite
+title: Browser with Vite
 description: Run a task in the browser with Vite or Astro and configure optional isolation headers.
 ---
 
@@ -12,14 +12,51 @@ import threadly from '@threadlyjs/unplugin/vite'
 export default defineConfig({ plugins: [threadly()] })
 ```
 
-Add this to the client entry, for example `src/main.ts`. Run `npx vite` and look for `8` in the browser console.
+The plugin extracts the function passed to `thread()` into a separate module. Start with the order filter below. It uses ordinary worker messages and works without isolation headers.
+
+## Compare the worker interfaces
+
+Run the [three-mode example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/responsiveness) from the Threadly checkout.
+
+```sh
+pnpm build
+pnpm exec vite examples/responsiveness
+```
+
+Open the URL Vite prints. With the default query `777`, all three buttons find 3,700 matching orders. Try typing during a run. The main-thread scan has to finish before the browser can paint again. Both worker versions send just the query and return the same summary. The demo displays time to result and the longest animation-frame gap. See [measurements and methodology](../../guide/performance/).
+
+On the host, Threadly replaces worker construction and message handling with a typed task.
+
+```ts title="main.ts"
+import { thread } from '@threadlyjs/core'
+import { summarize } from '../react/orders.js'
+
+const filterOrders = thread((query: string) => summarize(query))
+const result = await filterOrders('777')
+```
+
+Compare that call with a native implementation. The first excerpt runs inside the worker and the second on the page.
 
 ```ts
-import { thread } from '@threadlyjs/core'
+// native.ts
+import { summarize } from '../react/orders.js'
 
-const sum = thread((values: number[]) => values.reduce((a, b) => a + b, 0))
-sum([3, 5]).then(console.log, console.error)
+self.addEventListener('message', (event: MessageEvent<string>) => {
+  self.postMessage(summarize(event.data))
+})
 ```
+
+```ts
+// main.ts
+const worker = new Worker(new URL('./native.ts', import.meta.url), { type: 'module' })
+
+worker.addEventListener('message', ({ data }) => console.log(data), { once: true })
+worker.postMessage('777')
+```
+
+The full example wraps each reply in a promise, handles worker errors and keeps only one request pending at a time. It terminates the worker when leaving the page. For concurrent native requests, add request IDs and route replies yourself. Open both source files to compare the actual code. [Native worker](https://github.com/yaroslavlky/threadlyjs/blob/main/examples/responsiveness/native.ts) · [Caller and cleanup](https://github.com/yaroslavlky/threadlyjs/blob/main/examples/responsiveness/main.ts)
+
+To recompute automatically and display progress, run the [React version](../react/).
 
 ## Development and production
 
