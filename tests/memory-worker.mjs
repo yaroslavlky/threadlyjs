@@ -38,6 +38,8 @@ if (mode === 'increment') {
 } else {
   const { buffer, byteOffset, byteLength } = copies[0]
   const words = new Int32Array(buffer, byteOffset, byteLength / Int32Array.BYTES_PER_ELEMENT)
+  // Raw waiters opt in before sampling the version, just like watch().
+  Atomics.store(words, 3, 1)
   while (!state.done) {
     const version = Atomics.load(words, 2)
     if (!state.done && Atomics.wait(words, 2, version, 3_000) === 'timed-out') {

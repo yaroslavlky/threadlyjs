@@ -566,7 +566,7 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] ECO-004 Compare Node loader hooks with an ahead-of-time CLI. Verify ESM resolution, stack traces and worker startup from another directory.
 - [ ] ECO-005 Run transport and capability suites in Bun and Deno separately. Test permissions and termination before advertising either runtime.
 - [x] ECO-006 (ECO-001, ECO-004) Verify one SSR framework's client/server split, hydration and dev reload. Record the supported configuration.
-- [ ] ECO-007 (ECO-005) Profile the benchmark suite, optimize a measured bottleneck and compare correctness and regression data.
+- [x] ECO-007 (ECO-005) Profile the benchmark suite, optimize a measured bottleneck and compare correctness and regression data.
 
 **Deliverables.** Per-target fixtures, CLI/loader decision and support matrix. **Acceptance.** Every supported target runs its documented examples in CI. **Tests.** Cold builds, watch rebuilds, asset URLs, worker failures and performance baselines. **Risk.** Hook parity and runtime names hide semantic differences. **Done when** unsupported combinations are explicit and each advertised target has a maintainer and reproducible test.
 

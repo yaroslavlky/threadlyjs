@@ -31,6 +31,7 @@ export {
 
 const marker = 0x54485231
 const headerWords = 4
+const observedIndex = 3
 const maxFields = 1_024
 const bytesPerWord = Int32Array.BYTES_PER_ELEMENT
 const recordIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -105,7 +106,7 @@ function createWrapper(descriptor: Descriptor, words: Int32Array<SharedArrayBuff
           throw new TypeError(`Invalid ${tag} value for shared field: ${name}`)
         }
         Atomics.store(words, index, Number(value))
-        markChanged(words)
+        markChanged(words, observedIndex)
       },
     })
   }
@@ -173,8 +174,11 @@ export function watch(
   state: SharedBrand | FixedBrand,
   changed: (version: number) => void,
 ): () => void {
-  const words = records.get(state)?.words ?? fixedVersionWords(state)
+  const record = records.get(state)
+  const words = record?.words ?? fixedVersionWords(state)
   if (!words) throw new TypeError('Expected a branded shared record')
+  // Set before sampling the version. A sticky flag needs no cleanup on worker death.
+  if (record) Atomics.store(words, observedIndex, 1)
   return observeVersion(words, versionIndex, changed)
 }
 
@@ -247,7 +251,7 @@ function restoreWrapper(descriptor: Descriptor): object {
   if (
     Atomics.load(words, 0) !== marker ||
     Atomics.load(words, 1) !== fields.length ||
-    Atomics.load(words, 3) !== 0
+    ![0, 1].includes(Atomics.load(words, observedIndex))
   ) {
     throw new TypeError('Invalid shared record header')
   }
@@ -302,7 +306,7 @@ function update<T extends SharedBrand>(
   if (field?.tag !== 'i32') throw new TypeError('Expected an Int32 shared field')
   if (!isInt32(value)) throw new TypeError('Expected a signed Int32 operand')
   const previous = Atomics[operation](record.words, field.index, value)
-  markChanged(record.words)
+  markChanged(record.words, observedIndex)
   return previous
 }
 

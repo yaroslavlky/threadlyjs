@@ -6,6 +6,7 @@ import {
   mutex,
   MutexPoisonedError,
   restoreMutex,
+  restore,
   shared,
   watch,
   type Mutex,
@@ -158,4 +159,23 @@ test('rechecks changes without waitAsync or notification and clears fallback tim
   record.count = 3
   await vi.advanceTimersByTimeAsync(50)
   expect(observed).toEqual([1, 2])
+})
+
+test('a first subscription activates notifications across previously restored views', async () => {
+  const state = shared({ count: 0 })
+  const descriptor = describeRecord(state)!
+  const writer = restore(structuredClone(descriptor)) as typeof state
+  const words = versionWords(state)
+  writer.count = 1
+  expect(Atomics.load(words, 3)).toBe(0)
+  const changed = Promise.withResolvers<number>()
+  const stop = watch(state, changed.resolve)
+  try {
+    expect(Atomics.load(words, 3)).toBe(1)
+    writer.count = 2
+    expect(await changed.promise).toBe(2)
+    expect(restore(descriptor)).toMatchObject({ count: 2 })
+  } finally {
+    stop()
+  }
 })

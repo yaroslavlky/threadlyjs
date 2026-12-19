@@ -190,7 +190,7 @@ test('checks descriptor brand, buffer geometry, schema and header before restori
   for (const [index, value] of [
     [0, 0],
     [1, 1],
-    [3, 1],
+    [3, 2],
     [5, 2],
   ] as const) {
     const corrupt = new SharedArrayBuffer(byteLength)
