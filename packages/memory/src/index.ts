@@ -1,9 +1,28 @@
+import {
+  dataValue,
+  fixedBufferLength,
+  isFieldName,
+  isInt32,
+  markChanged,
+  requireSharing,
+  versionIndex,
+} from './layout.js'
+import { observeVersion } from './sync.js'
+
+export {
+  describeMutex,
+  mutex,
+  MutexPoisonedError,
+  restoreMutex,
+  type Mutex,
+  type MutexDescriptor,
+  type MutexRelease,
+} from './sync.js'
+
 const marker = 0x54485231
 const headerWords = 4
-const versionIndex = 2
 const maxFields = 1_024
 const bytesPerWord = Int32Array.BYTES_PER_ELEMENT
-const reservedNames = new Set(['__proto__', 'constructor', 'prototype'])
 const recordIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 declare const sharedBrand: unique symbol
@@ -51,49 +70,10 @@ interface RecordView {
 
 const records = new WeakMap<object, RecordView>()
 
-function requireSharing(): void {
-  if (
-    typeof SharedArrayBuffer !== 'function' ||
-    globalThis.crossOriginIsolated === false ||
-    typeof Atomics !== 'object'
-  ) {
-    throw new Error(
-      'Shared memory requires SharedArrayBuffer, Atomics and browser cross-origin isolation',
-    )
-  }
-}
-
-function isFieldName(key: unknown): key is string {
-  return typeof key === 'string' && !reservedNames.has(key)
-}
-
-function isInt32(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isInteger(value) &&
-    !Object.is(value, -0) &&
-    value >= -0x80000000 &&
-    value <= 0x7fffffff
-  )
-}
-
-function dataValue(record: object, key: PropertyKey): unknown {
-  const property = Object.getOwnPropertyDescriptor(record, key)
-  if (!property?.enumerable || !('value' in property)) {
-    throw new TypeError(`Expected an own enumerable data property: ${String(key)}`)
-  }
-  return property.value as unknown
-}
-
 function freezeDescriptor(descriptor: Descriptor): Descriptor {
   for (const field of descriptor.fields) Object.freeze(field)
   Object.freeze(descriptor.fields)
   return Object.freeze(descriptor)
-}
-
-function markChanged(words: Int32Array<SharedArrayBuffer>): void {
-  Atomics.add(words, versionIndex, 1)
-  Atomics.notify(words, versionIndex)
 }
 
 function createWrapper(descriptor: Descriptor, words: Int32Array<SharedArrayBuffer>): object {
@@ -179,18 +159,10 @@ export function describe(value: unknown): Descriptor | undefined {
   return records.get(value)?.descriptor
 }
 
-function fixedBufferLength(buffer: unknown): number {
-  const prototype = SharedArrayBuffer.prototype
-  const length: unknown = Object.getOwnPropertyDescriptor(prototype, 'byteLength')?.get?.call(
-    buffer,
-  )
-  if (
-    typeof length !== 'number' ||
-    Object.getOwnPropertyDescriptor(prototype, 'growable')?.get?.call(buffer) === true
-  ) {
-    throw new TypeError('Expected a fixed SharedArrayBuffer')
-  }
-  return length
+export function watch(state: SharedBrand, changed: (version: number) => void): () => void {
+  const record = records.get(state)
+  if (!record) throw new TypeError('Expected a branded shared record')
+  return observeVersion(record.words, versionIndex, changed)
 }
 
 function validateDescriptor(input: Descriptor): RecordView['descriptor'] {
