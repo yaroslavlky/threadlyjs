@@ -11,7 +11,7 @@
     "build": "turbo run build --filter='./packages/*'",
     "test": "pnpm build && vitest run",
     "lint": "eslint .",
-    "typecheck": "pnpm build && tsc -p tsconfig.json && pnpm --recursive run typecheck",
+    "typecheck": "pnpm build && tsc -p tsconfig.json && tsc -p benchmarks/heap/tsconfig.json && pnpm --recursive run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs:dev": "pnpm --filter @threadly/docs dev",

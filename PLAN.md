@@ -548,11 +548,11 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Determine whether safe dynamic collections are practical. **Prerequisites.** MEM-101–105 and a written lifetime ADR.
 
-- [ ] HEAP-001 Compare checked arena allocation and locked free lists on deterministic allocation traces. Measure fragmentation and out-of-memory behavior.
-- [ ] HEAP-002 (HEAP-001) Prototype generation-checked references and publication. Force slot reuse and reject stale handles.
-- [ ] HEAP-003 (HEAP-002) Prototype dynamic records and array resize with concurrent readers. Inject allocation failures before publication.
-- [ ] HEAP-004 (HEAP-003) Compare reference counting, cycle tracing, epochs and arena teardown with worker loss and queued roots.
-- [ ] HEAP-005 (HEAP-004) Stress concurrent allocation and coalescing, measure contention and write a go/no-go ADR for the players example.
+- [x] HEAP-001 Compare checked arena allocation and locked free lists on deterministic allocation traces. Measure fragmentation and out-of-memory behavior.
+- [x] HEAP-002 (HEAP-001) Prototype generation-checked references and publication. Force slot reuse and reject stale handles.
+- [x] HEAP-003 (HEAP-002) Prototype dynamic records and array resize with concurrent readers. Inject allocation failures before publication.
+- [x] HEAP-004 (HEAP-003) Compare reference counting, cycle tracing, epochs and arena teardown with worker loss and queued roots.
+- [x] HEAP-005 (HEAP-004) Stress concurrent allocation and coalescing, measure contention and write a go/no-go ADR for the players example.
 
 **Deliverables.** Isolated prototypes, reproducible traces and decision. **Acceptance.** No overlapping live blocks, stale access or silent corruption in the model. Report unsupported failure modes. **Tests.** Randomized model comparisons, cyclic graphs, forced crash and fragmentation workloads. **Risk.** Unbounded retention or ABA. **Done when** safety limits and measured costs justify a decision, including deferral.
 
