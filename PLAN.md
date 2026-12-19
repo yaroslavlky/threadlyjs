@@ -512,8 +512,8 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Validate the proposed developer experience. **Prerequisites.** POOL-005, MEM-005 and COMP-006.
 
-- [ ] MVP-001 Wire facade overloads, explicit entry path and lazy pool lifecycle. Reject untransformed functions and infer arguments and awaited returns.
-- [ ] MVP-002 (MVP-001) Integrate `shared` and `atomic` with argument encoding and automatic shared capture. Verify aliases survive reconstruction.
+- [x] MVP-001 Wire facade overloads, explicit entry path and lazy pool lifecycle. Reject untransformed functions and infer arguments and awaited returns.
+- [x] MVP-002 (MVP-001) Integrate `shared` and `atomic` with argument encoding and automatic shared capture. Verify aliases survive reconstruction.
 - [ ] MVP-003 (MVP-002) Build Node ESM and Vite browser examples for addition, recursion and progress. Run from clean outputs.
 - [ ] MVP-004 (MVP-003) Run end-to-end failure, shutdown, transfer, isolation and missing-transform scenarios. Verify no compiler code ships to workers.
 - [ ] MVP-005 (MVP-004) Review exported declarations, lifecycle defaults, diagnostics and compatibility table. Update the proposal labels only for verified behavior.

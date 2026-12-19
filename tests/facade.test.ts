@@ -1,0 +1,81 @@
+import { afterEach, expect, expectTypeOf, test } from 'vitest'
+import {
+  fixed,
+  mutex,
+  entry,
+  thread,
+  pool,
+  bindTask,
+  shutdown,
+  shared,
+  type Shared,
+} from 'threadly'
+
+const source = new URL('./fixtures/module-worker.mjs', import.meta.url)
+const generated = new URL('./fixtures/generated-worker.mjs', import.meta.url)
+afterEach(shutdown)
+
+test('explicit module entries preserve signatures and work without a plugin', async () => {
+  const add = thread(entry<(a: number, b: number) => number>(source, 'add'))
+  expectTypeOf(add).toEqualTypeOf<(a: number, b: number) => Promise<number>>()
+  expect(await add(10, 20)).toBe(30)
+  expect(() => thread((x: number) => x * 2)).toThrow('compiler')
+  const workers = pool({ size: 1, maxQueue: 1 })
+  try {
+    await expect(workers.run(entry<() => void>(source, 'missing'), [])).rejects.toThrow(
+      'Unknown task',
+    )
+    const echo = entry<(value: Uint8Array) => Uint8Array>(source, 'echo')
+    const bytes = Uint8Array.of(9)
+    const result = workers.run(echo, [bytes], { transfer: [bytes.buffer] })
+    expect(bytes.byteLength).toBe(0)
+    expect(await result).toEqual(Uint8Array.of(9))
+  } finally {
+    await workers.close()
+  }
+})
+
+test('shared records retain identity across explicit arguments and compiler captures', async () => {
+  const record = shared({ count: 0 })
+  type State = Shared<{ count: number }>
+  const increment = thread(entry<(value: State) => number>(source, 'increment'))
+  const results = await Promise.all([increment(record), increment(record)])
+  expect(results.sort()).toEqual([0, 1])
+  const captured = bindTask(generated, 'increment', [record])
+  expect(await captured(record)).toBe(true)
+  expect(record.count).toBe(3)
+  const echo = thread(entry<(value: State) => State>(source, 'echo'))
+  const copy = await echo(record)
+  copy.count = 10
+  expect(record.count).toBe(10)
+  const nested = thread(entry<(arg: object) => object>(source, 'echo'))
+  await expect(nested({ record })).rejects.toThrow('direct arguments')
+})
+
+test('ordinary captures snapshot once at binding, then clone per invocation', async () => {
+  const state = { count: 0 }
+  const job = bindTask(generated, 'snapshot', [state])
+  state.count = 100
+  expect(await job()).toBe(1)
+  expect(await job()).toBe(1)
+  expect(state.count).toBe(100)
+})
+
+test('shutting down the default pool releases workers and allows later calls', async () => {
+  const id = thread(entry<() => number>(source, 'id'))
+  const original = await id()
+  await shutdown()
+  expect(await id()).not.toBe(original)
+})
+
+test('fixed records and mutex aliases survive the worker boundary', async () => {
+  const values = fixed({ x: 'f64' })
+  const echo = thread(entry<(input: typeof values) => typeof values>(source, 'echo'))
+  const view = await echo(values)
+  view.x = Math.PI
+  expect(values.x).toBe(Math.PI)
+  const alias = thread(entry<(a: object, b: object) => boolean>(source, 'alias'))
+  const guard = mutex()
+  expect(await alias(values, values)).toBe(true)
+  expect(await alias(guard, guard)).toBe(true)
+})
