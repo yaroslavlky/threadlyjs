@@ -1,10 +1,13 @@
 ---
 title: atomic
+description: Update one shared Int32 field with add, sub or exchange and read the old value.
 ---
 
-**Preview · runtime API.** Update a shared integer and retrieve its old value.
+Update a shared integer and retrieve its old value.
 
 ```ts
+import { atomic, shared } from '@threadlyjs/core'
+
 const state = shared({ counter: 0 })
 atomic.add(state, 'counter', 1) // returns 0
 atomic.sub(state, 'counter', 1) // returns 1

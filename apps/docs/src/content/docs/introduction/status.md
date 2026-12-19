@@ -1,5 +1,6 @@
 ---
 title: Project status
+description: Which Threadly features and runtimes have been tested in the public alpha.
 ---
 
 **Public alpha.** [Install Threadly](../../getting-started/installation/) from the `@threadlyjs` scope with the `next` tag. The packages use the MIT license.

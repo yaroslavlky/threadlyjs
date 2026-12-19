@@ -56,7 +56,7 @@ Use `atomic.add` for concurrent increments. A separate read and write can lose a
 | [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
 | [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
-[Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
+[Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Документация на русском](apps/docs/src/content/docs/ru/introduction/overview.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
 ## Compatibility
 

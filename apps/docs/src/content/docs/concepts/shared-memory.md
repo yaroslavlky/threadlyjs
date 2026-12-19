@@ -1,8 +1,19 @@
 ---
 title: Shared memory
+description: Compare copying, transferring buffers and sharing a record across workers.
 ---
 
 Two workers normally get independent copies of ordinary objects. A shared record gives each worker a local wrapper around the same backing bytes.
+
+## Choose how data crosses the boundary
+
+| Mode                        | What the caller retains  | Example                                  |
+| --------------------------- | ------------------------ | ---------------------------------------- |
+| Copy (default)              | An independent original  | A list of search terms                   |
+| [Transfer](../../api/pool/) | A detached buffer        | An image tile that only the worker needs |
+| [Share](../../api/shared/)  | Access to the same bytes | A counter updated by several tasks       |
+
+Pass a shared handle directly, for example `processTile(tile, progress)`. Threadly rejects handles nested in objects such as `processTile({ tile, progress })`. In a browser, check [isolation](../../getting-started/requirements/) before allocating shared memory.
 
 ## Fixed shape first
 

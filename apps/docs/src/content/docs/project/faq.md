@@ -1,5 +1,6 @@
 ---
 title: FAQ
+description: Common questions about installation, worker performance and browser headers.
 ---
 
 ## Can I install Threadly today?

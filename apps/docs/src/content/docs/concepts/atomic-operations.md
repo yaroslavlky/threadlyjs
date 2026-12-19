@@ -1,5 +1,6 @@
 ---
 title: Atomic operations
+description: Why two concurrent increments can lose an update and how atomic.add prevents it.
 ---
 
 An atomic read-modify-write updates one integer slot as a single operation relative to other atomic accesses.

@@ -34,7 +34,7 @@ Use `pnpm format` to apply formatting. Add unit tests for each feature and real 
 
 ## Documentation and Pages
 
-Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadlyjs/` by default. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
+Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadlyjs/` by default. Keep English pages in `apps/docs/src/content/docs/` and Russian translations at matching paths under `ru/`. The language selector uses those paths to switch pages. Update both editions together. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
 
 1. In GitHub **Settings → Pages**, choose **GitHub Actions** as the source. Permit the Pages workflow and deployment to the `github-pages` environment.
 2. The deployment workflow uses the URL returned by `actions/configure-pages`. The inferred project address is `https://yaroslavlky.github.io/threadlyjs/`. This is a target address, with no deployment implied.

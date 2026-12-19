@@ -1,12 +1,13 @@
 ---
 title: Compiler
+description: Which variables can cross a worker boundary and why inline functions need a compiler.
 ---
 
 A function value cannot be sent through structured clone. Its source text alone also leaves out captured values and imports.
 
 ## What can move
 
-The compiler identifies the imported `thread` binding, find free variables and emit a worker module. Supported constants are copied when binding the function. Shared references travel as descriptors.
+The compiler finds the imported `thread` function and checks which variables the callback reads from its outer scope. It then generates a worker module. Supported constants are copied when binding the function. Shared references travel as descriptors.
 
 ## What stays local
 

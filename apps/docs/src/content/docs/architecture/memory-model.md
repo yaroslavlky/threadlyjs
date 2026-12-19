@@ -1,5 +1,6 @@
 ---
 title: Memory model
+description: How Threadly lays out fields in shared memory and publishes JSON snapshots.
 ---
 
 **Fixed records.** Each field occupies an aligned four-byte slot. A header holds the format marker, field count, change version and flags. Booleans use the integer values 0 and 1.

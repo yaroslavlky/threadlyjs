@@ -1,10 +1,13 @@
 ---
 title: shared()
+description: Choose between shared integer fields, fixed layouts and JSON snapshots.
 ---
 
-**Preview · runtime API.** Create a fixed record from initial signed Int32 numbers and booleans.
+Create a fixed record from initial signed Int32 numbers and booleans.
 
 ```ts
+import { shared, thread } from '@threadlyjs/core'
+
 const state = shared({ progress: 0, completed: false })
 const finish = thread(() => {
   state.progress = 100

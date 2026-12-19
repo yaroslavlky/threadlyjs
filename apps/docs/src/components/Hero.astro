@@ -1,78 +1,59 @@
 ---
 import { Icon, Code } from '@astrojs/starlight/components'
 import { github } from '../site'
+import { landing } from './landing'
 
-const base = import.meta.env.BASE_URL
-const example = `import { thread, shared, atomic } from '@threadlyjs/core'
+const { lang, siteTitleHref: base } = Astro.locals.starlightRoute
+const copy = landing[lang === 'ru' ? 'ru' : 'en']
+const example = `import {
+  atomic, shared, shutdown, thread
+} from '@threadlyjs/core'
 
 const state = shared({ count: 0 })
-
 const increment = thread(() => {
   atomic.add(state, 'count', 1)
 })
 
-await Promise.all([
-  increment(),
-  increment()
-])
+try {
+  await Promise.all([increment(), increment()])
+  console.log(state.count) // 2
+} finally {
+  await shutdown()
+}`
 
-console.log(state.count) // 2`
+const commands = `npm install @threadlyjs/core@next
+npm install -D @threadlyjs/compiler@next
+node --import @threadlyjs/compiler/register counter.threadly.ts`
 
 const features = [
+  ['tasks', 'api/parallel', 'M2 5h20m-4-4 4 4-4 4M2 12h13m-4-4 4 4-4 4M2 19h20m-4-4 4 4-4 4'],
+  ['memory', 'concepts/shared-memory', 'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5'],
   [
-    'Parallel execution',
-    'Dispatch CPU-intensive functions to workers and await their results.',
-    'concepts/threads',
-    'M2 5h20m-4-4 4 4-4 4M2 12h13m-4-4 4 4-4 4M2 19h20m-4-4 4 4-4 4',
-  ],
-  [
-    'Shared memory',
-    'Read and update fixed fields across workers with SharedArrayBuffer.',
-    'concepts/shared-memory',
-    'm2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-  ],
-  [
-    'Universal runtime',
-    'Use the same task interface in browsers and Node.js.',
+    'runtime',
     'architecture/runtime',
     'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20',
   ],
-  [
-    'Automatic code extraction',
-    'Generate worker modules from functions and their dependencies at build time.',
-    'architecture/compiler-pipeline',
-    'm7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18',
-  ],
-  [
-    'TypeScript support',
-    'Keep parameter types and infer the awaited result of each task.',
-    'api/thread',
-    'M2 5h12M8 5v15m-4 0h8M15 12h7M18.5 9v9q0 2 3 2',
-  ],
-  [
-    'Worker pools',
-    'Reuse workers and limit how many tasks can run or wait in the queue.',
-    'concepts/worker-pools',
-    'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-  ],
-]
+  ['compiler', 'architecture/compiler-pipeline', 'm7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18'],
+  ['types', 'api/thread', 'M2 5h12M8 5v15m-4 0h8M15 12h7M18.5 9v9q0 2 3 2'],
+  ['pools', 'concepts/worker-pools', 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
+] as const
 ---
 
 <section class="hero" data-enter>
   <div class="copy">
-    <span class="status">Public alpha</span>
+    <span class="status">{copy.status}</span>
     <h1 id="_top" data-page-title>
-      Write JavaScript.
+      {copy.title}
       <br />
-      <span>Run in parallel.</span>
+      <span>{copy.subtitle}</span>
     </h1>
     <p>{Astro.locals.starlightRoute.entry.data.description}</p>
     <div class="actions">
       <a href={base + 'getting-started/installation/'}>
-        Install Threadly <Icon name="right-arrow" size="18px" />
+        {copy.install} <Icon name="right-arrow" size="18px" />
       </a>
       <a href={github}>
-        <Icon name="github" size="18px" /> View on GitHub
+        <Icon name="github" size="18px" /> {copy.github}
       </a>
     </div>
   </div>
@@ -81,7 +62,7 @@ const features = [
       <span class="filename">
         <b>TS</b> counter.threadly.ts
       </span>
-      <span class="label">Compiler API</span>
+      <span class="label">{copy.example}</span>
     </div>
     <Code code={example} lang="ts" frame="none" />
   </div>
@@ -100,10 +81,34 @@ const features = [
     ))}
   </svg>
 </section>
-<section aria-labelledby="planned">
-  <h2 id="planned">Core features</h2>
+<section class="guide" aria-labelledby="walkthrough">
+  <div>
+    <h2 id="walkthrough">{copy.walkthrough}</h2>
+    <ol>
+      {copy.steps.map((step) => (
+        <li>{step}</li>
+      ))}
+    </ol>
+    <a href={base + 'architecture/overview/'}>
+      {copy.details} <Icon name="right-arrow" size="16px" />
+    </a>
+  </div>
+  <div>
+    <h2>{copy.start}</h2>
+    <p>{copy.instructions}</p>
+    <Code code={commands} lang="sh" frame="none" />
+    <p>{copy.browser}</p>
+    <div class="guides">
+      <a href={base + 'integrations/vite/'}>{copy.vite}</a>
+      <a href={base + 'integrations/react/'}>{copy.react}</a>
+      <a href={base + 'getting-started/registered-workers/'}>{copy.manual}</a>
+    </div>
+  </div>
+</section>
+<section aria-labelledby="features">
+  <h2 id="features">{copy.features}</h2>
   <div class="features">
-    {features.map(([title, text, path, icon]) => (
+    {features.map(([key, path, icon]) => (
       <a href={base + path + '/'}>
         <svg
           width="25"
@@ -118,17 +123,17 @@ const features = [
         >
           <path d={icon} />
         </svg>
-        <h3>{title}</h3>
-        <p>{text}</p>
+        <h3>{copy[key][0]}</h3>
+        <p>{copy[key][1]}</p>
       </a>
     ))}
   </div>
 </section>
 <footer class="end">
   <span>Threadly</span>
-  <a href={base + 'project/roadmap/'}>Roadmap</a>
-  <a href={base + 'project/contributing/'}>Contributing</a>
-  <a href={base + 'project/faq/'}>FAQ</a>
+  <a href={base + 'project/roadmap/'}>{copy.roadmap}</a>
+  <a href={base + 'project/contributing/'}>{copy.contribute}</a>
+  <a href={base + 'project/faq/'}>{copy.faq}</a>
 </footer>
 
 <style>
@@ -203,6 +208,9 @@ const features = [
     line-height: 1.06;
     color: #fafafa;
     margin: 1.65rem 0 1.4rem;
+  }
+  :global(html[lang='ru']) h1 {
+    font-size: clamp(1.7rem, 4.1vw, 3.75rem);
   }
   h1 span {
     color: #a3a3a3;
@@ -329,7 +337,45 @@ const features = [
     user-select: none;
     font-size: 0.9em;
   }
-  #planned {
+  .guide {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(2rem, 5vw, 5rem);
+    color: #bcbcbc;
+    line-height: 1.65;
+    padding-block: 2rem 3.5rem;
+  }
+  .guide ol {
+    padding-left: 1.25rem;
+  }
+  .guide li + li,
+  .guide :global(.expressive-code),
+  .guide p {
+    margin-block: 1rem;
+  }
+  .guides {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.4rem;
+  }
+  .guide a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #eee;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    text-decoration-color: #555;
+  }
+  .guide a:hover {
+    text-decoration-color: currentColor;
+  }
+  .guide :global(pre) {
+    filter: grayscale(0.8);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  h2 {
     font-size: 1.4rem;
     font-weight: 510;
     color: #eee;
@@ -404,15 +450,21 @@ const features = [
     }
   }
   @media (max-width: 60rem) {
+    .guide,
     .hero {
       grid-template-columns: minmax(0, 1fr);
       gap: 2.5rem;
       max-width: 36rem;
       margin: auto;
+    }
+    .hero {
       padding: 3.5rem 0 6rem;
     }
     h1 {
       font-size: clamp(2rem, 11.2vw, 4.15rem);
+    }
+    :global(html[lang='ru']) h1 {
+      font-size: clamp(1.7rem, 9.2vw, 3.75rem);
     }
     .editor :global(pre) {
       font-size: clamp(0.74rem, 2.1vw, 0.94rem);
@@ -472,6 +524,9 @@ const features = [
       gap: 1rem;
       font-size: 0.84rem;
       flex-wrap: wrap;
+    }
+    .label {
+      display: none;
     }
     .bar {
       padding-left: 1rem;

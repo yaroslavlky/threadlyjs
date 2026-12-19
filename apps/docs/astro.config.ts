@@ -13,8 +13,10 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Threadly',
-      description:
-        'Write JavaScript. Run in parallel. Explore the proposed Threadly architecture for workers and shared memory.',
+      locales: {
+        root: { label: 'English', lang: 'en' },
+        ru: { label: 'Русский' },
+      },
       favicon: '/favicon.svg',
       logo: { src: './src/logo.svg' },
       social: [{ icon: 'github', label: 'GitHub', href: github }],
@@ -33,18 +35,22 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Introduction',
+          translations: { ru: 'Знакомство' },
           items: ['introduction/overview', 'introduction/status', 'introduction/design-philosophy'],
         },
         {
           label: 'Getting Started',
+          translations: { ru: 'Быстрый старт' },
           items: [
             'getting-started/installation',
             'getting-started/quick-start',
+            'getting-started/registered-workers',
             'getting-started/requirements',
           ],
         },
         {
           label: 'Core Concepts',
+          translations: { ru: 'Основные понятия' },
           items: [
             'concepts/threads',
             'concepts/worker-pools',
@@ -56,10 +62,19 @@ export default defineConfig({
         },
         {
           label: 'API Reference',
-          items: ['api/thread', 'api/shared', 'api/atomic', 'api/actor', 'api/pool'],
+          translations: { ru: 'Справочник API' },
+          items: [
+            'api/thread',
+            'api/parallel',
+            'api/shared',
+            'api/atomic',
+            'api/actor',
+            'api/pool',
+          ],
         },
         {
           label: 'Integrations',
+          translations: { ru: 'Интеграции' },
           items: [
             'integrations/vite',
             'integrations/react',
@@ -71,6 +86,7 @@ export default defineConfig({
         },
         {
           label: 'Architecture',
+          translations: { ru: 'Архитектура' },
           items: [
             'architecture/overview',
             'architecture/runtime',
@@ -78,7 +94,16 @@ export default defineConfig({
             'architecture/compiler-pipeline',
           ],
         },
-        { label: 'Project', items: ['project/roadmap', 'project/contributing', 'project/faq'] },
+        {
+          label: 'Project',
+          translations: { ru: 'Проект' },
+          items: [
+            'project/roadmap',
+            'project/contributing',
+            'project/faq',
+            'project/troubleshooting',
+          ],
+        },
       ],
     }),
   ],

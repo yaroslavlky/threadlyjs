@@ -1,6 +1,6 @@
 ---
 title: Write JavaScript. Run in parallel.
-description: Threadly is a universal multithreading library for JavaScript and TypeScript, designed to make workers, shared memory, and parallel execution feel natural.
+description: Run CPU-intensive JavaScript and TypeScript in browser workers or Node.js. Call a function, await the result and keep the main thread free to handle input.
 template: splash
 hero:
   title: Write JavaScript. Run in parallel.

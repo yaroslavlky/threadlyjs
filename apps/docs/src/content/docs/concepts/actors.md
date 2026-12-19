@@ -1,5 +1,6 @@
 ---
 title: Actors
+description: When to keep state in a dedicated worker and how the actor mailbox orders calls.
 ---
 
 **Experimental.** An actor keeps a class instance inside one worker. Calls travel to that worker, allowing its private fields to stay local.

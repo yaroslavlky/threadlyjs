@@ -1,16 +1,26 @@
 ---
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
 import Search from '@astrojs/starlight/components/Search.astro'
 import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro'
 import { Icon } from '@astrojs/starlight/components'
 import { github } from '../site'
+
+const { lang, siteTitleHref, id } = Astro.locals.starlightRoute
 ---
 
-<nav aria-label="Main">
+<nav aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
   <SiteTitle />
-  <a class="doc" href={import.meta.env.BASE_URL + 'introduction/overview/'}>
-    Documentation
+  <a class="doc" href={siteTitleHref + 'introduction/overview/'}>
+    {lang === 'ru' ? 'Документация' : 'Documentation'}
   </a>
   <Search />
+  {id === '404' || id === 'ru/404' ? (
+    <a class="language" href={import.meta.env.BASE_URL + (lang === 'ru' ? '404.html' : 'ru/404/')}>
+      {lang === 'ru' ? 'English' : 'Русский'}
+    </a>
+  ) : (
+    <LanguageSelect />
+  )}
   <a class="github" href={github} aria-label="GitHub">
     <Icon name="github" size="19px" />
     <span>GitHub</span>
@@ -52,6 +62,7 @@ import { github } from '../site'
     width: 29px;
     height: auto;
   }
+  .language,
   .github,
   .doc {
     text-decoration: none;
@@ -87,6 +98,14 @@ import { github } from '../site'
       border-color: #666;
     }
   }
+  @media (min-width: 50rem) and (max-width: 56rem) {
+    nav {
+      gap: 1rem;
+    }
+    nav :global(button[data-open-modal]) {
+      width: 11rem;
+    }
+  }
   @media (max-width: 49.99rem) {
     nav {
       gap: 1rem;
@@ -102,6 +121,17 @@ import { github } from '../site'
       justify-content: center;
     }
   }
+  @media (max-width: 42rem) {
+    nav {
+      gap: 0.6rem;
+    }
+    nav :global(starlight-lang-select) {
+      margin-inline: 0.5rem;
+    }
+    .doc {
+      display: none;
+    }
+  }
   @media (max-width: 33rem) {
     nav {
       gap: 0;
@@ -113,22 +143,21 @@ import { github } from '../site'
     nav :global(.site-title img) {
       width: 24px;
     }
-    .doc {
-      margin-inline: auto;
-      font-size: 0.82rem;
+    nav :global(starlight-lang-select label) {
+      font-size: 0.875rem;
     }
-    :global([data-has-sidebar]) .doc {
+    :global([data-has-sidebar]) .github {
       display: none;
-    }
-    nav :global(site-search) {
-      margin-left: 0;
-    }
-    :global([data-has-sidebar]) nav :global(site-search) {
-      display: block;
-      margin-left: auto;
     }
   }
   @media (max-width: 22rem) {
+    nav :global(starlight-lang-select .label-icon) {
+      display: none;
+    }
+    nav :global(starlight-lang-select select) {
+      padding-inline-start: 0.5rem;
+      width: 6rem;
+    }
     .github {
       display: none;
     }

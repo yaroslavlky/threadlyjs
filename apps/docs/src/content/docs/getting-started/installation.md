@@ -1,5 +1,6 @@
 ---
 title: Installation
+description: Install Threadly from npm for Node.js, a bundler or a React application.
 ---
 
 ## Install the alpha
@@ -10,7 +11,7 @@ Use an ESM project with `"type": "module"` in `package.json`. Install the same v
 npm install @threadlyjs/core@next
 ```
 
-Registered worker modules need only the core package. To extract inline functions, choose the compiler integration for your host.
+[Registered worker modules](../registered-workers/) need only the core package. For inline functions, run the command that matches your environment.
 
 ```sh
 # Node.js 24

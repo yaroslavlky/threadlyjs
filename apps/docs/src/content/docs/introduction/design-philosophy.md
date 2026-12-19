@@ -1,5 +1,6 @@
 ---
 title: Design philosophy
+description: Why Threadly makes ownership, synchronization and resource limits explicit.
 ---
 
 A call should be easy to read. A reader should also be able to tell where the work runs, what gets copied and who can change the data.

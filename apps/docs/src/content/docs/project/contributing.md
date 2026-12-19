@@ -1,5 +1,6 @@
 ---
 title: Contributing
+description: Build Threadly locally, run the checks and prepare a change for review.
 ---
 
 Start with the relevant package README and describe the behavior you expect to verify.

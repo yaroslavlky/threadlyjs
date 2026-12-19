@@ -1,5 +1,6 @@
 ---
 title: Roadmap
+description: Experimental APIs, open questions about shared storage and plans for a stable release.
 ---
 
 The public alpha covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.

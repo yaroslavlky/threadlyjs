@@ -1,5 +1,6 @@
 ---
 title: Threads
+description: What happens to arguments, return values and recursive calls in a worker.
 ---
 
 A task describes work that can run in a separate JavaScript environment. Its local variables and module instances belong to that environment.

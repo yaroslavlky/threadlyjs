@@ -1,5 +1,6 @@
 ---
-title: Other runtimes
+title: Bun and Deno
+description: Transport tests and known limits for Bun and Deno workers.
 ---
 
 The transport suite covers Bun 1.3.11 through its Node-compatible worker API and Deno 2.9.9 through module workers. It checks capabilities, cloning, ownership transfer, failure and termination. Full compiler and application parity remains unverified.

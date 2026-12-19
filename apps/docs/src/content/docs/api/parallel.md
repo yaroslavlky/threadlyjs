@@ -1,0 +1,24 @@
+---
+title: parallel()
+description: Process a list with limited concurrency and get results in input order.
+---
+
+Use `parallel(items, task, options)` when you have more items than the pool can accept at once. It starts at most `concurrency` calls at a time (default 3). Pass a function created with [thread()](../thread/) to run the work in workers. An ordinary callback runs on the caller's thread.
+
+```ts
+import { parallel, shutdown, thread } from '@threadlyjs/core'
+
+const square = thread((n: number) => n * n)
+try {
+  const values = await parallel([2, 3, 4], square, { concurrency: 2 })
+  console.log(values) // [4, 9, 16]
+} finally {
+  await shutdown()
+}
+```
+
+## Ordering and cancellation
+
+Here the first two calls start together. When either finishes, the third can start. The result array follows the original input order. The pool still controls how many workers actually run.
+
+Pass `signal` to stop admitting items. On abort or failure, `parallel` waits for active calls to settle before it rejects. To interrupt a running worker too, pass the same signal to [pool.run](../pool/) in your callback.

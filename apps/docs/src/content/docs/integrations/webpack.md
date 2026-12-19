@@ -1,5 +1,6 @@
 ---
-title: Webpack
+title: Webpack and Rspack
+description: Configure the Webpack or Rspack plugin and resolve worker assets.
 ---
 
 Register the default factory from `@threadlyjs/unplugin/webpack` in Webpack 5 or `@threadlyjs/unplugin/rspack` in Rspack 2. Use a web target. TypeScript inputs need the bundler's TypeScript loader.

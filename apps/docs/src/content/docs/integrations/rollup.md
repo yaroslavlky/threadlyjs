@@ -1,5 +1,6 @@
 ---
-title: Rollup
+title: Rollup, Rolldown and esbuild
+description: Bundle worker modules with Rollup, Rolldown or esbuild.
 ---
 
 Use the default factory from `@threadlyjs/unplugin/rollup` or `@threadlyjs/unplugin/rolldown` in the bundler's plugins list. Both adapters emit a separate worker chunk. Use ESM and an output directory.
