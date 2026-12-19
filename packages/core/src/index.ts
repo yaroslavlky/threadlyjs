@@ -1,1 +1,1 @@
-export {}
+export type { Transport } from './transport.js'

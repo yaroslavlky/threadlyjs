@@ -451,11 +451,11 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Exchange messages with real workers through one contract. **Prerequisites.** INIT-001–003 and CI-001. Hosted deployment is independent.
 
-- [ ] RT-001 Specify transport, capabilities, listener cleanup and termination semantics in core. Add contract tests with a deterministic test transport.
-- [ ] RT-002 (RT-001) Implement Node ESM spawn and parent port wiring. Echo a cloneable graph and observe exit once.
-- [ ] RT-003 (RT-001) Implement browser module entry and event normalization. Echo through a real served worker and reject a broken URL.
-- [ ] RT-004 (RT-002, RT-003) Select via conditional exports and runtime probes. Check the browser graph for Node imports.
-- [ ] RT-005 (RT-004) Run a common transfer, error, unsubscribe and double-termination suite in Node and Playwright.
+- [x] RT-001 Specify transport, capabilities, listener cleanup and termination semantics in core. Add contract tests with a deterministic test transport.
+- [x] RT-002 (RT-001) Implement Node ESM spawn and parent port wiring. Echo a cloneable graph and observe exit once.
+- [x] RT-003 (RT-001) Implement browser module entry and event normalization. Echo through a real served worker and reject a broken URL.
+- [x] RT-004 (RT-002, RT-003) Select via conditional exports and runtime probes. Check the browser graph for Node imports.
+- [x] RT-005 (RT-004) Run a common transfer, error, unsubscribe and double-termination suite in Node and Playwright.
 
 **Deliverables.** Two adapters, fixture entries and capability matrix. **Acceptance.** Both hosts round-trip data and detach a transferred buffer, including without isolation. **Tests.** RT-005 plus failed launch and listener leak checks. **Risk.** Browser termination has weaker observability. **Done when** both adapters pass the same applicable contract in CI with differences documented.
 

@@ -12,5 +12,10 @@
   "scripts": {
     "build": "tsdown src/index.ts --format esm --dts",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@threadly/core": "workspace:*",
+    "@threadly/memory": "workspace:*",
+    "@threadly/runtime": "workspace:*"
   }
 }

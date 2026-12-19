@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "pnpm docs:dev",
     "build": "turbo run build --filter='./packages/*'",
-    "test": "vitest run",
+    "test": "pnpm build && vitest run",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json && pnpm --recursive run typecheck",
+    "typecheck": "pnpm build && tsc -p tsconfig.json && pnpm --recursive run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs:dev": "pnpm --filter @threadly/docs dev",
@@ -30,6 +30,14 @@
     "turbo": "^2.11.17",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "threadly": "workspace:*",
+    "@threadly/core": "workspace:*",
+    "@threadly/memory": "workspace:*",
+    "@threadly/runtime": "workspace:*",
+    "@threadly/compiler": "workspace:*",
+    "unplugin-threadly": "workspace:*",
+    "playwright": "^1.60.0",
+    "vite": "^8.4.0"
   }
 }

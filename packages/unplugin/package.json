@@ -12,5 +12,9 @@
   "scripts": {
     "build": "tsdown src/index.ts --format esm --dts",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@threadly/compiler": "workspace:*",
+    "unplugin": "^3.0.0"
   }
 }

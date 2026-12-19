@@ -6,11 +6,18 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
+      "browser": "./dist/browser.mjs",
+      "bun": "./dist/browser.mjs",
+      "deno": "./dist/browser.mjs",
+      "node": "./dist/node.mjs",
+      "default": "./dist/index.mjs"
     }
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts",
+    "build": "tsdown src/index.ts src/node.ts src/browser.ts --format esm --dts",
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@threadly/core": "workspace:*"
   }
 }
