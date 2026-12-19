@@ -536,9 +536,9 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 **Objective.** Extend schemas without weakening consistency. **Prerequisites.** MEM-005 and MVP-005. Independent of actors.
 
 - [x] MEM-101 Specify mutex ownership, wait capability and poison handling. Test aborted waiters, owner death and release in finally.
-- [ ] MEM-102 (MEM-101) Prototype aligned Float32, Float64 and BigInt fields. Compare bitwise CAS and lock strategies with NaN, signed-zero and boundary fixtures.
-- [ ] MEM-103 (MEM-101) Add bounded UTF-8 fields and stable decoding. Test multibyte overflow and concurrent readers.
-- [ ] MEM-104 (MEM-102, MEM-103) Compile nested fixed shapes and array strides. Reject cycles, resize and out-of-bounds indices.
+- [x] MEM-102 (MEM-101) Prototype aligned Float32, Float64 and BigInt fields. Compare bitwise CAS and lock strategies with NaN, signed-zero and boundary fixtures.
+- [x] MEM-103 (MEM-101) Add bounded UTF-8 fields and stable decoding. Test multibyte overflow and concurrent readers.
+- [x] MEM-104 (MEM-102, MEM-103) Compile nested fixed shapes and array strides. Reject cycles, resize and out-of-bounds indices.
 - [x] MEM-105 (MEM-101) Implement version subscriptions, unsubscribe and nonblocking waits. Test missed wakeups, wrap and unavailable waitAsync.
 - [ ] MEM-106 (MEM-105) Evaluate bounded channels, barriers and ordered parallel mapping with cancellation and clean shutdown.
 

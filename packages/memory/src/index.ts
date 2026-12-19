@@ -1,3 +1,4 @@
+import { fixedVersionWords, type FixedBrand } from './fixed.js'
 import {
   dataValue,
   fixedBufferLength,
@@ -8,6 +9,15 @@ import {
   versionIndex,
 } from './layout.js'
 import { observeVersion } from './sync.js'
+
+export {
+  describeFixed,
+  fixed,
+  restoreFixed,
+  type Fixed,
+  type FixedDescriptor,
+  type FixedSchema,
+} from './fixed.js'
 
 export {
   describeMutex,
@@ -159,10 +169,13 @@ export function describe(value: unknown): Descriptor | undefined {
   return records.get(value)?.descriptor
 }
 
-export function watch(state: SharedBrand, changed: (version: number) => void): () => void {
-  const record = records.get(state)
-  if (!record) throw new TypeError('Expected a branded shared record')
-  return observeVersion(record.words, versionIndex, changed)
+export function watch(
+  state: SharedBrand | FixedBrand,
+  changed: (version: number) => void,
+): () => void {
+  const words = records.get(state)?.words ?? fixedVersionWords(state)
+  if (!words) throw new TypeError('Expected a branded shared record')
+  return observeVersion(words, versionIndex, changed)
 }
 
 function validateDescriptor(input: Descriptor): RecordView['descriptor'] {
