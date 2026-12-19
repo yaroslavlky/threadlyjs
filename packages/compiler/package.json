@@ -7,10 +7,11 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    }
+    },
+    "./register": "./dist/register.mjs"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts",
+    "build": "tsdown src/index.ts src/cli.ts src/register.ts --format esm --dts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -22,5 +23,8 @@
   "devDependencies": {
     "@types/babel__generator": "^7.27.0",
     "@types/babel__traverse": "^7.28.0"
+  },
+  "bin": {
+    "threadly": "./dist/cli.mjs"
   }
 }

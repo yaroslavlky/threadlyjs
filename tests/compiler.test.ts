@@ -145,3 +145,23 @@ describe('compiler', () => {
     expect(() => transform(source)).toThrow(/\/src\/example\.ts:2:\d+:/)
   })
 })
+
+it.each(['state.count++', '++state.count', 'state.count += 2'])(
+  'rejects non-atomic capture updates: %s',
+  (operation) => {
+    expect(() =>
+      transform(`import {shared,thread} from 'threadly'
+const state=shared({count:0})
+const update=thread(()=>${operation})`),
+    ).toThrow('not atomic')
+  },
+)
+
+it('preserves local updates and captures fixed records and mutexes', () => {
+  const result = transform(`import {fixed,mutex,thread} from 'threadly'
+const data=fixed({x:'f32'})
+const guard=mutex()
+const run=thread(async()=>{let x=0; const unlock=await guard.lock(); try{data.x=++x}finally{unlock()}})`)
+  expect(result.code).toContain('[guard, data]')
+  expect(result.workerCode).toContain('++x')
+})

@@ -34,6 +34,7 @@ export interface Compilation {
 
 export interface CompileOptions {
   workerConstructor?: boolean
+  workerUrl?: boolean
   hotReload?: boolean
 }
 
@@ -226,13 +227,33 @@ export function compile(
     ])
     call.replaceWith(t.inherits(replacement, call.node))
   }
-  ast.program.body.unshift(
-    t.importDeclaration(
-      [t.importDefaultSpecifier(options.workerConstructor ? bindings.worker : bindings.source)],
-      t.stringLiteral(workerSpecifier),
-    ),
-    namedImport(helperImports),
+  if (
+    options.workerUrl &&
+    ast.program.body.some((statement) => t.getOuterBindingIdentifiers(statement).URL)
   )
+    throw new ThreadlyCompileError(
+      filename,
+      ast.program,
+      'Rename the local URL binding for Node worker resolution.',
+    )
+  const workerSource = options.workerUrl
+    ? t.variableDeclaration('const', [
+        t.variableDeclarator(
+          bindings.source,
+          t.newExpression(t.identifier('URL'), [
+            t.stringLiteral(workerSpecifier),
+            t.memberExpression(
+              t.metaProperty(t.identifier('import'), t.identifier('meta')),
+              t.identifier('url'),
+            ),
+          ]),
+        ),
+      ])
+    : t.importDeclaration(
+        [t.importDefaultSpecifier(options.workerConstructor ? bindings.worker : bindings.source)],
+        t.stringLiteral(workerSpecifier),
+      )
+  ast.program.body.unshift(workerSource, namedImport(helperImports))
   if (options.workerConstructor) {
     ast.program.body.splice(
       2,

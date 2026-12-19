@@ -177,7 +177,9 @@ function initializerKind(path: NodePath): CaptureKind | undefined {
     const callee = unwrap(path.get('callee'))
     if (
       callee.isIdentifier() &&
-      threadlyImport(callee.scope.getBinding(callee.node.name)) === 'shared'
+      ['shared', 'fixed', 'mutex'].includes(
+        threadlyImport(callee.scope.getBinding(callee.node.name)) ?? '',
+      )
     ) {
       return 'shared'
     }
@@ -282,6 +284,19 @@ export function collectCaptures(
     }
   }
 
+  function checkCompound(path: NodePath, target: t.Node) {
+    if (!t.isMemberExpression(target)) return
+    let receiver = target.object
+    while (t.isMemberExpression(receiver)) receiver = receiver.object
+    if (!t.isIdentifier(receiver)) return
+    const binding = path.scope.getBinding(receiver.name)
+    if (binding && captureKind(binding, call) === 'shared')
+      fail(
+        target,
+        'Compound updates on shared fields are not atomic. Use atomic operations or an explicit synchronized helper.',
+      )
+  }
+
   root.traverse({
     ReferencedIdentifier(path) {
       if (!path.isIdentifier() || typePosition(path, root)) return
@@ -336,8 +351,10 @@ export function collectCaptures(
     },
     AssignmentExpression(path) {
       checkWrite(path, path.node.left)
+      if (path.node.operator !== '=') checkCompound(path, path.node.left)
     },
     UpdateExpression(path) {
+      checkCompound(path, path.node.argument)
       checkWrite(path, path.node.argument)
     },
     ForInStatement(path) {
