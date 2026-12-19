@@ -1,0 +1,16 @@
+---
+title: atomic
+---
+
+**Planned · runtime API.** Update a shared integer and retrieve its old value.
+
+```ts
+const state = shared({ counter: 0 })
+atomic.add(state, 'counter', 1) // returns 0
+atomic.sub(state, 'counter', 1) // returns 1
+atomic.exchange(state, 'counter', 100) // returns 0
+```
+
+## Constraints
+
+These return values assume no competing writers. The proposed operations accept signed Int32 operands and wrap arithmetic results at the 32-bit boundary. Boolean keys and ordinary objects are invalid. An exchange stores the supplied value regardless of the previous value.

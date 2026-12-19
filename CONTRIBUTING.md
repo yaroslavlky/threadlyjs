@@ -1,0 +1,38 @@
+# Contributing to Threadly
+
+Read [PLAN.md](PLAN.md) and choose a task with satisfied prerequisites. Include its ID, expected behavior, failure cases and validation evidence in the change description. Keep changes small enough to review independently.
+
+## Workflow
+
+The initial checkout uses `main` only. Follow Git Flow naming for future feature, release and hotfix branches once the owner opens that workflow. Do not assume a `develop` branch exists. Check the target branch and existing work before merging. Never commit, push or release on someone else's behalf without authorization.
+
+Use strict TypeScript and ESM. Add a workspace dependency only where a package uses it. Keep compiler dependencies out of runtime code. Write source, comments and documentation in English. Record important decisions and update the roadmap and docs in the same change.
+
+## Validate from the repository root
+
+Use Node.js 24.18.1 or newer and pnpm 12.25.1. TypeScript 6 is the compatible line for Astro Check and typescript-eslint. The MDX override in pnpm-workspace.yaml matches Starlight's Markdown parser. Recheck peer ranges when upgrading.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm docs:build
+```
+
+Use `pnpm format` to apply formatting. Add unit tests for each feature and real worker coverage for runtime behavior. Record host versions and seeds for concurrency failures. Do not infer thread safety from one successful run.
+
+## Documentation and Pages
+
+Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadly/` by default. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
+
+1. In GitHub **Settings → Pages**, choose **GitHub Actions** as the source. Permit the Pages workflow and deployment to the `github-pages` environment.
+2. The deployment workflow uses the URL returned by `actions/configure-pages`. The inferred project address is `https://yaroslavlky.github.io/threadly/`. This is a target address, with no deployment implied.
+3. For a custom domain, configure DNS and the Pages domain first. The workflow reads the new URL automatically. An optional repository variable `DOCS_URL` overrides the full URL including any subpath. For a local root-path build use `DOCS_URL=https://docs.example.org/ pnpm docs:build` and the same environment for preview. `GITHUB_REPOSITORY` defaults locally to the checkout's original GitHub owner and repository.
+4. Pushes to `main` touching the docs or relevant build inputs and manual dispatches trigger the workflow. Verify navigation, search results, fonts, favicon and canonical links after a permitted deployment.
+
+## Releases
+
+Changesets is configured against `main`. Its status comparison needs the first commit on that branch. Keep private package versioning and tagging disabled for now. Before enabling releases, obtain owner approval for the license, registry names, namespace permissions and access settings. The unscoped npm name is already in use. No workflow publishes packages.

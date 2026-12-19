@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+**/dist/
+**/.astro/
+**/.turbo/
+.taste-skill/
+coverage/

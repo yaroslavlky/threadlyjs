@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.turbo/
+.astro/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.taste-skill/
