@@ -17,9 +17,9 @@ Use a named import of `thread` from `@threadlyjs/core` and define the callback a
 
 ## Fix a mutable capture
 
-Compile the first snippet with the [Node loader](../../getting-started/quick-start/) to reproduce the diagnostic. In the replacement, the caller snapshots the current limit at submission. The compiler reports unsupported extraction as `ThreadlyCompileError` with the source location. If the function genuinely needs its own module initialization, [register it explicitly](../../getting-started/registered-workers/).
+Compile the first snippet with the [bundler plugin](../../getting-started/quick-start/) to reproduce the diagnostic. In the replacement, the caller snapshots the current limit at submission. The compiler reports unsupported extraction as `ThreadlyCompileError` with the source location. If the function genuinely needs its own module initialization, [register it explicitly](../../getting-started/registered-workers/).
 
-```ts title="unsupported.threadly.ts"
+```ts title="unsupported.ts"
 import { thread } from '@threadlyjs/core'
 
 let limit = 10
@@ -27,7 +27,7 @@ const allow = thread((value: number) => value < limit)
 // ThreadlyCompileError: Cannot capture "limit" ...
 ```
 
-```ts title="supported.threadly.ts"
+```ts title="supported.ts"
 import { shutdown, thread } from '@threadlyjs/core'
 
 const allow = thread((value: number, limit: number) => value < limit)

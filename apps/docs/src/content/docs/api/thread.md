@@ -23,7 +23,7 @@ Calling `thread(fn)` without the transform throws `TypeError` synchronously. A c
 
 ## Example
 
-The compiler turns the callback below into a worker entry. See the [Node.js tutorial](../../getting-started/quick-start/) for a runnable project.
+The compiler turns the callback below into a worker entry. See the [bundler quick start](../../getting-started/quick-start/) for a runnable project.
 
 ```ts
 import { shutdown, thread } from '@threadlyjs/core'

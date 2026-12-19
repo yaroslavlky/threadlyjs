@@ -50,6 +50,7 @@ export default defineConfig({
       components: {
         Header: './src/components/Header.astro',
         Hero: './src/components/Hero.astro',
+        MarkdownContent: './src/components/MarkdownContent.astro',
         ThemeProvider: './src/components/DarkTheme.astro',
         ThemeSelect: './src/components/DarkTheme.astro',
       },
@@ -121,6 +122,7 @@ export default defineConfig({
             'architecture/overview',
             'architecture/runtime',
             'architecture/memory-model',
+            'architecture/state-and-coordination',
             'architecture/compiler-pipeline',
           ],
         },

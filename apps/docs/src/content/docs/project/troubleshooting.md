@@ -5,7 +5,7 @@ description: Diagnose missing transforms, worker startup failures, full queues a
 
 ## Inline thread() requires the Threadly compiler
 
-The runtime received the original function. For Node.js, check that the filename ends in `.threadly.ts` or another [supported suffix](../../integrations/node/) and run with `--import @threadlyjs/compiler/register`. For Vite, load the [plugin](../../integrations/vite/) and restart the dev server. Use named imports from `@threadlyjs/core`. If you control the worker module, [register the function](../../getting-started/registered-workers/) instead.
+The runtime received the original function. Check that the [Threadly adapter](../../getting-started/quick-start/) runs on the file that contains the task, and use named imports from `@threadlyjs/core`. Restart the dev server or rebuild after editing the config. For standalone scripts, see [Node.js without a bundler](../../integrations/node/). If you own the worker module, you can [register the function](../../getting-started/registered-workers/) directly.
 
 ## Unknown task or worker startup timed out
 

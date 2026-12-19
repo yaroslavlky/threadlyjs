@@ -17,9 +17,9 @@ title: 'Перенос функции в воркер'
 
 ## Исправление захвата изменяемой переменной
 
-Первый фрагмент воспроизводит ошибку с [загрузчиком Node](../../getting-started/quick-start/). Во втором вызов копирует актуальный лимит при отправке. Неподдерживаемые захваты приводят к `ThreadlyCompileError` с указанием места в исходнике. Если задаче нужна отдельная инициализация модуля, [зарегистрируйте обработчик вручную](../../getting-started/registered-workers/).
+Первый фрагмент воспроизводит ошибку с [плагином сборщика](../../getting-started/quick-start/). Во втором вызов копирует актуальный лимит при отправке. Неподдерживаемые захваты приводят к `ThreadlyCompileError` с указанием места в исходнике. Если задаче нужна отдельная инициализация модуля, [зарегистрируйте обработчик вручную](../../getting-started/registered-workers/).
 
-```ts title="unsupported.threadly.ts"
+```ts title="unsupported.ts"
 import { thread } from '@threadlyjs/core'
 
 let limit = 10
@@ -27,7 +27,7 @@ const allow = thread((value: number) => value < limit)
 // ThreadlyCompileError: Cannot capture "limit" ...
 ```
 
-```ts title="supported.threadly.ts"
+```ts title="supported.ts"
 import { shutdown, thread } from '@threadlyjs/core'
 
 const allow = thread((value: number, limit: number) => value < limit)

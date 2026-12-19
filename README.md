@@ -2,39 +2,51 @@
 
 **Run CPU-intensive JavaScript and TypeScript in workers.**
 
-Call a typed function and await the result while the browser or Node.js main thread handles other work. Threadly handles message routing and worker reuse. The optional compiler generates the worker module from an inline function. Try the [browser order filter](examples/responsiveness) to compare a main-thread calculation, a Web Worker and Threadly.
+Call a typed function and await the result while the browser or Node.js main thread handles other work. Threadly handles message routing and worker reuse. The bundler plugin turns inline functions into worker modules. Try the [browser order filter](examples/responsiveness) to compare a main-thread calculation, a Web Worker and Threadly.
 
 **Public alpha · [MIT](LICENSE).** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
 
+## Quick start
+
+Add Threadly to the bundler you already use.
+
 ```sh
 npm install @threadlyjs/core@next
-npm install -D @threadlyjs/compiler@next
+npm install -D @threadlyjs/unplugin@next
 ```
 
-Save the example below as `counter.threadly.ts` in an ESM project and run `node --import @threadlyjs/compiler/register counter.threadly.ts` on Node.js 24. For Vite, install `@threadlyjs/unplugin@next` and use the [Vite adapter](packages/unplugin).
-
-## A shared counter
-
-The compiler emits a separate worker module. Each invocation sees the same shared bytes.
+For Vite, add the plugin alongside your existing plugins in `vite.config.ts`.
 
 ```ts
-import { thread, shared, atomic, shutdown } from '@threadlyjs/core'
+import { defineConfig } from 'vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
-const state = shared({ count: 0 })
+export default defineConfig({ plugins: [threadly()] })
+```
 
-const increment = thread(() => {
-  atomic.add(state, 'count', 1)
+Put this task in your client entry and run your usual dev or build script. The Vite plugin extracts the callback into a separate worker module. The browser console prints `3700`.
+
+```ts
+import { shutdown, thread } from '@threadlyjs/core'
+
+const countOrders = thread((query: string) => {
+  let matches = 0
+
+  for (let id = 1; id <= 1_000_000; id++) {
+    if (String(id).includes(query)) matches++
+  }
+
+  return matches
 })
 
 try {
-  await Promise.all([increment(), increment()])
-  console.log(state.count) // 2
+  console.log(await countOrders('777')) // 3700
 } finally {
   await shutdown()
 }
 ```
 
-Use `atomic.add` for concurrent increments. A separate read and write can lose an update. For a compiler-free version use [registered module entries](packages/core).
+For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to your build's plugins, emit ESM into an output directory and run the built entry with Node. The same task works there. See the [esbuild configuration](apps/docs/src/content/docs/getting-started/quick-start.md#backend-with-esbuild) or use the [Rollup and Rolldown adapters](apps/docs/src/content/docs/integrations/rollup.md).
 
 ## Design goals
 
@@ -69,7 +81,6 @@ Use Node.js 24.18.1 or later and pnpm 12.25.1 from the root manifest.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
 pnpm exec vite examples/vite
 pnpm exec vite examples/react
 ```

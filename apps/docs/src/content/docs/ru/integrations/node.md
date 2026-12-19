@@ -1,20 +1,34 @@
 ---
-title: Node.js
-description: Как подключить загрузчик Node.js или собрать отдельные ES-модули для развёртывания.
+title: Node.js без сборщика
+description: Как запустить задачи Threadly напрямую в Node.js или сгенерировать ESM-файлы через CLI.
 ---
 
-Для [зарегистрированного модуля](../../getting-started/registered-workers/) укажите файловый URL относительно `import.meta.url`. Адаптер Node.js использует `node:worker_threads`. Закрывайте собственные пулы и вызывайте `dispose()` у акторов, когда они больше не нужны.
-
-## Функция внутри thread()
-
-В [первом примере](../../getting-started/quick-start/) загрузчик подключается до запуска программы. Он обрабатывает файлы с окончаниями `.threadly.ts`, `.threadly.mts`, `.threadly.js` и `.threadly.mjs`, в том числе в воркерах.
-
-После сборки репозитория можно запустить демо с загрузчиком или сгенерировать файлы для развёртывания через CLI.
+Используйте Node.js 24 в проекте с ESM. Установите компилятор и библиотеку.
 
 ```sh
-node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
-pnpm exec threadly examples/node/demo.threadly.ts
-node --enable-source-maps examples/node/demo.threadly.ts.threadly-host.mjs
+npm install @threadlyjs/core@next
+npm install -D @threadlyjs/compiler@next
 ```
 
-Оставьте файл воркера рядом с файлом хоста. Компилятор для Node.js использует экспериментальное удаление типов. Подходит синтаксис TypeScript, который можно просто удалить без генерации JavaScript. Проверяйте типы отдельно.
+## Запуск с загрузчиком
+
+Скопируйте [задачу подсчёта заказов](../../getting-started/quick-start/#запуск-задачи-в-воркере) в файл `orders.threadly.ts` и запустите его. Пример выведет `3700`.
+
+```sh
+node --import @threadlyjs/compiler/register orders.threadly.ts
+```
+
+Загрузчик преобразует файлы с суффиксами `.threadly.ts`, `.threadly.mts`, `.threadly.js` и `.threadly.mjs`, включая модули, загружаемые в воркерах.
+
+## Генерация файлов через CLI
+
+Используйте CLI, чтобы изучить или развернуть сгенерированные модули. CLI принимает файл с расширением `.ts`, `.mts`, `.js` или `.mjs`.
+
+```sh
+npx threadly orders.threadly.ts
+node --enable-source-maps orders.threadly.ts.threadly-host.mjs
+```
+
+Храните `orders.threadly.ts.threadly-worker.mjs` рядом с основным модулем и сохраняйте пути относительных импортов. Загрузчик и CLI поддерживают стираемый синтаксис TypeScript. Типы проверяйте отдельно.
+
+Если модули воркеров уже написаны, воспользуйтесь [примером с регистрацией](../../getting-started/registered-workers/).

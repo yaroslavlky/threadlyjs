@@ -1,7 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { compile, ThreadlyCompileError } from '@threadlyjs/compiler'
+import { build } from 'vite'
 import { expect, test } from 'vitest'
 
 const docs = resolve('apps/docs/src/content/docs')
@@ -15,7 +24,7 @@ test('each English page has a Russian counterpart at the same path', () => {
 
 test.each(['en', 'ru'])(
   'the %s tutorials run and reproduce compiler errors',
-  (lang) => {
+  async (lang) => {
     const content = lang === 'ru' ? join(docs, 'ru') : docs
     const root = mkdtempSync(resolve('tests/.docs-'))
 
@@ -38,7 +47,20 @@ test.each(['en', 'ru'])(
 
     try {
       writeExamples('getting-started/quick-start')
+      mkdirSync(join(root, 'src'))
+      const task = join(root, 'src/main.ts')
+      copyFileSync(join(root, 'main.ts'), task)
+      writeFileSync(join(root, 'index.html'), '<script type="module" src="/src/main.ts"></script>')
+      await build({ root, logLevel: 'silent', build: { outDir: 'browser' } })
+      expect(globSync('browser/assets/*.js', { cwd: root })).toHaveLength(2)
+
+      run('build.mjs')
+      expect(run('dist/main.mjs')).toBe('3700')
+
+      copyFileSync(task, join(root, 'orders.threadly.ts'))
       expect(run('--import', '@threadlyjs/compiler/register', 'orders.threadly.ts')).toBe('3700')
+      run(resolve('packages/compiler/dist/cli.mjs'), 'orders.threadly.ts')
+      expect(run('--enable-source-maps', 'orders.threadly.ts.threadly-host.mjs')).toBe('3700')
 
       writeExamples('getting-started/registered-workers')
       expect(run('main.mjs')).toBe('8')
@@ -50,8 +72,10 @@ test.each(['en', 'ru'])(
       expect(run('main.mjs')).toBe('Superseded')
 
       writeExamples('guide/captures')
-      expect(run('--import', '@threadlyjs/compiler/register', 'supported.threadly.ts')).toBe('true')
-      const filename = join(root, 'unsupported.threadly.ts')
+      copyFileSync(join(root, 'supported.ts'), task)
+      run('build.mjs')
+      expect(run('dist/main.mjs')).toBe('true')
+      const filename = join(root, 'unsupported.ts')
       const source = readFileSync(filename, 'utf8')
       expect(() => compile(source, filename, './worker.mjs')).toThrow(ThreadlyCompileError)
       expect(() => compile(source, filename, './worker.mjs')).toThrow('Cannot capture "limit"')

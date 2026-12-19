@@ -1,24 +1,59 @@
 ---
 title: Worker lifecycle
-description: How workers start, accept tasks and respond to cancellation in Node.js and the browser.
+description: How Threadly bounds a pool, starts and reuses workers, and handles cancellation and failure.
 ---
 
-`@threadlyjs/scheduler` owns scheduling and a small transport contract. Adapters start workers, deliver messages, report failures and release resources.
+A scheduler slot represents capacity for one worker. It can be empty, hold a reusable connection, serve one request or wait for termination. A slot in termination still counts against capacity, so repeated cancellation cannot spawn an unbounded number of workers.
 
-## Startup
+## Admission and backpressure
 
-The browser adapter creates a module Worker. The Node adapter resolves a built file URL and uses `worker_threads`. A worker must announce the protocol version and registry keys before the pool admits work to it.
+For a pool with `size: 2` and `maxQueue: 1`, two requests can reserve slots and a third can wait with its input already snapshotted. A fourth outstanding submission rejects with `Worker queue is full` before the scheduler clones or transfers its input. The limit bounds the number of retained snapshots. A large value can still occupy a lot of memory, so a queue limit is separate from a byte budget.
 
-The startup timeout is 10 seconds. An invalid protocol message closes the connection. The request ID belongs to one connection, so a reply from an old worker cannot resolve a call sent to its replacement.
+```mermaid
+flowchart TB
+  accTitle: A pool with two occupied slots and one waiting place
+  accDescr: Requests A and B have reserved two worker slots. C waits at the front of the FIFO queue. D exceeds capacity and is rejected before the scheduler snapshots it.
+  A["A: active request"] --> S1["Slot 1"]
+  B["B: active request"] --> S2["Slot 2"]
+  C["C: accepted"] --> Q["Waiting queue: one snapshot"]
+  Q -->|"First available slot"| S1
+  Q -->|"First available slot"| S2
+  D["D: next submission"] --> F["Worker queue is full"]
+```
 
-## Data ownership
+A larger queue absorbs a burst at the cost of more waiting and more retained inputs. It does not create CPU capacity. A producer can send smaller batches or use [parallel()](../../api/parallel/) to keep fewer submissions in flight. Calling `Promise.all(items.map(run))` submits every item before any response can release a slot.
 
-A normal submission snapshots cloneable arguments. Transferring an ArrayBuffer detaches the sender's buffer, including when a queued job is subsequently cancelled. A shared descriptor instead keeps the backing storage accessible to both sides.
+## Startup and reuse
+
+The browser transport starts a module Web Worker. Node uses `worker_threads` and a file URL. The connection starts a ten-second handshake timer and accepts a `ready` message with the protocol version and registry keys. A request can already occupy the slot while this handshake is pending. The connection checks for the key before posting `run`.
+
+One active request per connection ties a reply, stop request or worker failure to one caller. A reply is matched by its request ID within that connection. Each replacement has a new connection and its own sequence. A valid worker-side error rejects the call and leaves the worker usable. A protocol fault or worker loss closes the connection. In a browser, a worker that silently closes itself may only show up as an expired deadline.
+
+At normal completion, a slot becomes available with the same worker for reuse. After the idle interval (one second by default), the scheduler retires it. Short idle intervals free resources sooner and pay startup again on the next burst. Use [the measurements](../../guide/performance/) to distinguish cold startup from warm round trips.
 
 ## Cancellation and recovery
 
-An AbortSignal can withdraw a queued task immediately. A tight loop cannot handle an incoming cancellation message until it yields. The pool may have to terminate the worker and discard its generation. Late replies must never complete a different request.
+```mermaid
+sequenceDiagram
+  accTitle: An active request can reject before its worker is free
+  accDescr: The host posts cancel and rejects the application promise immediately. The worker still occupies the slot. If it settles within 50 milliseconds the slot can be reused. Otherwise the scheduler waits for termination before the slot can start a replacement.
+  participant A as Application
+  participant P as Scheduler
+  participant W as Active worker
+  A->>P: Abort signal or deadline
+  P->>W: cancel(id)
+  P-->>A: Reject request
+  alt Handler settles within 50 ms
+    W-->>P: Result or error
+    Note over P: Slot becomes available
+  else Handler still running
+    P->>W: Terminate
+    Note over P: Wait for termination before reusing the slot
+  end
+```
 
-Read `taskSignal()` inside an active worker task and pass it to an operation that accepts an `AbortSignal`. A queued task has no running handler to notify. For active work, the caller's promise rejects on cancellation. After a successful stop request, the pool allows 50 ms for the handler to settle before retiring the worker. A worker being retired still occupies its slot.
+A queued cancellation simply removes the job. The diagram shows an active request for which the cancellation message can be posted. If the connection is still starting or posting fails, the scheduler retires it without that grace period. A synchronous loop must yield to the worker's event loop before `taskSignal()` can observe the cancellation. A [deadline](../../api/pool/) includes the scheduler's snapshot, waiting time and worker startup.
 
-A [task deadline](../../api/pool/) includes cloning and queue time. It can expire before the worker starts. Keep retries safe by separating calculations from writes to external systems.
+The promise is settled once, even if a response arrives after cancellation. That cannot undo a write already made to shared memory or a remote service. A replacement runs future jobs. Replaying a dispatched request after worker loss risks doing the write twice. Repeated connection failures trigger backoff and eventually reject queued work for that source with `Worker recovery budget exhausted`. [Cancellation examples](../../guide/cancellation/)
+
+Closing a pool stops new submissions and drains accepted work. If the shutdown timeout expires, it cancels what remains and waits for retirement. For the default pool, call [shutdown()](../../api/shutdown/). An actor or an explicit pool owns a separate lifetime.

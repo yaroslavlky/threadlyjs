@@ -12,7 +12,8 @@
     "@astrojs/starlight": "^0.43.3",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
-    "astro": "^7.5.2"
+    "astro": "^7.5.2",
+    "mermaid": "^11.17.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

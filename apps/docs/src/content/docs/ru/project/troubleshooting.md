@@ -5,7 +5,7 @@ description: Как исправить ошибки компиляции, зап
 
 ## Inline thread() requires the Threadly compiler
 
-В библиотеку попала исходная функция. В Node.js проверьте, что имя файла заканчивается на `.threadly.ts` или другой [поддерживаемый суффикс](../../integrations/node/), и добавьте `--import @threadlyjs/compiler/register` при запуске. В Vite подключите [плагин](../../integrations/vite/) и перезапустите сервер разработки. Используйте именованные импорты из `@threadlyjs/core`. Если вы сами пишете модуль воркера, можно [зарегистрировать функцию](../../getting-started/registered-workers/) вручную.
+В библиотеку попала исходная функция. Убедитесь, что [адаптер Threadly](../../getting-started/quick-start/) подключён к сборке файла с задачей, и используйте именованные импорты из `@threadlyjs/core`. После изменения конфига перезапустите сервер разработки или пересоберите приложение. Для скриптов см. [запуск Node.js без сборщика](../../integrations/node/). В собственном модуле воркера можно [зарегистрировать функцию](../../getting-started/registered-workers/) вручную.
 
 ## Unknown task или Worker startup timed out
 

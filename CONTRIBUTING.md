@@ -36,6 +36,8 @@ Use `pnpm format` to apply formatting. Add unit tests for each feature and real 
 
 Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadlyjs/` by default. Keep English pages in `apps/docs/src/content/docs/` and Russian translations at matching paths under `ru/`. The language selector uses those paths to switch pages. Update both editions together. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
 
+Use fenced `mermaid` blocks for architecture diagrams. Give each diagram a localized `accTitle` and `accDescr`, and explain its behavior in the surrounding prose so the page also works without client-side rendering.
+
 1. In GitHub **Settings → Pages**, choose **GitHub Actions** as the source. Permit the Pages workflow and deployment to the `github-pages` environment.
 2. The deployment workflow uses the URL returned by `actions/configure-pages`. The inferred project address is `https://yaroslavlky.github.io/threadlyjs/`. This is a target address, with no deployment implied.
 3. For a custom domain, configure DNS and the Pages domain first. The workflow reads the new URL automatically. An optional repository variable `DOCS_URL` overrides the full URL including any subpath. For a local root-path build use `DOCS_URL=https://docs.example.org/ pnpm docs:build` and the same environment for preview. `GITHUB_REPOSITORY` defaults locally to the checkout's original GitHub owner and repository.

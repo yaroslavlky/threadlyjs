@@ -1,51 +1,60 @@
 ---
 title: How a task runs
-description: Trace a function from the host queue to a worker and back, including the registration handshake and failures.
+description: Follow a Threadly call across the compiler, queue, transport and worker.
 ---
 
-Take `sum([3, 5])` from the [registered-worker tutorial](../../getting-started/registered-workers/). The host is the JavaScript environment that calls `sum`. It owns the promise and the queue. A worker runs the function in a separate environment with its own globals.
+Calling `countOrders('777')` sends one request to a worker. The worker scans the orders and returns a count. The caller keeps the promise, while the worker has its own JavaScript globals and module instances. The [bundler quick start](../../getting-started/quick-start/) uses this path in both Vite and Node.js.
 
-## Two ways to register the same work
+## How the host finds the function
 
-When you write `thread(fn)`, the [compiler](../compiler-pipeline/) generates a worker module and replaces the inline function on the host with a reference to it. In a [handwritten worker](../../getting-started/registered-workers/), you choose a key such as `sum@1` and call `register` yourself. Both routes give the host a module URL or factory and a lookup key. No function source travels with the call.
+```mermaid
+flowchart TB
+  accTitle: Build-time extraction and manual registration converge on one protocol
+  accDescr: The compiler emits a host binding and a worker factory. A handwritten application provides an entry and a worker registry. At runtime either host uses the same scheduler and sends a key with its arguments to the worker registry.
+  Inline["Inline thread(fn)"] --> Compiler["Compiler and bundler"]
+  Compiler --> GeneratedHost["Host binding: source, key, captures"]
+  Compiler --> GeneratedWorker["Worker factory registered by key"]
+  ManualHost["Manual entry(source, key)"] --> Pool["Host pool and RPC"]
+  GeneratedHost --> Pool
+  GeneratedWorker --> Registry["Worker registry"]
+  ManualWorker["Manual register(handlers)"] --> Registry
+  Pool -->|"run: key + data"| Registry
+```
+
+The scheduler needs a worker source and a registry key. It works the same with a [handwritten worker](../../getting-started/registered-workers/) and with code emitted by the [compiler](../compiler-pipeline/). This boundary keeps Babel and the bundler out of the running application. A hand-written module also gives you control over module initialization when an inline closure would be ambiguous.
 
 ## Follow one invocation
 
-```text
-Host                                        Worker
-sum([3, 5])
-  → check capacity, snapshot [3, 5]
-  → queue job, select a worker
-  ← ready (version, keys)                   load module, register handlers
-  → run (id, key, input)                    look up key, call sum([3, 5])
-  ← result (id, 8)                          return 8
-  → resolve promise, free slot
+```mermaid
+sequenceDiagram
+  accTitle: A cold Threadly request
+  accDescr: The host submits a search string. The pool saves the arguments and selects a slot. The worker registers its handlers, then accepts the job and replies with 3700. A warm worker skips the ready handshake.
+  participant A as Application
+  participant P as Host pool and RPC
+  participant W as Worker module
+  A->>P: countOrders("777")
+  Note over P: Check capacity, snapshot arguments, reserve a slot
+  opt Cold start or different worker module
+    P->>W: Start module worker
+    W-->>P: ready(version, keys)
+  end
+  P->>W: run(id, key, input)
+  Note over W: Restore captures, scan IDs
+  W-->>P: result(id, 3700)
+  P-->>A: Resolve the promise and release the slot
 ```
 
-1. **Submit.** The default pool starts on demand. The scheduler checks its capacity and snapshots the arguments before returning control to the caller. Changing the original array now cannot change this job.
-2. **Choose a worker.** The scheduler takes the oldest queued job and prefers an idle worker that already has the right module. A new worker must send `ready` first. A reused connection skips that handshake.
-3. **Dispatch.** The connection checks the registry key and assigns a request ID. The worker decodes the arguments and awaits the handler. Each connection has at most one call in flight.
-4. **Reply.** The host matches the response ID to the pending promise. A returned value resolves it and a handler error rejects it. Once the slot is available the scheduler can send another job.
+On submission, core encodes the arguments and the scheduler takes a snapshot before dispatch. Changing a plain object after calling the task leaves that job's input unchanged. An explicit transfer moves ownership during the snapshot, even if the request sits in the queue. A shared descriptor keeps both sides attached to the same storage, so a worker write can become visible before its response. [Memory model](../memory-model/)
 
-A [shared record](../../api/shared/) follows the same path. The message carries a descriptor, and the worker builds local accessors over the same bytes. Changes can become visible before the reply.
+The scheduler takes the oldest queued request and prefers an idle connection already running the right module. A free slot running another module retires its worker before starting a replacement. The worker limit applies to the whole pool. The queue assigns slots in FIFO order. Different startup and execution times can change which handlers begin and finish first. [Worker lifecycle](../runtime/)
 
-## Which package does what?
+## Responsibility at each boundary
 
-| Package                                                                                             | Responsibility                                                        |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| [@threadlyjs/core](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/core/src)           | Binds tasks, encodes arguments and owns the default pool.             |
-| [@threadlyjs/scheduler](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler/src) | Owns the queue, worker slots, request protocol and cancellation.      |
-| [@threadlyjs/runtime](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/runtime/src)     | Starts browser or Node.js workers and transports messages.            |
-| [@threadlyjs/memory](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory/src)       | Defines layouts, validates shared views and synchronizes access.      |
-| [@threadlyjs/compiler](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/compiler/src)   | Analyzes captures and emits host and worker modules with source maps. |
-| [@threadlyjs/unplugin](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin/src)   | Connects the compiler to the bundler and resolves worker assets.      |
-| [@threadlyjs/react](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/react/src)         | Ties jobs, actors and state subscriptions to the component lifetime.  |
+| Boundary                      | Code that owns it                                                                                                             | Practical consequence                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source code to worker modules | `compiler` analyzes bindings and generates paired modules and maps. `unplugin` resolves the emitted worker in the build.      | Build-time capture errors point to the source file. Deploy both outputs from the same build.                                                         |
+| Public values to wire data    | `core` binds tasks, packs arguments and restores results.                                                                     | A TypeScript signature helps callers. It cannot validate the application schema of a manually registered handler.                                    |
+| Capacity and request lifetime | `scheduler` owns the queue, slot state and request IDs. `runtime` selects native browser or Node transports.                  | Moving to another transport keeps the queue semantics. A failed worker can be replaced without retrying its dispatched request.                      |
+| State and ownership           | `memory` owns shared layouts and synchronization. `core` owns actors. `react` adapts task and actor lifetimes to a component. | Choose whether state is copied, shared with explicit coordination, or owned by a single worker. [State and coordination](../state-and-coordination/) |
 
-## Why the boundaries are explicit
-
-| Choice                                           | Consequence                                                                                                                                                                                                  |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Static worker files or build-time extraction     | Workers load ordinary modules under a restrictive CSP. Closures must satisfy the [capture rules](../../guide/captures/), so callers can also register a worker manually.                                     |
-| A bounded queue with one active call per worker  | The runtime can associate cancellation and worker failure with one active task. A burst can fill the queue and the caller must apply backpressure.                                                           |
-| Shared bytes only when the host can share memory | The same handle keeps the same synchronization semantics. A browser without isolation gets an explicit capability error. Use cloned values for separate state or React's explicit message mode for progress. |
-| No automatic retry of dispatched work            | A worker could complete an external write and fail before sending the reply. The caller must decide if a retry is safe.                                                                                      |
+[Package source](https://github.com/yaroslavlky/threadlyjs/tree/main/packages)

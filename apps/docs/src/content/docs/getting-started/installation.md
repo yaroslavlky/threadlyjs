@@ -4,12 +4,12 @@ title: 'Start here'
 
 Threadly moves CPU-intensive work into module workers and gives the caller a typed promise. Common uses include filtering rows, parsing local files and processing images while the UI or Node event loop handles other work.
 
-| Environment            | Start with                                                 | Packages at `next`            |
-| ---------------------- | ---------------------------------------------------------- | ----------------------------- |
-| Node.js 24 and ESM     | [Run an extracted function](../quick-start/)               | `core` + `compiler`           |
-| Browser with Vite      | [Filter a million orders](../../integrations/vite/)        | `core` + `unplugin`           |
-| React 18.2 or 19       | [Recompute and report progress](../../integrations/react/) | `core` + `unplugin` + `react` |
-| Existing worker module | [Register a task](../registered-workers/)                  | `core`                        |
+| Environment            | Start with                                                      | Packages at `next`            |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------- |
+| Node.js 24 backend     | [Add the esbuild adapter](../quick-start/#backend-with-esbuild) | `core` + `unplugin`           |
+| Browser with Vite      | [Filter a million orders](../../integrations/vite/)             | `core` + `unplugin`           |
+| React 18.2 or 19       | [Recompute and report progress](../../integrations/react/)      | `core` + `unplugin` + `react` |
+| Existing worker module | [Register a task](../registered-workers/)                       | `core`                        |
 
 Package names use the `@threadlyjs/` scope. Install matching versions using `@next`. This is a public alpha with a changing API. See [platform coverage and browser headers](../requirements/).
 

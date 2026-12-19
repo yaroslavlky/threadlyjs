@@ -1,34 +1,49 @@
 ---
 title: Compiler pipeline
-description: Inspect the host and worker modules generated from one TypeScript function.
+description: See what moves to a worker, when captures are copied, and why the compiler rejects some closures.
 ---
 
-The compiler uses Babel for JavaScript and TypeScript parsing, lexical scope analysis and mapped output.
+A JavaScript closure depends on its original lexical environment. Sending function source would discard that environment and would still require evaluating the source inside the worker. Threadly emits ordinary ESM and describes what the runtime needs to restore the call. Manual registration uses the same runtime with an explicit worker entry. [How a task runs](../overview/)
+
+## From a call site to two modules
 
 ```ts
 import { thread } from '@threadlyjs/core'
 
 const multiplier = 10
-const calculate = thread((x: number) => x * multiplier)
+const calculate = thread((value: number) => value * multiplier)
 ```
 
-## Binding analysis
+```mermaid
+flowchart TB
+  accTitle: The compiler emits separate host and worker modules
+  accDescr: The transform resolves the thread import and analyzes the callback bindings. The host keeps a binding with its captures. The worker registers a factory with the same key. Both modules have source maps, and the bundler resolves the worker asset.
+  S["Source module with thread(fn)"] --> B["Resolve imports and lexical bindings"]
+  B --> C["Classify captures and worker imports"]
+  C --> H["Host: bindTask(source, key, captures)"]
+  C --> W["Worker: expose(key to factory)"]
+  H --> E["Bundler: host module and worker asset"]
+  W --> E
+```
 
-Babel resolves the imported function, including aliases. The parameter `x` belongs to the task. The outer `multiplier` is a free binding. In this example the compiler can prove the constant is initialized when the task is bound.
+Babel resolves the imported `thread` symbol. An alias of the import works. A local function that happens to be called `thread` is left alone. For an eligible call, its callback becomes a function factory whose parameters are the captured values. The host and the worker get the same generated key, which includes a revision of the source module. A cached worker from a different revision can fail the registry check before executing a handler.
 
-## Generated modules
+In the example, `value` is local to the callback. `multiplier` is a capture initialized before the call. Conceptually, the host binds `[multiplier]`, and the worker registers `(multiplier) => (value) => value * multiplier`. At execution the worker restores captures, calls the factory and passes the invocation arguments to the function it returns. A plain capture is snapshotted at binding and copied for each call. Module imports follow different timing and initialize independently when a worker loads them.
 
-The host binds a registry ID and a snapshot of `multiplier`. The worker module receives that value and `x` as inputs. Static imports are resolved in the worker's own module graph. Shared records take a different path through a descriptor.
+| What the callback uses                              | How the compiler handles it                   | Consequence                                                                                                                           |
+| --------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Parameter or variable declared inside the callback  | Retains the declaration in the worker code    | Use a parameter for a value that varies per call.                                                                                     |
+| Initialized supported constant or literal data      | Passes a host capture to the factory          | The worker gets a snapshot. Mutations of captured ordinary objects are rejected when the compiler cannot establish safe capture.      |
+| Worker-safe static import                           | Copies the used import into the worker graph  | A helper or package initializes in the worker's own module instance. A local dependency that imports the host entry fails validation. |
+| Recognized shared handle                            | Passes a descriptor instead of copying fields | The worker opens the same storage. A read–modify–write on a shared Int32 capture needs `atomic`.                                      |
+| Mutable outer binding, lexical `this` or `document` | Reports a diagnostic at the original location | Pass current data as arguments and keep DOM operations on the host.                                                                   |
 
-## Diagnostics
+[Allowed and rejected examples](../../guide/captures/)
 
-The compiler reports the source location of an unsupported capture, such as a mutable local variable or lexical `this`. Source maps connect worker exceptions to the original function. No dynamic evaluation is required.
+## What the adapter adds
 
-## Inspect the output
+The compiler emits code and maps for both modules. The bundler adapter gives the generated worker its own entry and wires the host to the emitted asset. Vite imports a worker constructor and wraps it in a factory, so importing the host during SSR does not immediately start a browser worker. Rollup and Rolldown emit a separate chunk and esbuild emits a file asset. Node without a bundler can resolve a worker file relative to `import.meta.url`. [Bundler quick start](../../getting-started/quick-start/) · [Inspect both modules with the CLI](../../integrations/node/)
 
-Save the snippet as `scale.ts`, add `console.log(await calculate(4))` and run `npx threadly scale.ts` with `@threadlyjs/compiler` installed. Compare the two files next to the input.
+React hooks keep host calls and dependencies on the React side. The compiler extracts the worker callback and registers it with `@threadlyjs/react/worker`. This lets `useThreadMemo` reevaluate on host dependency changes without importing React or rendering a component in the worker. [React state semantics](../state-and-coordination/#react-task-results-and-progress)
 
-- `scale.ts.threadly-host.mjs` binds the generated key, worker URL and captures. The call site stays here.
-- `scale.ts.threadly-worker.mjs` registers the function under that key. The key includes a revision derived from the source.
-
-Run `node --enable-source-maps scale.ts.threadly-host.mjs` to print `40`. Deploy both files from the same build. With [Vite](../../integrations/vite/), the plugin handles the worker URL for you.
+Choose the plugin when a small callback has explicit, analyzable dependencies. For worker-specific initialization or handler contracts you version independently, register a module directly. That gives you control over the worker's imports and versioned keys without asking the compiler to guess which host code should move.

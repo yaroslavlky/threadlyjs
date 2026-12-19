@@ -23,7 +23,7 @@ function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 
 ## Пример
 
-Компилятор извлекает функцию в модуль воркера. Полный пример есть в [быстром старте Node.js](../../getting-started/quick-start/).
+Компилятор извлекает функцию в модуль воркера. Полный пример есть в [быстром старте со сборщиком](../../getting-started/quick-start/).
 
 ```ts
 import { shutdown, thread } from '@threadlyjs/core'

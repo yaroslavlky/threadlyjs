@@ -1,20 +1,34 @@
 ---
-title: Node.js
-description: Load inline tasks in Node.js or compile them into standalone ESM files.
+title: Node.js without a bundler
+description: Run inline Threadly tasks directly in Node.js or emit ESM files with the CLI.
 ---
 
-For a registered module, use a file URL relative to `import.meta.url`. The Node adapter uses `node:worker_threads`. Close explicit pools and dispose actors when their owner finishes.
-
-## Inline tasks
-
-The [quick start](../../getting-started/quick-start/) uses the preload hook. It transforms files ending in `.threadly.ts`, `.threadly.mts`, `.threadly.js` or `.threadly.mjs`, including worker modules loaded through the hook.
-
-From a built checkout, run the demo with the hook or use the CLI to generate static files for deployment.
+Use Node.js 24 in an ESM project. Add the compiler package alongside the runtime.
 
 ```sh
-node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
-pnpm exec threadly examples/node/demo.threadly.ts
-node --enable-source-maps examples/node/demo.threadly.ts.threadly-host.mjs
+npm install @threadlyjs/core@next
+npm install -D @threadlyjs/compiler@next
 ```
 
-Keep the emitted worker beside the host. The Node compiler path uses experimental type stripping and accepts erasable TypeScript. Run type checks separately.
+## Run with the loader
+
+Copy the [order-counting task](../../getting-started/quick-start/#run-a-worker-task) into `orders.threadly.ts` and run it. The example prints `3700`.
+
+```sh
+node --import @threadlyjs/compiler/register orders.threadly.ts
+```
+
+The preload hook transforms files ending in `.threadly.ts`, `.threadly.mts`, `.threadly.js` or `.threadly.mjs`, including modules loaded in workers.
+
+## Emit files with the CLI
+
+Use the CLI when you want to inspect or deploy the generated modules. It accepts a source file ending in `.ts`, `.mts`, `.js` or `.mjs`.
+
+```sh
+npx threadly orders.threadly.ts
+node --enable-source-maps orders.threadly.ts.threadly-host.mjs
+```
+
+Keep `orders.threadly.ts.threadly-worker.mjs` alongside the host file and preserve their relative imports. The loader and CLI accept erasable TypeScript. Run type checking separately.
+
+If you already maintain explicit worker modules, use the [registered-worker example](../../getting-started/registered-workers/).
