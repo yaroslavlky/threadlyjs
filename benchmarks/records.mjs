@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
-import { atomic, shared, watch } from '@threadly/memory'
+import { atomic, shared, watch } from '@threadlyjs/memory'
 import console from 'node:console'
 
 const iterations = 500_000

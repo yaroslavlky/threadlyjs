@@ -3,7 +3,7 @@ import { Icon, Code } from '@astrojs/starlight/components'
 import { github } from '../site'
 
 const base = import.meta.env.BASE_URL
-const example = `import { thread, shared, atomic } from 'threadly'
+const example = `import { thread, shared, atomic } from '@threadlyjs/core'
 
 const state = shared({ count: 0 })
 
@@ -60,7 +60,7 @@ const features = [
 
 <section class="hero" data-enter>
   <div class="copy">
-    <span class="status">Early development</span>
+    <span class="status">Public alpha</span>
     <h1 id="_top" data-page-title>
       Write JavaScript.
       <br />
@@ -68,8 +68,8 @@ const features = [
     </h1>
     <p>{Astro.locals.starlightRoute.entry.data.description}</p>
     <div class="actions">
-      <a href={base + 'architecture/overview/'}>
-        Explore the architecture <Icon name="right-arrow" size="18px" />
+      <a href={base + 'getting-started/installation/'}>
+        Install Threadly <Icon name="right-arrow" size="18px" />
       </a>
       <a href={github}>
         <Icon name="github" size="18px" /> View on GitHub
@@ -79,7 +79,7 @@ const features = [
   <div class="editor" data-visual>
     <div class="bar">
       <span class="filename">
-        <b>TS</b> counter.ts
+        <b>TS</b> counter.threadly.ts
       </span>
       <span class="label">Compiler API</span>
     </div>

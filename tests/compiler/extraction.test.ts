@@ -6,8 +6,8 @@ import { filename, transform, worker } from './fixture.js'
 describe('entry extraction', () => {
   it('resolves named aliases and lexical scopes while keeping explicit entries intact', () => {
     const source = `
-      import { thread as run } from 'threadly'
-      import type { thread } from 'threadly'
+      import { thread as run } from '@threadlyjs/core'
+      import type { thread } from '@threadlyjs/core'
       const existing = run({ id: 'existing' })
       function local(run: (value: () => number) => void) { run(() => 123) }
       const input = -2, multiplier = input * 3
@@ -31,24 +31,31 @@ describe('entry extraction', () => {
   })
 
   it('ignores modules without directly imported API calls', () => {
+    expect(
+      compile("import { thread } from 'threadly'; thread(() => 1)", filename, worker),
+    ).toBeNull()
     expect(compile('const thread = (n: number) => n; thread(1)', filename, worker)).toBeNull()
     expect(
       compile("import { thread } from './threadly'; thread(() => 1)", filename, worker),
     ).toBeNull()
     expect(
-      compile("import type { thread } from 'threadly'; type T = typeof thread", filename, worker),
+      compile(
+        "import type { thread } from '@threadlyjs/core'; type T = typeof thread",
+        filename,
+        worker,
+      ),
     ).toBeNull()
     expect(
-      compile("import { thread } from 'threadly'; thread({ id: 'x' })", filename, worker),
+      compile("import { thread } from '@threadlyjs/core'; thread({ id: 'x' })", filename, worker),
     ).toBeNull()
     expect(
-      compile("import { actor } from 'threadly'; actor({ id: 'x' })", filename, worker),
+      compile("import { actor } from '@threadlyjs/core'; actor({ id: 'x' })", filename, worker),
     ).toBeNull()
   })
 
   it('preserves recursion, async bodies and referenced value imports', () => {
     const result = transform(`
-      import { thread, shared as record, atomic as ops } from 'threadly'
+      import { thread, shared as record, atomic as ops } from '@threadlyjs/core'
       import parse, { unused, type Value } from './helper.js'
       const state = record({ count: 0 })
       const alias = state as typeof state
@@ -60,7 +67,7 @@ describe('entry extraction', () => {
     `)
 
     expect(result.code).toMatch(/"task0_[0-9a-f]{12}", \[state, alias\]/)
-    expect(result.workerCode).toContain("import { atomic as ops } from 'threadly'")
+    expect(result.workerCode).toContain("import { atomic as ops } from '@threadlyjs/core'")
     expect(result.workerCode).toContain("import parse from './helper.js'")
     expect(result.workerCode).toMatch(
       /task0_[0-9a-f]{12}: \(state, alias\) => async function count\(n: Value\)/,
@@ -72,7 +79,7 @@ describe('entry extraction', () => {
 
   it('extracts named and inline actor classes using their original receiver and captures', () => {
     const { code, workerCode } = transform(`
-      import { actor, thread } from 'threadly'
+      import { actor, thread } from '@threadlyjs/core'
       const step = 2
       class Counter {
         #value: number
@@ -102,7 +109,7 @@ describe('entry extraction', () => {
 
   it('rewrites a task inside an actor constructor argument before binding the actor', () => {
     const { code, workerCode } = transform(`
-      import { actor, thread } from 'threadly'
+      import { actor, thread } from '@threadlyjs/core'
 
       class Counter {
         constructor(initial) {

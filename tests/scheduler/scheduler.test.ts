@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { Scheduler } from '@threadly/core'
-import { createTransport } from '@threadly/runtime'
+import { Scheduler } from '@threadlyjs/scheduler'
+import { createTransport } from '@threadlyjs/runtime'
 
 const source = new URL('../fixtures/jobs.mjs', import.meta.url)
 const pools: Scheduler<URL>[] = []

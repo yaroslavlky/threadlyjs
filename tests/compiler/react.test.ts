@@ -5,7 +5,7 @@ import { transform, filename, worker } from './fixture.js'
 describe('React hook extraction', () => {
   it('keeps the hook and dependency list on the host and extracts the computation', () => {
     const { code, workerCode } = transform(`
-      import { useThreadMemo as useCompute } from '@threadly/react'
+      import { useThreadMemo as useCompute } from '@threadlyjs/react'
       import { search } from './search.js'
       function App({ rows, query }) {
         return useCompute(() => search(rows, query), [rows, query])
@@ -15,13 +15,13 @@ describe('React hook extraction', () => {
     expect(code).toContain('captures: [rows, query]')
     expect(code).toContain('}, [rows, query])')
     expect(workerCode).toContain('search(rows, query)')
-    expect(workerCode).toContain('@threadly/react/worker')
+    expect(workerCode).toContain('@threadlyjs/react/worker')
     expect(workerCode).not.toContain('useThreadMemo')
   })
 
   it('recognizes imported reducers and ignores unrelated or shadowed hook names', () => {
     const { workerCode } = transform(`
-      import { useThreadReducer } from '@threadly/react'
+      import { useThreadReducer } from '@threadlyjs/react'
       import reduce from './reduce.js'
       export const useCounter = () => useThreadReducer(reduce, 0)
     `)
@@ -30,7 +30,7 @@ describe('React hook extraction', () => {
     expect(
       compile(
         `
-      import { useThread } from '@threadly/react'
+      import { useThread } from '@threadlyjs/react'
       import { useThreadMemo } from './other.js'
       function component(useThread) { useThread(() => 1) }
       useThreadMemo(() => 2, [])
@@ -50,7 +50,7 @@ describe('React hook extraction', () => {
   ])('rejects unsafe callbacks in %s', (expression, reason) => {
     expect(() =>
       transform(`
-      import { useThread, useThreadMemo, useSharedState } from '@threadly/react'
+      import { useThread, useThreadMemo, useSharedState } from '@threadlyjs/react'
       function App(query) {
         const state = useSharedState({ count: 0 })
         return ${expression}

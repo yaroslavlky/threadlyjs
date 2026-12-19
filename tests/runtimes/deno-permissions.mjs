@@ -1,4 +1,4 @@
-import { createTransport } from '@threadly/runtime'
+import { createTransport } from '@threadlyjs/runtime'
 
 const worker = createTransport(
   () =>

@@ -41,7 +41,7 @@ export function buildWorkerModule(
   const helpers: [string, t.Identifier][] = []
   if (tasks.some((task) => task.hook)) helpers.push(['hookTask', bindings.hookTask])
   if (actors.some((actor) => actor.hook)) helpers.push(['hookReducer', bindings.hookReducer])
-  if (helpers.length) workerImports.push(namedImport(helpers, '@threadly/react/worker'))
+  if (helpers.length) workerImports.push(namedImport(helpers, '@threadlyjs/react/worker'))
 
   const registries = [
     t.objectExpression(

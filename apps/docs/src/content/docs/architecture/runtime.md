@@ -2,7 +2,7 @@
 title: Runtime
 ---
 
-Core owns scheduling and a small transport contract. Adapters start workers, deliver messages, report failures and release resources.
+`@threadlyjs/scheduler` owns scheduling and a small transport contract. Adapters start workers, deliver messages, report failures and release resources.
 
 ## Startup
 

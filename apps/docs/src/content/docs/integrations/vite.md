@@ -6,7 +6,7 @@ Import the Vite adapter in `vite.config.ts`.
 
 ```ts
 import { defineConfig } from 'vite'
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
 export default defineConfig({ plugins: [threadly({ crossOriginIsolation: true })] })
 ```

@@ -1,4 +1,4 @@
-import type { SharedJson } from 'threadly'
+import type { SharedJson } from '@threadlyjs/core'
 import {
   isField,
   type CaptureKind,

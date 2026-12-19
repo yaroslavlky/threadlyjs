@@ -3,13 +3,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rspack } from '@rspack/core'
 import { chromium } from 'playwright'
-import threadlyRspack from 'unplugin-threadly/rspack'
-import threadlyWebpack from 'unplugin-threadly/webpack'
+import threadlyRspack from '@threadlyjs/unplugin/rspack'
+import threadlyWebpack from '@threadlyjs/unplugin/webpack'
 import { expect, it } from 'vitest'
 import webpack from 'webpack'
 
 const source = `
-import { thread, shutdown } from 'threadly'
+import { thread, shutdown } from '@threadlyjs/core'
 import { multiplier } from './helper.mjs'
 globalThis.calculate = thread(value => value * multiplier)
 globalThis.shutdown = shutdown

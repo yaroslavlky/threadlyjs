@@ -2,7 +2,7 @@
 title: Roadmap
 ---
 
-The local preview covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API. The project is unpublished.
+The public alpha covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
 
 ## Experimental features
 
@@ -14,4 +14,4 @@ Actors use dedicated workers and serialized mailboxes. Fixed schemas extend reco
 
 The heap experiment exposed a lifetime problem. Queued work can outlive a referenced block. Generation checks detect stale access but cannot retain the data. A public dynamic heap needs a solution for queued ownership, reclamation and worker loss.
 
-Before a release, review the public types, test more browser engines, confirm hosted CI, resolve registry ownership and select a license.
+Before a stable release, review the public types, test more browser engines and verify the release workflow on GitHub Actions.

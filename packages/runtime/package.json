@@ -1,7 +1,30 @@
 {
-  "name": "@threadly/runtime",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@threadlyjs/runtime",
+  "version": "0.1.0-alpha.0",
+  "description": "Worker transports and capability detection for Threadly",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/runtime"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/runtime#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "runtime"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],
@@ -21,6 +44,6 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@threadly/core": "workspace:*"
+    "@threadlyjs/scheduler": "workspace:*"
   }
 }

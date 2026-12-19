@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { serve } from '@threadly/core'
-import { parentTransport } from '@threadly/runtime'
+import { serve } from '@threadlyjs/scheduler'
+import { parentTransport } from '@threadlyjs/runtime'
 import { tasks } from './tasks.mjs'
 
 if (workerData?.native) {

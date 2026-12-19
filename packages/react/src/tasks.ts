@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type DependencyList } from 'react'
-import { entry, pool, type Pool } from 'threadly'
+import { entry, pool, type Pool } from '@threadlyjs/core'
 import { binding, useCommitEffect } from './binding.js'
 import { encodeCaptures } from './shared.js'
 

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { dev } from 'astro'
 import { chromium } from 'playwright'
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 import { expect, test, vi, afterEach } from 'vitest'
 
 afterEach(() => {
@@ -19,7 +19,7 @@ test('Astro renders on the server and starts a worker only on the client after h
   try {
     await mkdir(join(root, 'src/pages'), { recursive: true })
     const client = join(root, 'src/calculate.ts')
-    const source = `import { thread, shutdown } from 'threadly'
+    const source = `import { thread, shutdown } from '@threadlyjs/core'
 
 export const multiply = thread((value: number) => value * 10)
 export { shutdown }`

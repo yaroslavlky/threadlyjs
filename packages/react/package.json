@@ -1,7 +1,30 @@
 {
-  "name": "@threadly/react",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@threadlyjs/react",
+  "version": "0.1.0-alpha.0",
+  "description": "React hooks for Threadly worker tasks, reducers and shared state",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/react#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "react"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],
@@ -21,7 +44,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "threadly": "workspace:*"
+    "@threadlyjs/core": "workspace:*"
   },
   "peerDependencies": {
     "react": "^18.2.0 || ^19.0.0"

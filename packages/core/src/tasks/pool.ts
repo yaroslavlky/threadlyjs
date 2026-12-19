@@ -1,5 +1,5 @@
-import { Scheduler, type PoolOptions, type RunOptions } from '@threadly/core'
-import { capabilities, createTransport } from '@threadly/runtime'
+import { Scheduler, type PoolOptions, type RunOptions } from '@threadlyjs/scheduler'
+import { capabilities, createTransport } from '@threadlyjs/runtime'
 import { pack, unpackResult } from '../worker/codec.js'
 import { taskCaptures, type Callable, type Entry } from './entry.js'
 

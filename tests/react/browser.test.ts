@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 import { createServer } from 'vite'
 import { expect, test } from 'vitest'
 

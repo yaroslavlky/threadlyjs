@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import { parentPort, workerData } from 'node:worker_threads'
-import { restoreMutex } from '@threadly/memory'
+import { restoreMutex } from '@threadlyjs/memory'
 
 const lock = restoreMutex(workerData.descriptor)
 if (workerData.owner !== undefined) {

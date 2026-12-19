@@ -1,22 +1,27 @@
-# unplugin-threadly
+# @threadlyjs/unplugin
+
+```sh
+npm install @threadlyjs/core@next
+npm install -D @threadlyjs/unplugin@next
+```
 
 Extracts inline `thread()` tasks and supported `actor()` classes into worker entries. Import the adapter for your bundler to load only its TypeScript declarations.
 
 ```ts
 import { defineConfig } from 'vite'
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
 export default defineConfig({ plugins: [threadly()] })
 ```
 
-| Adapter import               | Worker output                                                   |
-| ---------------------------- | --------------------------------------------------------------- |
-| `unplugin-threadly/vite`     | Browser worker asset in dev and production                      |
-| `unplugin-threadly/rollup`   | Separate ESM chunk                                              |
-| `unplugin-threadly/rolldown` | Separate ESM chunk                                              |
-| `unplugin-threadly/esbuild`  | File asset for bundled builds with `format: 'esm'` and `outdir` |
-| `unplugin-threadly/webpack`  | Browser worker chunk via Webpack 5's native worker handling     |
-| `unplugin-threadly/rspack`   | Browser worker chunk via Rspack 2's native worker handling      |
+| Adapter import                  | Worker output                                                   |
+| ------------------------------- | --------------------------------------------------------------- |
+| `@threadlyjs/unplugin/vite`     | Browser worker asset in dev and production                      |
+| `@threadlyjs/unplugin/rollup`   | Separate ESM chunk                                              |
+| `@threadlyjs/unplugin/rolldown` | Separate ESM chunk                                              |
+| `@threadlyjs/unplugin/esbuild`  | File asset for bundled builds with `format: 'esm'` and `outdir` |
+| `@threadlyjs/unplugin/webpack`  | Browser worker chunk via Webpack 5's native worker handling     |
+| `@threadlyjs/unplugin/rspack`   | Browser worker chunk via Rspack 2's native worker handling      |
 
 For configurations that use multiple bundlers, the package root exports the corresponding `.vite()`, `.rollup()`, `.rolldown()`, `.esbuild()`, `.webpack()` and `.rspack()` factories with their native types.
 
@@ -27,7 +32,7 @@ Webpack and Rspack use the default worker loader and apply `output.workerPublicP
 Opt in on Vite's development and preview servers when using shared memory.
 
 ```ts
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
 export default { plugins: [threadly({ crossOriginIsolation: true })] }
 ```

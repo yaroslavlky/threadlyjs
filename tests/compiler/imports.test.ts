@@ -11,7 +11,7 @@ it('rejects transitive worker imports of the host and ignores erased declaration
   const bridge = join(root, 'bridge.ts')
   const dependency = join(root, 'dependency.ts')
   const source = `
-    import { thread } from 'threadly'
+    import { thread } from '@threadlyjs/core'
     import { multiplier } from './bridge.js'
     export type TypeOnly = number
     export const calculate = thread((x: number) => x * multiplier)

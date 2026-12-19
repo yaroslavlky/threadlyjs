@@ -1,6 +1,6 @@
 import { env } from 'node:process'
 
-export const repository = env.GITHUB_REPOSITORY || 'yaroslavlky/threadly'
+export const repository = env.GITHUB_REPOSITORY || 'yaroslavlky/threadlyjs'
 export const github = 'https://github.com/' + repository
 
 export function siteLocation(repository: string, override?: string) {

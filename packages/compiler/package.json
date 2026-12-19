@@ -1,7 +1,30 @@
 {
-  "name": "@threadly/compiler",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@threadlyjs/compiler",
+  "version": "0.1.0-alpha.0",
+  "description": "Extract Threadly tasks and actors into worker modules for Node.js and bundlers",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/compiler"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/compiler#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "compiler"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],
@@ -28,6 +51,6 @@
     "@types/babel__traverse": "^7.28.0"
   },
   "bin": {
-    "threadly": "./dist/cli.mjs"
+    "threadly": "dist/cli.mjs"
   }
 }

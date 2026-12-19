@@ -1,4 +1,4 @@
-import { Scheduler } from '../../packages/core/dist/index.mjs'
+import { Scheduler } from '../../packages/scheduler/dist/index.mjs'
 import { tasks } from './tasks.mjs'
 
 const megabyte = 1024 * 1024

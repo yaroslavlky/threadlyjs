@@ -1,4 +1,4 @@
-import { describeJson, restoreJson, shared, watch, type SharedJson } from '@threadly/memory'
+import { describeJson, restoreJson, shared, watch, type SharedJson } from '@threadlyjs/memory'
 import { expect, expectTypeOf, test, vi } from 'vitest'
 
 test('JSON documents publish independent snapshots of nested data', () => {

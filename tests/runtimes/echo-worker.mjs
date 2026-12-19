@@ -1,4 +1,4 @@
-import { capabilities, parentTransport } from '@threadly/runtime'
+import { capabilities, parentTransport } from '@threadlyjs/runtime'
 
 const transport = parentTransport()
 transport.listen(

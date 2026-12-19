@@ -20,4 +20,4 @@ pnpm docs:build
 
 Keep the change within its package boundary. Add a failing case for each bug, update public examples with the implementation and record which hosts you tested. Mark a task complete only after its acceptance criteria pass.
 
-See the [contribution guide](https://github.com/yaroslavlky/threadly/blob/main/CONTRIBUTING.md) for branch and release guidance.
+See the [contribution guide](https://github.com/yaroslavlky/threadlyjs/blob/main/CONTRIBUTING.md) for branch and release guidance.

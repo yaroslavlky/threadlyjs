@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { restoreFixed } from '@threadly/memory'
+import { restoreFixed } from '@threadlyjs/memory'
 
 const { descriptor, writing, gate, samples, values } = workerData
 const state = restoreFixed(descriptor)

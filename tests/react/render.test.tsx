@@ -1,5 +1,5 @@
 import { renderToString } from 'react-dom/server'
-import { useSharedState, useSharedValue, useThread } from '@threadly/react'
+import { useSharedState, useSharedValue, useThread } from '@threadlyjs/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 afterEach(() => {

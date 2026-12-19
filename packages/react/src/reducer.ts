@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { bindActor, type Remote } from 'threadly'
+import { bindActor, type Remote } from '@threadlyjs/core'
 import { binding, useCommitEffect } from './binding.js'
 import { encodeCaptures } from './shared.js'
 

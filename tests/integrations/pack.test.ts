@@ -23,11 +23,19 @@ test('packed ESM exports resolve and a Node-only consumer runs without workspace
       const manifest = JSON.parse(
         execFileSync('tar', ['-xOf', path, 'package/package.json'], { encoding: 'utf8' }),
       )
-      expect(manifest.private).toBe(true)
+      expect(manifest.private).toBeFalsy()
+      expect(manifest.license).toBe('MIT')
+      for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
+        if (name.startsWith('@threadlyjs/')) expect(version).toBe(manifest.version)
+      }
       expect(JSON.stringify(manifest.dependencies ?? {})).not.toContain('workspace:')
       const folder = join(root, 'node_modules', manifest.name)
       mkdirSync(folder, { recursive: true })
       execFileSync('tar', ['-xf', path, '--strip-components=1', '-C', folder])
+      expect(existsSync(join(folder, 'LICENSE'))).toBe(true)
+      if (manifest.name === '@threadlyjs/compiler') {
+        expect(existsSync(join(folder, manifest.bin.threadly))).toBe(true)
+      }
       const targets = Object.values(manifest.exports).flatMap((v) =>
         typeof v === 'string' ? [v] : Object.values(v as Record<string, string>),
       )
@@ -36,14 +44,14 @@ test('packed ESM exports resolve and a Node-only consumer runs without workspace
 
     writeFileSync(
       join(root, 'worker.mjs'),
-      `import { register } from 'threadly'
+      `import { register } from '@threadlyjs/core'
 
 register({ add: (a, b) => a + b })
 `,
     )
     writeFileSync(
       join(root, 'host.mts'),
-      `import { entry, shutdown, thread } from 'threadly'
+      `import { entry, shutdown, thread } from '@threadlyjs/core'
 
 const source = new URL('./worker.mjs', import.meta.url)
 const add = thread(entry<(x: number, y: number) => number>(source, 'add'))

@@ -1,4 +1,4 @@
-import { capabilities, createTransport } from '@threadly/runtime'
+import { capabilities, createTransport } from '@threadlyjs/runtime'
 
 function assert(condition, message) {
   if (!condition) throw new Error(message)

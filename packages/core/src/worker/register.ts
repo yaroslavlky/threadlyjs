@@ -1,5 +1,5 @@
-import { serve } from '@threadly/core'
-import { parentTransport } from '@threadly/runtime'
+import { serve } from '@threadlyjs/scheduler'
+import { parentTransport } from '@threadlyjs/runtime'
 import { actorHandler, type ActorFactory, type Constructor } from '../actors/handler.js'
 import { decodeCall, packResult } from './codec.js'
 import type { Callable } from '../tasks/entry.js'

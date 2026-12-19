@@ -1,4 +1,4 @@
-import { barrier, channel, entry, parallel, shutdown, thread } from 'threadly'
+import { barrier, channel, entry, parallel, shutdown, thread } from '@threadlyjs/core'
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest'
 
 afterEach(shutdown)

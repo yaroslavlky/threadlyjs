@@ -1,4 +1,4 @@
-import { atomic, expose } from 'threadly'
+import { atomic, expose } from '@threadlyjs/core'
 
 expose(
   {

@@ -1,6 +1,6 @@
 import { availableParallelism, cpus, release } from 'node:os'
 import { Worker } from 'node:worker_threads'
-import { createTransport } from '@threadly/runtime'
+import { createTransport } from '@threadlyjs/runtime'
 import { benchmark } from './runtime/suite.mjs'
 
 const source = new URL('./runtime/worker.mjs', import.meta.url)

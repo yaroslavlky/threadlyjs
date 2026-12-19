@@ -1,4 +1,4 @@
-import type { WorkerSource } from '@threadly/runtime'
+import type { WorkerSource } from '@threadlyjs/runtime'
 import { snapshotCaptures } from '../worker/codec.js'
 import { entry, taskCaptures, type Callable, type Entry } from './entry.js'
 import { pool, type Pool } from './pool.js'

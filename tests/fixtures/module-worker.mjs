@@ -1,4 +1,4 @@
-import { atomic, register, taskSignal } from 'threadly'
+import { atomic, register, taskSignal } from '@threadlyjs/core'
 import { threadId } from 'node:worker_threads'
 class Echo {
   echo(value) {

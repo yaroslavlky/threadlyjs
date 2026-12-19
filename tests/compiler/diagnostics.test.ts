@@ -6,7 +6,7 @@ import { filename, transform } from './fixture.js'
 describe('source maps and diagnostics', () => {
   it('maps extracted function lines to the input', () => {
     const source =
-      "import { thread } from 'threadly'\nconst run = thread(() => {\n  throw new Error('failed')\n})\n"
+      "import { thread } from '@threadlyjs/core'\nconst run = thread(() => {\n  throw new Error('failed')\n})\n"
 
     const result = transform(source)
     const generated = result.workerCode.split('\n')
@@ -73,7 +73,7 @@ describe('source maps and diagnostics', () => {
       'through a shadowed binding',
     ],
   ])('reports a located diagnostic for %s', (body, reason) => {
-    const source = `import { thread, actor } from 'threadly'\n${body}`
+    const source = `import { thread, actor } from '@threadlyjs/core'\n${body}`
     expect(() => transform(source)).toThrow(ThreadlyCompileError)
     expect(() => transform(source)).toThrow(reason)
     expect(() => transform(source)).toThrow(/\/src\/example\.ts:2:\d+:/)

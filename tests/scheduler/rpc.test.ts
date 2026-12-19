@@ -1,6 +1,6 @@
-import { createTransport } from '@threadly/runtime'
+import { createTransport } from '@threadlyjs/runtime'
 import { test, expect, vi } from 'vitest'
-import { Connection, serve, type Transport } from '@threadly/core'
+import { Connection, serve, type Transport } from '@threadlyjs/scheduler'
 
 function pair() {
   const { port1, port2 } = new MessageChannel()

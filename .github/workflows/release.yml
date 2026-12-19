@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: npm-release
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'yaroslavlky/threadlyjs'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+      - name: Publish the alpha to npm
+        shell: bash
+        run: |
+          version=$(tar -xOf threadlyjs-core-*.tgz package/package.json | jq -r .version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          for package in scheduler memory runtime core compiler react unplugin; do
+            archive="threadlyjs-$package-$version.tgz"
+            status=$(curl -sS -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/@threadlyjs%2f$package/$version")
+            case "$status" in
+              404) npm publish "./$archive" --tag next --access public --provenance ;;
+              200)
+                integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
+                jq -e --arg integrity "$integrity" '.dist.integrity == $integrity' metadata.json
+                ;;
+              *) echo "Unexpected registry status $status for $package" >&2; exit 1 ;;
+            esac
+          done

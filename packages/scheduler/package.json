@@ -1,0 +1,42 @@
+{
+  "name": "@threadlyjs/scheduler",
+  "version": "0.1.0-alpha.0",
+  "description": "Bounded scheduling, RPC and cancellation for Threadly worker pools",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/scheduler"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "scheduler"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --dts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,4 +1,4 @@
-import type { Transport } from '@threadly/core'
+import type { Transport } from '@threadlyjs/scheduler'
 import type { Capabilities, WorkerSource } from './types.js'
 
 export type { Capabilities, WorkerSource } from './types.js'

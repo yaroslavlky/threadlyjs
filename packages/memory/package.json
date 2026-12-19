@@ -1,7 +1,30 @@
 {
-  "name": "@threadly/memory",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@threadlyjs/memory",
+  "version": "0.1.0-alpha.0",
+  "description": "Shared memory layouts, atomic operations and synchronization for JavaScript workers",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/memory"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "memory"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],

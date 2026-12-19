@@ -1,9 +1,36 @@
-# @threadly/core
+# @threadlyjs/core
 
-`Scheduler` owns worker slots and a bounded FIFO. The default size is the host parallelism hint minus one, clamped to 1–4, with two waiting places per worker. Idle workers expire after one second. A retiring slot still counts against capacity.
+```sh
+npm install @threadlyjs/core@next
+```
 
-`Connection` validates protocol version and registry keys before sending one request at a time. `serve` accepts a static map of handlers receiving input and an AbortSignal. Generated registry keys include a source revision. Manual keys are application contracts, so version them when you change behavior. A registry cannot detect changed code under an unchanged key.
+Use a static entry when you own the worker module. Register stable keys in the worker and change the key when its contract changes.
 
-Queue admission snapshots data. Listed, reachable ArrayBuffers move at submission and cannot be recovered on cancellation. Cancellation rejects the caller, signals the active handler, then retires a worker still busy after 50 ms. Deadlines start at submission. Side effects can survive any interruption. A crash never causes an automatic retry.
+```ts
+// worker.mjs
+import { register } from '@threadlyjs/core'
+register({ 'add@1': (a, b) => a + b })
+```
 
-`close()` stops admission and drains for up to five seconds by default. Call it when the owning scope ends. The default pool has its own `shutdown()` in [threadly](../threadly).
+```ts
+// main.ts
+import { entry, pool, thread, shutdown } from '@threadlyjs/core'
+const add = entry<(a: number, b: number) => number>(
+  new URL('./worker.mjs', import.meta.url),
+  'add@1',
+)
+const workers = pool({ size: 2, maxQueue: 8 })
+try {
+  console.log(await thread(add)(1, 2))
+  console.log(await workers.run(add, [3, 4], { timeoutMs: 500 }))
+} finally {
+  await Promise.all([workers.close(), shutdown()])
+}
+```
+
+Inline `thread(fn)` and `actor(Class, ...args)` need the [compiler](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/compiler). Each actor owns a separate worker. Call `await handle.dispose()` to drain it. A mailbox accepts 64 calls including the active call. Worker loss invalidates the handle. For static modules, register classes as the second argument to `register` with `{ Counter: { ctor: Counter, methods: ['increment'] } }` and pass `entry<typeof Counter>(url, 'Counter')` to `actor`. Only listed prototype methods are callable.
+
+- Ordinary arguments use structured clone. Pass [shared records and locks](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory) directly. Nested handles are rejected. Aliases in one message use the same local view. Independently cloned descriptors can have different buffer identities and cannot safely be merged by ID alone.
+- Use `workers.run(entry, args, { transfer, signal, timeoutMs })` for explicit ownership and deadlines. Read `taskSignal()` inside a worker task to cooperate with cancellation. See [scheduling](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler).
+- `parallel(items, task, { concurrency, signal })` preserves order. Admission stops on abort or failure and active calls drain. The default concurrency is three.
+- Experimental `channel(capacity)` and `barrier(parties)` coordinate promises within **one isolate**. Channels apply FIFO backpressure. Zero capacity pairs a sender with a receiver. Closing rejects pending sends and allows buffered values to drain. Aborting a barrier waiter breaks that generation. Neither handle crosses a worker boundary.

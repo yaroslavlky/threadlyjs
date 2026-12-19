@@ -1,5 +1,5 @@
-import { Connection } from '@threadly/core'
-import { createTransport, type WorkerSource } from '@threadly/runtime'
+import { Connection } from '@threadlyjs/scheduler'
+import { createTransport, type WorkerSource } from '@threadlyjs/runtime'
 import { pack, unpackResult } from '../worker/codec.js'
 import type { Callable, Entry } from '../tasks/entry.js'
 import { reserved, type Constructor } from './handler.js'

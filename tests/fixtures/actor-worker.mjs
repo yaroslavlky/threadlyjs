@@ -1,4 +1,4 @@
-import { register } from 'threadly'
+import { register } from '@threadlyjs/core'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 

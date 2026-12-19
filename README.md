@@ -4,14 +4,21 @@
 
 Threadly is a multithreading library in early development for JavaScript and TypeScript. The goal is to make CPU-intensive work feel like an ordinary asynchronous function call, with explicit control over shared data and worker lifetimes.
 
-**Early development.** Run the [Node.js](examples/node) and [Vite](examples/vite) examples from this checkout. The seven packages are private. The npm package named `threadly` belongs to another project. No license has been selected.
+**Public alpha · [MIT](LICENSE).** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
+
+```sh
+npm install @threadlyjs/core@next
+npm install -D @threadlyjs/compiler@next
+```
+
+Save the example below as `counter.threadly.ts` in an ESM project and run `node --import @threadlyjs/compiler/register counter.threadly.ts` on Node.js 24. For Vite, install `@threadlyjs/unplugin@next` and use the [Vite adapter](packages/unplugin).
 
 ## A shared counter
 
 The compiler emits a separate worker module. Each invocation sees the same shared bytes.
 
 ```ts
-import { thread, shared, atomic } from 'threadly'
+import { thread, shared, atomic, shutdown } from '@threadlyjs/core'
 
 const state = shared({ count: 0 })
 
@@ -19,12 +26,15 @@ const increment = thread(() => {
   atomic.add(state, 'count', 1)
 })
 
-await Promise.all([increment(), increment()])
-
-console.log(state.count) // 2
+try {
+  await Promise.all([increment(), increment()])
+  console.log(state.count) // 2
+} finally {
+  await shutdown()
+}
 ```
 
-Use `atomic.add` for concurrent increments. A separate read and write can lose an update. For a compiler-free version use [registered module entries](packages/threadly).
+Use `atomic.add` for concurrent increments. A separate read and write can lose an update. For a compiler-free version use [registered module entries](packages/core).
 
 ## Design goals
 
@@ -36,17 +46,17 @@ Use `atomic.add` for concurrent increments. A separate read and write can lose a
 
 ## Architecture
 
-| Package                                 | Responsibility                                                    |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| [threadly](packages/threadly)           | Public API and composition                                        |
-| [@threadly/core](packages/core)         | Scheduling, RPC, cancellation and lifecycle                       |
-| [@threadly/runtime](packages/runtime)   | Capability detection and host-specific worker transports          |
-| [@threadly/memory](packages/memory)     | Standalone shared layouts, views and atomics                      |
-| [@threadly/compiler](packages/compiler) | Binding analysis, worker extraction and source maps               |
-| [@threadly/react](packages/react)       | Experimental React hooks for tasks, reducers and shared snapshots |
-| [unplugin-threadly](packages/unplugin)  | Worker builds for six bundlers                                    |
+| Package                                     | Responsibility                                                    |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| [@threadlyjs/core](packages/core)           | Public API and composition                                        |
+| [@threadlyjs/scheduler](packages/scheduler) | Scheduling, RPC, cancellation and lifecycle                       |
+| [@threadlyjs/runtime](packages/runtime)     | Capability detection and host-specific worker transports          |
+| [@threadlyjs/memory](packages/memory)       | Standalone shared layouts, views and atomics                      |
+| [@threadlyjs/compiler](packages/compiler)   | Binding analysis, worker extraction and source maps               |
+| [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
+| [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
-[Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Worker lifecycle](packages/core) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
+[Documentation](apps/docs/src/content/docs/introduction/overview.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
 ## Compatibility
 
@@ -59,12 +69,12 @@ Use Node.js 24.18.1 or later and pnpm 12.25.1 from the root manifest.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-node --import @threadly/compiler/register examples/node/demo.threadly.ts
+node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
 pnpm exec vite examples/vite
 pnpm exec vite examples/react
 ```
 
-Use `pnpm dev` for [the local documentation](http://localhost:4321/threadly/) on the port Astro reports. Use the production preview to test search.
+Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) on the port Astro reports. Use the production preview to test search.
 
 | Command                              | Purpose                                            |
 | ------------------------------------ | -------------------------------------------------- |

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, resolve } from 'node:path'
 import type { RspackPluginInstance } from '@rspack/core'
-import { compile } from '@threadly/compiler'
+import { compile } from '@threadlyjs/compiler'
 import type { Plugin as EsbuildPlugin } from 'esbuild'
 import type { Plugin as RolldownPlugin } from 'rolldown'
 import type { Plugin as RollupPlugin } from 'rollup'
@@ -14,7 +14,7 @@ import { esbuildWorkerUrl, setupEsbuild, type WorkerEntry } from './workers/esbu
 import { clean, nativeQuery, urlQuery, workerId } from './workers/requests.js'
 import { webpackPlugin } from './workers/webpack.js'
 
-const name = 'unplugin-threadly'
+const name = '@threadlyjs/unplugin'
 const sourceExtension = /\.[cm]?[jt]sx?$/
 
 type WatchContext = { addWatchFile(id: string): void }
@@ -49,7 +49,7 @@ interface ThreadlyPlugin {
  *
  * @example
  * ```ts
- * import threadly from 'unplugin-threadly'
+ * import threadly from '@threadlyjs/unplugin'
  * const plugins = [threadly.vite()]
  * ```
  */

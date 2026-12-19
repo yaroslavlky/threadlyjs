@@ -6,8 +6,8 @@ import {
   useThread,
   useThreadMemo,
   useThreadReducer,
-} from '@threadly/react'
-import { taskSignal } from 'threadly'
+} from '@threadlyjs/react'
+import { taskSignal } from '@threadlyjs/core'
 import { applyAction } from './reduce.js'
 
 function App() {

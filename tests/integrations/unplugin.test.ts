@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build as buildEsbuild } from 'esbuild'
 import { rolldown } from 'rolldown'
 import { rollup } from 'rollup'
-import threadly from 'unplugin-threadly'
+import threadly from '@threadlyjs/unplugin'
 import { build, createServer } from 'vite'
 import { describe, expect, it } from 'vitest'
 
@@ -21,13 +21,13 @@ async function project(extension: 'ts' | 'mjs', source: string) {
 }
 
 const viteSource = `
-import { thread } from 'threadly'
+import { thread } from '@threadlyjs/core'
 import { multiplier } from './helper.ts'
 export const calculate = thread((value: number) => value * multiplier)
 `
 
 const nodeSource = `
-import { thread, shutdown } from 'threadly'
+import { thread, shutdown } from '@threadlyjs/core'
 import { isMainThread } from 'node:worker_threads'
 import { multiplier } from './helper.mjs'
 export const calculate = thread(value => ({ value: multiplier * value, isMainThread }))
@@ -39,7 +39,7 @@ interface App {
   shutdown(): Promise<void>
 }
 
-describe('unplugin-threadly', () => {
+describe('@threadlyjs/unplugin', () => {
   it('builds a Vite worker asset and maps both output files back to TypeScript', async () => {
     const fixture = await project('ts', viteSource)
     try {
@@ -127,7 +127,10 @@ describe('unplugin-threadly', () => {
     async (bundler) => {
       const fixture = await project('mjs', nodeSource)
       try {
-        const options = { input: fixture.entry, external: ['threadly', 'node:worker_threads'] }
+        const options = {
+          input: fixture.entry,
+          external: ['@threadlyjs/core', 'node:worker_threads'],
+        }
         const dir = join(fixture.root, 'out')
         if (bundler === 'esbuild') {
           await buildEsbuild({

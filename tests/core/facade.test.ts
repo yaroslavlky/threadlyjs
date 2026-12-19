@@ -11,7 +11,7 @@ import {
   shared,
   type Shared,
   type SharedJson,
-} from 'threadly'
+} from '@threadlyjs/core'
 
 const source = new URL('../fixtures/module-worker.mjs', import.meta.url)
 const generated = new URL('../fixtures/generated-worker.mjs', import.meta.url)

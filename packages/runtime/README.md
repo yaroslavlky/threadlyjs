@@ -1,4 +1,4 @@
-# @threadly/runtime
+# @threadlyjs/runtime
 
 The package export selects the worker transport. Use `capabilities()` to inspect host hints, `createTransport(source)` on the host and `parentTransport()` inside the worker. Use file URLs in Node and Bun. A browser can also supply a bundler worker factory.
 

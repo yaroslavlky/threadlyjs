@@ -9,7 +9,7 @@ For a registered module, use a file URL relative to `import.meta.url`. The Node 
 Use the preload hook for development or build static ESM entries for deployment.
 
 ```sh
-node --import @threadly/compiler/register examples/node/demo.threadly.ts
+node --import @threadlyjs/compiler/register examples/node/demo.threadly.ts
 pnpm exec threadly examples/node/demo.threadly.ts
 node --enable-source-maps examples/node/demo.threadly.ts.threadly-host.mjs
 ```

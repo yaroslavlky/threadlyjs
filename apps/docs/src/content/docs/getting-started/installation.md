@@ -2,7 +2,25 @@
 title: Installation
 ---
 
-**Repository setup only.** This project has no public package release. Do not install the unrelated npm package named `threadly` to try these examples.
+## Install the alpha
+
+Use an ESM project with `"type": "module"` in `package.json`. Install the same version of every `@threadlyjs` package. The unscoped `threadly` package on npm belongs to another project.
+
+```sh
+npm install @threadlyjs/core@next
+```
+
+Registered worker modules need only the core package. To extract inline functions, choose the compiler integration for your host.
+
+```sh
+# Node.js 24
+npm install -D @threadlyjs/compiler@next
+
+# Vite and other supported bundlers
+npm install -D @threadlyjs/unplugin@next
+```
+
+For [React hooks](../../integrations/react/), also install `@threadlyjs/react@next` alongside React 18.2 or 19. See the [quick start](../quick-start/) for a Node task and the [Vite guide](../../integrations/vite/) for plugin setup.
 
 ## Run the documentation
 

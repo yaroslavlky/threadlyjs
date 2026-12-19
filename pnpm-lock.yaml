@@ -197,21 +197,27 @@ importers:
       '@rspack/core':
         specifier: ^2.3.7
         version: 2.3.7
-      '@threadly/compiler':
+      '@threadlyjs/compiler':
         specifier: workspace:*
         version: link:packages/compiler
-      '@threadly/core':
+      '@threadlyjs/core':
         specifier: workspace:*
         version: link:packages/core
-      '@threadly/memory':
+      '@threadlyjs/memory':
         specifier: workspace:*
         version: link:packages/memory
-      '@threadly/react':
+      '@threadlyjs/react':
         specifier: workspace:*
         version: link:packages/react
-      '@threadly/runtime':
+      '@threadlyjs/runtime':
         specifier: workspace:*
         version: link:packages/runtime
+      '@threadlyjs/scheduler':
+        specifier: workspace:*
+        version: link:packages/scheduler
+      '@threadlyjs/unplugin':
+        specifier: workspace:*
+        version: link:packages/unplugin
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
@@ -251,9 +257,6 @@ importers:
       rollup:
         specifier: ^5.0.2
         version: 5.0.2
-      threadly:
-        specifier: workspace:*
-        version: link:packages/threadly
       tsdown:
         specifier: ^0.23.11
         version: 0.23.11(@volar/typescript@2.4.34(typescript@6.0.3))(typescript@6.0.3)
@@ -266,9 +269,6 @@ importers:
       typescript-eslint:
         specifier: ^8.76.0
         version: 8.76.0(eslint@10.17.0(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
-      unplugin-threadly:
-        specifier: workspace:*
-        version: link:packages/unplugin
       vite:
         specifier: ^8.4.0
         version: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(yaml@2.9.1)
@@ -323,18 +323,28 @@ importers:
         specifier: ^7.28.0
         version: 7.28.0
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@threadlyjs/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@threadlyjs/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@threadlyjs/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
 
   packages/memory: {}
 
   packages/react:
     dependencies:
+      '@threadlyjs/core':
+        specifier: workspace:*
+        version: link:../core
       react:
         specifier: ^18.2.0 || ^19.0.0
         version: 19.3.1
-      threadly:
-        specifier: workspace:*
-        version: link:../threadly
     devDependencies:
       '@types/react':
         specifier: ^19.2.0
@@ -342,28 +352,18 @@ importers:
 
   packages/runtime:
     dependencies:
-      '@threadly/core':
+      '@threadlyjs/scheduler':
         specifier: workspace:*
-        version: link:../core
+        version: link:../scheduler
 
-  packages/threadly:
-    dependencies:
-      '@threadly/core':
-        specifier: workspace:*
-        version: link:../core
-      '@threadly/memory':
-        specifier: workspace:*
-        version: link:../memory
-      '@threadly/runtime':
-        specifier: workspace:*
-        version: link:../runtime
+  packages/scheduler: {}
 
   packages/unplugin:
     dependencies:
       '@rspack/core':
         specifier: ^2.3.7
         version: 2.3.7
-      '@threadly/compiler':
+      '@threadlyjs/compiler':
         specifier: workspace:*
         version: link:../compiler
       esbuild:

@@ -34,7 +34,7 @@ test('module workers exchange transferred data without isolation', async () => {
     await page.goto('http://localhost/')
     const result = await page.evaluate(async () => {
       const { createTransport, capabilities } = (
-        window as typeof window & { runtime: typeof import('@threadly/runtime') }
+        window as typeof window & { runtime: typeof import('@threadlyjs/runtime') }
       ).runtime
       const port = createTransport(new URL('/worker.mjs', location.href))
       const bytes = Uint8Array.of(7, 11)

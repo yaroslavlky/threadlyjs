@@ -1,5 +1,5 @@
 import { expect, expectTypeOf, test } from 'vitest'
-import { actor, bindActor, entry, type Remote } from 'threadly'
+import { actor, bindActor, entry, type Remote } from '@threadlyjs/core'
 
 type Counter = new (start: number) => {
   increment(wait?: number): Promise<number>

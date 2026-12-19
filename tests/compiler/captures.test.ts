@@ -4,7 +4,7 @@ import { transform } from './fixture.js'
 describe('captured values', () => {
   it('passes literal data to the task binding as one capture', () => {
     const result = transform(`
-      import { thread } from 'threadly'
+      import { thread } from '@threadlyjs/core'
       const options = { scale: [-2, 4], adjustment: { amount: 1 } } as const
       type Options = typeof options
       const hostValue = options.scale[1]
@@ -20,7 +20,7 @@ describe('captured values', () => {
 
   it('recognizes JSON documents from the lexically bound shared import', () => {
     const result = transform(`
-      import { thread, shared as memory } from 'threadly'
+      import { thread, shared as memory } from '@threadlyjs/core'
       const document = memory.json({ count: 0 })
       export const update = thread(() => {
         document.update((draft) => {
@@ -35,7 +35,7 @@ describe('captured values', () => {
 
   it('rejects JSON documents from unrelated imports and shadowed bindings', () => {
     const lookalike = `
-      import { thread } from 'threadly'
+      import { thread } from '@threadlyjs/core'
       import { shared } from './lookalike.js'
 
       const document = shared.json({ count: 0 })
@@ -43,7 +43,7 @@ describe('captured values', () => {
     `
 
     const shadowed = `
-      import { thread, shared } from 'threadly'
+      import { thread, shared } from '@threadlyjs/core'
 
       function make(shared) {
         const document = shared.json({ count: 0 })
@@ -66,7 +66,7 @@ describe('shared field updates', () => {
     '{ const alias = state; function update() { alias.count++ }; update() }',
   ])('rejects non-atomic capture updates: %s', (operation) => {
     const source = `
-      import { shared, thread } from 'threadly'
+      import { shared, thread } from '@threadlyjs/core'
 
       const state = shared({ count: 0 })
       const update = thread(() => ${operation})
@@ -77,7 +77,7 @@ describe('shared field updates', () => {
 
   it('preserves local updates and captures fixed records and mutexes', () => {
     const result = transform(`
-      import { fixed, mutex, thread } from 'threadly'
+      import { fixed, mutex, thread } from '@threadlyjs/core'
 
       const data = fixed({ x: 'f32' })
       const guard = mutex()

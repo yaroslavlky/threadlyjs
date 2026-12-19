@@ -7,7 +7,7 @@ import {
   restore,
   shared,
   type Descriptor,
-} from '@threadly/memory'
+} from '@threadlyjs/memory'
 import { afterEach, expect, expectTypeOf, test, vi } from 'vitest'
 
 function descriptorOf(value: unknown): Descriptor {

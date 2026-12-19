@@ -5,10 +5,10 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, URL } from 'node:url'
-import { compile } from '@threadly/compiler'
+import { compile } from '@threadlyjs/compiler'
 import { build, spawnSync, version } from 'bun'
 
-const resolveFromPlugin = createRequire(import.meta.resolve('unplugin-threadly'))
+const resolveFromPlugin = createRequire(import.meta.resolve('@threadlyjs/unplugin'))
 const { createUnplugin } = await import(resolveFromPlugin.resolve('unplugin'))
 const root = await mkdtemp(fileURLToPath(new URL('./.threadly-bun-', import.meta.url)))
 try {
@@ -20,7 +20,7 @@ try {
   await writeFile(
     entry,
     `
-    import { thread, shutdown } from 'threadly'
+    import { thread, shutdown } from '@threadlyjs/core'
     import { isMainThread } from 'node:worker_threads'
     import { multiplier } from './helper.mjs'
 
@@ -78,7 +78,7 @@ try {
               '--target=node',
               '--format=esm',
               '--external',
-              'threadly',
+              '@threadlyjs/core',
             ])
             assert.equal(result.exitCode, 0, result.stderr.toString())
             return { contents: result.stdout, loader: 'file' }
@@ -90,7 +90,7 @@ try {
   const result = await build({
     entrypoints: [entry],
     target: 'node',
-    external: ['threadly'],
+    external: ['@threadlyjs/core'],
     outdir,
     naming: { entry: '[name].mjs', asset: '[name]-[hash].[ext]' },
     plugins: [plugin],

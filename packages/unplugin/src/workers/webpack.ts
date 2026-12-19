@@ -1,5 +1,5 @@
 import { basename, isAbsolute } from 'node:path'
-import { compile } from '@threadly/compiler'
+import { compile } from '@threadlyjs/compiler'
 import type { UnpluginOptions } from 'unplugin'
 import { clean, urlQuery } from './requests.js'
 

@@ -6,7 +6,7 @@ import { expect, test } from 'vitest'
 
 const node = promisify(execFile)
 const cli = resolve('packages/compiler/dist/cli.mjs')
-const loader = import.meta.resolve('@threadly/compiler/register')
+const loader = import.meta.resolve('@threadlyjs/compiler/register')
 
 test('Node preload executes worker tasks, aliasing and actors and releases all workers', async () => {
   const result = await node(
@@ -24,7 +24,7 @@ test('Node workers update one captured JSON document in parallel', async () => {
     await writeFile(
       file,
       `
-        import { thread, shared, shutdown } from 'threadly'
+        import { thread, shared, shutdown } from '@threadlyjs/core'
 
         const document = shared.json({ count: 0 })
         const increment = thread((iterations: number) => {
@@ -56,7 +56,7 @@ test('Node modes preserve relative imports, mapped frames and ESM paths with spa
     await writeFile(join(root, 'factor.mjs'), 'export const factor = 10')
     await writeFile(
       file,
-      `import { thread, shutdown } from 'threadly'
+      `import { thread, shutdown } from '@threadlyjs/core'
 import { factor } from './factor.mjs'
 import { isMainThread } from 'node:worker_threads'
 const calculate = thread((a: number) => {

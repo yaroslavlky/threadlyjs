@@ -2,25 +2,40 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { siteLocation } from '../apps/docs/src/site'
 
-test.each([
-  ['threadly', 'threadly'],
-  ['core', '@threadly/core'],
-  ['runtime', '@threadly/runtime'],
-  ['react', '@threadly/react'],
-  ['memory', '@threadly/memory'],
-  ['compiler', '@threadly/compiler'],
-  ['unplugin', 'unplugin-threadly'],
-])('%s retains its private ESM package boundary', (folder, name) => {
-  const manifest = JSON.parse(readFileSync('packages/' + folder + '/package.json', 'utf8'))
-  expect(manifest).toMatchObject({ name, private: true, type: 'module' })
-  if (['threadly', 'core', 'runtime', 'memory', 'react'].includes(folder)) {
+const packages = ['core', 'scheduler', 'runtime', 'react', 'memory', 'compiler', 'unplugin']
+const version = JSON.parse(readFileSync('packages/core/package.json', 'utf8')).version
+
+test('only the seven libraries share a public release', () => {
+  for (const path of ['package.json', 'apps/docs/package.json']) {
+    expect(JSON.parse(readFileSync(path, 'utf8')).private).toBe(true)
+  }
+  const config = JSON.parse(readFileSync('.changeset/config.json', 'utf8'))
+  expect(config.access).toBe('public')
+  expect(config.fixed).toEqual([
+    expect.arrayContaining(packages.map((name) => `@threadlyjs/${name}`)),
+  ])
+  expect(config.fixed[0]).toHaveLength(packages.length)
+})
+
+test.each(packages)('%s retains its public ESM package boundary', (folder) => {
+  const manifest = JSON.parse(readFileSync(`packages/${folder}/package.json`, 'utf8'))
+  expect(manifest.private).toBeFalsy()
+  expect(manifest).toMatchObject({
+    name: `@threadlyjs/${folder}`,
+    version,
+    type: 'module',
+    license: 'MIT',
+    repository: { directory: `packages/${folder}` },
+    publishConfig: { access: 'public', tag: 'next', registry: 'https://registry.npmjs.org/' },
+  })
+  if (!['compiler', 'unplugin'].includes(folder)) {
     const deps = {
       ...manifest.dependencies,
       ...manifest.peerDependencies,
       ...manifest.optionalDependencies,
     }
-    expect(Object.keys(deps)).not.toContain('@threadly/compiler')
-    expect(Object.keys(deps)).not.toContain('unplugin-threadly')
+    expect(Object.keys(deps)).not.toContain('@threadlyjs/compiler')
+    expect(Object.keys(deps)).not.toContain('@threadlyjs/unplugin')
   }
 })
 

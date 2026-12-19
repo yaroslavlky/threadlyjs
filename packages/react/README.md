@@ -1,13 +1,13 @@
-# @threadly/react
+# @threadlyjs/react
 
-Experimental React 18.2 and 19 hooks for client components. The package is private. From the repository root, run `pnpm build` and `pnpm exec vite examples/react` to try the [order analysis example](../../examples/react). It scans a million generated orders in a worker and sends progress messages without cross-origin isolation.
+Experimental React 18.2 and 19 hooks for client components. Install `@threadlyjs/react@next` and `@threadlyjs/core@next` in your React app. From the repository root, run `pnpm build` and `pnpm exec vite examples/react` to try the [order analysis example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react). It scans a million generated orders in a worker and sends progress messages without cross-origin isolation.
 
-Use the [Vite adapter](../unplugin) or another Threadly compiler integration. Import hooks by name from `@threadly/react`. The compiler extracts the callback and its worker-safe imports. JSX, React and the dependency array stay on the host. A missing transform raises an error. The `@threadly/react/worker` entry is for generated modules.
+Use the [Vite adapter](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin) or another Threadly compiler integration. Import hooks by name from `@threadlyjs/react`. The compiler extracts the callback and its worker-safe imports. JSX, React and the dependency array stay on the host. A missing transform raises an error. The `@threadlyjs/react/worker` entry is for generated modules.
 
 ## Start a job
 
 ```tsx
-import { useSharedState, useThread } from '@threadly/react'
+import { useSharedState, useThread } from '@threadlyjs/react'
 
 function Sort({ numbers }: { numbers: number[] }) {
   const state = useSharedState({ completed: false }, { mode: 'message' })
@@ -26,7 +26,7 @@ function Sort({ numbers }: { numbers: number[] }) {
 }
 ```
 
-`run` returns a promise. Each hook owns a one-worker pool, started on demand. A newer run aborts its predecessor and only the latest can publish data or an error. The previous successful data stays visible. Unmounting cancels outstanding work and closes that pool. Worker-side effects can outlive cancellation. Use `taskSignal()` from `threadly` for cooperative cancellation.
+`run` returns a promise. Each hook owns a one-worker pool, started on demand. A newer run aborts its predecessor and only the latest can publish data or an error. The previous successful data stays visible. Unmounting cancels outstanding work and closes that pool. Worker-side effects can outlive cancellation. Use `taskSignal()` from `@threadlyjs/core` for cooperative cancellation.
 
 ## Recompute from dependencies
 
@@ -50,7 +50,7 @@ const progress = useSharedValue(0, { mode: 'message' })
 const state = useSharedState({ progress: 0, done: false }, { mode: 'shared' })
 ```
 
-- **`shared` (default)** uses `SharedArrayBuffer`. Each assignment publishes a complete [shared JSON document](../memory#shared-json-snapshots) with a 65,536-byte UTF-8 limit. Two assignments are separate publications. A terminated writer can strand the document lock. Remount after confirming worker loss. Browser pages need cross-origin isolation. Use `threadly({ crossOriginIsolation: true })` for Vite dev and preview, and [configure the deployment server](../unplugin#browser-isolation) separately. Missing isolation raises an error.
+- **`shared` (default)** uses `SharedArrayBuffer`. Each assignment publishes a complete [shared JSON document](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory#shared-json-snapshots) with a 65,536-byte UTF-8 limit. Two assignments are separate publications. A terminated writer can strand the document lock. Remount after confirming worker loss. Browser pages need cross-origin isolation. Use `threadly({ crossOriginIsolation: true })` for Vite dev and preview, and [configure the deployment server](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin#browser-isolation) separately. Missing isolation raises an error.
 - **`message`** requires `BroadcastChannel`. Each task gets a copy of the latest fields received by the host at submission. A reducer takes its copy once when its actor starts. Worker reads see local writes. Each assignment sends a field change to the host asynchronously. The last received value for each field wins. Other workers receive no live updates. Do not rely on atomic operations, a global write order or delivery before the task promise resolves. Cancellation cannot recall messages already sent.
 
 ## Dispatch in order

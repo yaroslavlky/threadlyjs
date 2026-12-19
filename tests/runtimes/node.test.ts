@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { capabilities, createTransport } from '@threadly/runtime'
-import type { Transport } from '@threadly/core'
+import { capabilities, createTransport } from '@threadlyjs/runtime'
+import type { Transport } from '@threadlyjs/scheduler'
 
 const workerSource = new URL('../fixtures/runtime-node-worker.mjs', import.meta.url)
 const transports: Transport[] = []

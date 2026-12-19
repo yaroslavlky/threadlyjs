@@ -1,4 +1,4 @@
-import type { WorkerSource } from '@threadly/runtime'
+import type { WorkerSource } from '@threadlyjs/runtime'
 import type { Constructor } from '../actors/handler.js'
 import type { snapshotCaptures } from '../worker/codec.js'
 

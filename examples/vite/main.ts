@@ -1,4 +1,4 @@
-import { actor, atomic, capabilities, shared, shutdown, thread } from 'threadly'
+import { actor, atomic, capabilities, shared, shutdown, thread } from '@threadlyjs/core'
 
 const add = thread((a: number, b: number) => a + b)
 const fib = thread(function fibonacci(n: number): number {

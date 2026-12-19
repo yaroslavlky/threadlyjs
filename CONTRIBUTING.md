@@ -34,13 +34,19 @@ Use `pnpm format` to apply formatting. Add unit tests for each feature and real 
 
 ## Documentation and Pages
 
-Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadly/` by default. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
+Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadlyjs/` by default. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
 
 1. In GitHub **Settings → Pages**, choose **GitHub Actions** as the source. Permit the Pages workflow and deployment to the `github-pages` environment.
-2. The deployment workflow uses the URL returned by `actions/configure-pages`. The inferred project address is `https://yaroslavlky.github.io/threadly/`. This is a target address, with no deployment implied.
+2. The deployment workflow uses the URL returned by `actions/configure-pages`. The inferred project address is `https://yaroslavlky.github.io/threadlyjs/`. This is a target address, with no deployment implied.
 3. For a custom domain, configure DNS and the Pages domain first. The workflow reads the new URL automatically. An optional repository variable `DOCS_URL` overrides the full URL including any subpath. For a local root-path build use `DOCS_URL=https://docs.example.org/ pnpm docs:build` and the same environment for preview. `GITHUB_REPOSITORY` defaults locally to the checkout's original GitHub owner and repository.
 4. Pushes to `main` touching the docs or relevant build inputs and manual dispatches trigger the workflow. Verify navigation, search results, fonts, favicon and canonical links after a permitted deployment.
 
 ## Releases
 
-Changesets is configured against `main`. Its status comparison needs the first commit on that branch. Keep private package versioning and tagging disabled for now. Before enabling releases, obtain owner approval for the license, registry names, namespace permissions and access settings. The unscoped npm name is already in use. No workflow publishes packages.
+The seven public `@threadlyjs` packages share one version. The workspace root and docs stay private. During the alpha, use the `next` dist-tag.
+
+1. Run `pnpm changeset` for a user-facing change and commit the changeset with the code.
+2. Run `pnpm changeset version` in prerelease mode. Review the versions, changelogs and `.changeset/pre`, then merge the release commit into `main`.
+3. Run **Release** manually from `main` in GitHub Actions. CI tests and packs the workspace. The publish job uses npm Trusted Publishing and only receives the tarballs. A rerun checks the integrity of any existing version before continuing.
+
+For a new package, first publish its `pnpm pack` archive with `npm publish ./archive.tgz --access public --tag next`. pnpm replaces `workspace:*` with exact versions when packing. Configure npm to trust `yaroslavlky/threadlyjs` and `release.yml` for that package. No long-lived npm token is required in GitHub.

@@ -1,7 +1,30 @@
 {
-  "name": "unplugin-threadly",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@threadlyjs/unplugin",
+  "version": "0.1.0-alpha.0",
+  "description": "Build Threadly workers with Vite, Rollup, Rolldown, esbuild, webpack and Rspack",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/unplugin"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "worker-threads",
+    "typescript",
+    "unplugin"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
     "dist"
   ],
@@ -41,7 +64,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@threadly/compiler": "workspace:*",
+    "@threadlyjs/compiler": "workspace:*",
     "unplugin": "^3.0.0"
   },
   "peerDependencies": {

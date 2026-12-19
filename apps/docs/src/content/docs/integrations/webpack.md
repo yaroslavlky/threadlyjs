@@ -2,7 +2,7 @@
 title: Webpack
 ---
 
-Register the default factory from `unplugin-threadly/webpack` in Webpack 5 or `unplugin-threadly/rspack` in Rspack 2. Use a web target. TypeScript inputs need the bundler's TypeScript loader.
+Register the default factory from `@threadlyjs/unplugin/webpack` in Webpack 5 or `@threadlyjs/unplugin/rspack` in Rspack 2. Use a web target. TypeScript inputs need the bundler's TypeScript loader.
 
 ## Worker URLs
 

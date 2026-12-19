@@ -11,7 +11,7 @@ import {
   watch,
   type Mutex,
   type MutexDescriptor,
-} from '@threadly/memory'
+} from '@threadlyjs/memory'
 
 function mutexDescriptor(lock: Mutex): MutexDescriptor {
   const descriptor = describeMutex(lock)

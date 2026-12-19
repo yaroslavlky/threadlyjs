@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { atomic, createRestorer } from '@threadly/memory'
+import { atomic, createRestorer } from '@threadlyjs/memory'
 
 const { mode, copies, gate, workers, iterations, seed, value } = workerData
 const restore = createRestorer()

@@ -1,5 +1,5 @@
 import babelGenerate from '@babel/generator'
-import { THREADLY } from './analysis/bindings.js'
+import { REACT, THREADLY } from './analysis/bindings.js'
 import { assertWorkerImports } from './analysis/imports.js'
 import { extractEntries } from './extraction/extract.js'
 import { transformHostModule } from './generation/host.js'
@@ -65,7 +65,7 @@ export function compile(
   workerSpecifier: string,
   options: CompileOptions = {},
 ): Compilation | null {
-  if (!source.includes(THREADLY) && !source.includes('\\')) return null
+  if (!source.includes(THREADLY) && !source.includes(REACT) && !source.includes('\\')) return null
 
   const ast = parseModule(source, filename)
   const entries = extractEntries(ast, source, filename)

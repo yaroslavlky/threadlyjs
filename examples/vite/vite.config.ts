@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import threadly from 'unplugin-threadly/vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
 export default defineConfig({
   plugins: [threadly({ crossOriginIsolation: true })],

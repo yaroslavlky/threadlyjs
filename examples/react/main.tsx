@@ -1,6 +1,6 @@
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useSharedValue, useThread, useThreadMemo } from '@threadly/react'
+import { useSharedValue, useThread, useThreadMemo } from '@threadlyjs/react'
 import { summarize } from './orders.js'
 
 const dollars = new Intl.NumberFormat('en-US', {

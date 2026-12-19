@@ -1,8 +1,8 @@
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 
-export const THREADLY = 'threadly'
-export const REACT = '@threadly/react'
+export const THREADLY = '@threadlyjs/core'
+export const REACT = '@threadlyjs/react'
 
 type ImportBinding = NodePath<
   t.ImportSpecifier | t.ImportDefaultSpecifier | t.ImportNamespaceSpecifier

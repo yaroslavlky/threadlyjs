@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { shared, type SharedJson } from 'threadly'
+import { shared, type SharedJson } from '@threadlyjs/core'
 import { useCommitEffect } from './binding.js'
 import { copyFields, type CaptureKind, type Field, type Fields } from './state/fields.js'
 import { messageStore } from './state/messages.js'

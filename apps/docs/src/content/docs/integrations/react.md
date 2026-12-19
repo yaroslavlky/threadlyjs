@@ -3,14 +3,14 @@ title: React
 description: Run a computation in a worker and render its results from React.
 ---
 
-`@threadly/react` is an experimental workspace package. Run `pnpm build` and `pnpm exec vite examples/react` from the repository root. The example filters one million generated orders and runs a separate scan with progress updates.
+`@threadlyjs/react` is an experimental package. Run `pnpm build` and `pnpm exec vite examples/react` from the repository root. The example filters one million generated orders and runs a separate scan with progress updates.
 
 ## Recompute when a filter changes
 
 Use the [Vite adapter](../vite/) and named hook imports. Keep JSX outside the worker callback.
 
 ```tsx
-import { useThreadMemo } from '@threadly/react'
+import { useThreadMemo } from '@threadlyjs/react'
 
 function Results({ rows, query }: { rows: string[]; query: string }) {
   const { data, pending, error } = useThreadMemo(

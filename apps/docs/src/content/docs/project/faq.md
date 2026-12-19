@@ -4,7 +4,7 @@ title: FAQ
 
 ## Can I install Threadly today?
 
-This repository has no library release. The npm package currently using that name is unrelated. You can [run the documentation locally](../../getting-started/installation/).
+Yes. Run `npm install @threadlyjs/core@next` and follow the [installation guide](../../getting-started/installation/) for your build tool.
 
 ## Will every function work in a worker?
 

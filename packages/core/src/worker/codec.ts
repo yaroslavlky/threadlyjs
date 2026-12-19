@@ -11,8 +11,8 @@ import {
   type FixedDescriptor,
   type JsonDescriptor,
   type MutexDescriptor,
-} from '@threadly/memory'
-import { capabilities } from '@threadly/runtime'
+} from '@threadlyjs/memory'
+import { capabilities } from '@threadlyjs/runtime'
 
 type Value =
   | { copy: unknown }

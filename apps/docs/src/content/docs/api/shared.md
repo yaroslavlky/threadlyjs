@@ -24,7 +24,7 @@ Ordinary stores replace a field. Use [atomic](../atomic/) for a contended increm
 Use `shared.json()` for a small list or nested object that changes shape. This example uses the compiler to capture the document in two tasks.
 
 ```ts
-import { shared, thread } from 'threadly'
+import { shared, thread } from '@threadlyjs/core'
 
 type World = { players: { id: number; name: string }[] }
 const world = shared.json<World>({ players: [] }, { capacity: 4096 })

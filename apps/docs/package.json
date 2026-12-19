@@ -1,5 +1,5 @@
 {
-  "name": "@threadly/docs",
+  "name": "@threadlyjs/docs",
   "private": true,
   "type": "module",
   "scripts": {
