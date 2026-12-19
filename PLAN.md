@@ -499,10 +499,10 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Replace supported inline functions with statically registered modules. **Prerequisites.** RPC-005 and MEM-003 for the output ABI, MEM-005 before integration.
 
-- [ ] COMP-001 Parse TS and JS with Babel and locate imported API binding identities. Cover aliases, shadowing and type-only references.
-- [ ] COMP-002 (COMP-001) Classify free bindings and emit located diagnostics for writes, uncertain initialization, lexical receivers and unsupported values.
-- [ ] COMP-003 (COMP-002) Extract sync, async and recursive functions, preserve safe static imports and snapshot approved dependencies at binding.
-- [ ] COMP-004 (COMP-003) Emit deterministic worker modules, manifest, registration and host replacements with composed source maps.
+- [x] COMP-001 Parse TS and JS with Babel and locate imported API binding identities. Cover aliases, shadowing and type-only references.
+- [x] COMP-002 (COMP-001) Classify free bindings and emit located diagnostics for writes, uncertain initialization, lexical receivers and unsupported values.
+- [x] COMP-003 (COMP-002) Extract sync, async and recursive functions, preserve safe static imports and snapshot approved dependencies at binding.
+- [x] COMP-004 (COMP-003) Emit deterministic worker modules, manifest, registration and host replacements with composed source maps.
 - [ ] COMP-005 (COMP-004) Integrate resolve, load and transform through Unplugin for Vite. Verify production chunks, dev updates, base paths and SSR separation.
 - [ ] COMP-006 (COMP-005) Execute emitted fixtures in real workers under CSP. Compare results and mapped failure locations with source expectations.
 
