@@ -180,6 +180,19 @@ function initializerKind(path: NodePath): CaptureKind | undefined {
     ) {
       return 'shared'
     }
+    if (
+      callee.isMemberExpression() &&
+      !callee.node.computed &&
+      t.isIdentifier(callee.node.property, { name: 'json' })
+    ) {
+      const object = unwrap(callee.get('object') as NodePath)
+      if (
+        object.isIdentifier() &&
+        threadlyImport(object.scope.getBinding(object.node.name)) === 'shared'
+      ) {
+        return 'shared'
+      }
+    }
   }
   if (
     path.isStringLiteral() ||

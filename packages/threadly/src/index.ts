@@ -18,6 +18,7 @@ export {
   fixed,
   type Fixed,
   type FixedSchema,
+  type SharedJson,
   mutex,
   watch,
   MutexPoisonedError,

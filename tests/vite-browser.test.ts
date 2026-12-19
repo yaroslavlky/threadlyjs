@@ -50,6 +50,7 @@ test('built Vite example runs under a project base and CSP with and without isol
               sum: 30,
               sequence: [55, 89, 144],
               progress: isolated ? '2' : 'isolation required',
+              players: isolated ? ['Alex', 'Sam'] : undefined,
               next: 1,
             }),
           )

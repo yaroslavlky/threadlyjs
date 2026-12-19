@@ -13,3 +13,7 @@ The sender includes a shared buffer, byte range, schema, version and record ID. 
 Atomic reads and stores apply to one field at a time. Use an atomic read-modify-write for a contended integer. A version notification can signal a possible change, but cannot guarantee a complete history or a stable snapshot.
 
 Future dynamic collections need lifetime tracking and safe reclamation. The first layout rejects changes to its shape.
+
+## JSON publication
+
+A shared JSON document reserves two fixed slots. The writer copies UTF-8 bytes into the inactive slot, stores its length and advances the version to publish it. Readers copy the selected slot and verify the version before parsing. After four interrupted attempts a read fails explicitly. A terminated writer can leave the lock held. The last published document remains readable and can seed a fresh handle once worker loss is confirmed.

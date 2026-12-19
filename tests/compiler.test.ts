@@ -121,6 +121,31 @@ describe('compiler', () => {
     expect(result.workerCode).not.toContain('const options')
   })
 
+  it('recognizes JSON documents from the lexically bound shared import', () => {
+    const result = transform(`
+      import { thread, shared as memory } from 'threadly'
+      const document = memory.json({ count: 0 })
+      export const update = thread(() => document.update(draft => { draft.count++ }))
+    `)
+    expect(result.code).toMatch(/\[document\]/)
+    expect(result.workerCode).toContain('document.update')
+
+    expect(() =>
+      transform(`import { thread } from 'threadly'
+import { shared } from './lookalike.js'
+const document = shared.json({ count: 0 })
+const update = thread(() => document.read())`),
+    ).toThrow('Cannot capture "document"')
+
+    expect(() =>
+      transform(`import { thread, shared } from 'threadly'
+function make(shared) {
+  const document = shared.json({ count: 0 })
+  return thread(() => document.read())
+}`),
+    ).toThrow('Cannot capture "document"')
+  })
+
   it('maps extracted function lines to the input', () => {
     const source =
       "import { thread } from 'threadly'\nconst run = thread(() => {\n  throw new Error('failed')\n})\n"

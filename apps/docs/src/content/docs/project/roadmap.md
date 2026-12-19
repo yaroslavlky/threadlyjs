@@ -2,7 +2,7 @@
 title: Roadmap
 ---
 
-The local preview covers module workers, bounded scheduling, shared records and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API. The project is unpublished.
+The local preview covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API. The project is unpublished.
 
 ## Experimental features
 

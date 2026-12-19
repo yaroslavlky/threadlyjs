@@ -10,6 +10,7 @@ import {
   shutdown,
   shared,
   type Shared,
+  type SharedJson,
 } from 'threadly'
 
 const source = new URL('./fixtures/module-worker.mjs', import.meta.url)
@@ -90,6 +91,21 @@ test('fixed records and mutex aliases survive the worker boundary', async () => 
   expect(await alias(values, view)).toBe(true)
   const echoGuard = thread(entry<(input: typeof guard) => typeof guard>(source, 'echo'))
   expect(await alias(guard, await echoGuard(guard))).toBe(true)
+})
+
+test('shared JSON handles retain their view across worker arguments and captures', async () => {
+  type State = SharedJson<{ count: number; nested: { ok: boolean } }>
+  const state = shared.json({ count: 1, nested: { ok: true } })
+  expectTypeOf(state).toMatchTypeOf<State>()
+  const echo = thread(entry<(input: State) => State>(source, 'echo'))
+  const view = await echo(state)
+  view.write({ count: 2, nested: { ok: false } })
+  expect(state.read()).toEqual({ count: 2, nested: { ok: false } })
+  const alias = thread(entry<(a: State, b: State) => boolean>(source, 'alias'))
+  expect(await alias(state, view)).toBe(true)
+  const captured = bindTask(generated, 'alias', [state])
+  expect(await captured(state)).toBe(true)
+  await expect(echo({ nested: state } as unknown as State)).rejects.toThrow('direct arguments')
 })
 
 test('an actor method returning its shared input keeps its original buffer carrier', async () => {

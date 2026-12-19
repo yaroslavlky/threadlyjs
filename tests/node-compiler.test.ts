@@ -17,6 +17,31 @@ test('Node preload executes worker tasks, aliasing and actors and releases all w
   expect(JSON.parse(result.stdout)).toEqual({ sum: 30, sequence: [55, 89, 144], count: 2, next: 1 })
 }, 20000)
 
+test('Node workers update one captured JSON document in parallel', async () => {
+  const root = await mkdtemp(resolve('tests/.node-'))
+  const file = join(root, 'shared-json.threadly.ts')
+  try {
+    await writeFile(
+      file,
+      `import { thread, shared, shutdown } from 'threadly'
+const document = shared.json({ count: 0 })
+const increment = thread((iterations: number) => {
+  for (let i = 0; i < iterations; i++) document.update(draft => { draft.count++ })
+})
+await Promise.all(Array.from({ length: 3 }, () => increment(500)))
+console.log(JSON.stringify(document.read()))
+await shutdown()
+`,
+    )
+    const { stdout } = await node(process.execPath, ['--import', loader, file], {
+      timeout: 15000,
+    })
+    expect(JSON.parse(stdout)).toEqual({ count: 1500 })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20000)
+
 test('Node modes preserve relative imports, mapped frames and ESM paths with spaces', async () => {
   const root = await mkdtemp(resolve('tests/.node-'))
   const file = join(root, 'source #1.threadly.ts')

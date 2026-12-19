@@ -16,14 +16,28 @@ const counter = await actor(
 )
 try {
   let progress = 'isolation required'
+  let players: string[] | undefined
   if (capabilities().sharedMemory) {
     const state = shared({ count: 0 })
-    const increment = thread(() => atomic.add(state, 'count', 1))
-    await Promise.all([increment(), increment()])
+    const world = shared.json<{ players: string[] }>({ players: [] })
+    const join = thread((name: string) => {
+      world.update((draft) => {
+        draft.players.push(name)
+      })
+      atomic.add(state, 'count', 1)
+    })
+    await Promise.all([join('Alex'), join('Sam')])
+    players = world.read().players.sort()
     progress = String(state.count)
   }
   const next = await counter.next()
-  document.querySelector('output')!.textContent = JSON.stringify({ sum, sequence, progress, next })
+  document.querySelector('output')!.textContent = JSON.stringify({
+    sum,
+    sequence,
+    progress,
+    players,
+    next,
+  })
 } finally {
   await Promise.all([counter.dispose(), shutdown()])
 }

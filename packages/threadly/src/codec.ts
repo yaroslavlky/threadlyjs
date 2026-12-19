@@ -2,24 +2,29 @@ import {
   createRestorer,
   describe,
   describeFixed,
+  describeJson,
   describeMutex,
   restoreFixed,
+  restoreJson,
   restoreMutex,
   type Descriptor,
   type FixedDescriptor,
+  type JsonDescriptor,
   type MutexDescriptor,
 } from '@threadly/memory'
+import { capabilities } from '@threadly/runtime'
 
 type Value =
   | { copy: unknown }
   | { record: Descriptor }
   | { mutex: MutexDescriptor }
   | { fixed: FixedDescriptor }
+  | { json: JsonDescriptor }
 
 function checkData(value: unknown, seen: Set<object>) {
   if (typeof value !== 'object' || value === null || seen.has(value)) return
   seen.add(value)
-  if (describe(value) || describeMutex(value) || describeFixed(value))
+  if (describe(value) || describeMutex(value) || describeFixed(value) || describeJson(value))
     throw new TypeError('Pass shared handles as direct arguments')
   if (ArrayBuffer.isView(value)) return
   if (value instanceof Map) {
@@ -47,6 +52,8 @@ function packValue(value: unknown, seen: Set<object>): Value {
   if (record) return { record }
   const fixed = describeFixed(value)
   if (fixed) return { fixed }
+  const json = describeJson(value)
+  if (json) return { json }
   const mutex = describeMutex(value)
   if (mutex) return { mutex }
   checkData(value, seen)
@@ -73,22 +80,25 @@ export function unpack(values: unknown): unknown[] {
   if (!Array.isArray(values)) throw new TypeError('Expected encoded task arguments')
   // Buffer identity is meaningful within this decoded graph.
   const restore = createRestorer()
-  const handles = new Map<unknown, object>()
+  const handles = new Map<unknown, { tag: string; handle: object }>()
   const buffers = new Map<SharedArrayBuffer, object>()
   return Array.from(values, (value: unknown) => {
     const [tag, data] = envelope(value)
     if (tag === 'record') return restore(data as Descriptor)
-    if (tag === 'fixed' || tag === 'mutex') {
+    if (tag === 'json' || tag === 'fixed' || tag === 'mutex') {
       const cached = handles.get(data)
-      if (cached) return cached
+      if (cached?.tag === tag) return cached.handle
       const wrapper =
-        tag === 'fixed'
-          ? restoreFixed(data as FixedDescriptor)
-          : restoreMutex(data as MutexDescriptor)
-      const descriptor = (describeFixed(wrapper) ?? describeMutex(wrapper))!
+        tag === 'json'
+          ? restoreJson(data as JsonDescriptor, capabilities())
+          : tag === 'fixed'
+            ? restoreFixed(data as FixedDescriptor)
+            : restoreMutex(data as MutexDescriptor)
+      const descriptor = describeJson(wrapper) ?? describeFixed(wrapper) ?? describeMutex(wrapper)
+      if (!descriptor) throw new TypeError('Invalid shared handle')
       const handle = buffers.get(descriptor.buffer) ?? wrapper
       buffers.set(descriptor.buffer, handle)
-      handles.set(data, handle)
+      handles.set(data, { tag, handle })
       return handle
     }
     if (tag === 'copy') return data
