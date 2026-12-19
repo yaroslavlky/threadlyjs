@@ -1,0 +1,134 @@
+import { afterEach, expect, test } from 'vitest'
+import { Scheduler } from '@threadly/core'
+import { createTransport } from '@threadly/runtime'
+
+const source = new URL('./fixtures/jobs.mjs', import.meta.url)
+const pools: Scheduler<URL>[] = []
+function makePool(size = 1, maxQueue = 4) {
+  const pool = new Scheduler(createTransport, 4, { size, maxQueue })
+  pools.push(pool)
+  return pool
+}
+afterEach(async () => {
+  await Promise.all(pools.splice(0).map((pool) => pool.close(0)))
+})
+
+test('bounds concurrent workers, reuses them and applies backpressure before detaching', async () => {
+  const pool = makePool(2, 0)
+  const jobs = [pool.run(source, 'wait', 20), pool.run(source, 'wait', 20)]
+  const buffer = new ArrayBuffer(1)
+  await expect(pool.run(source, 'echo', buffer, { transfer: [buffer] })).rejects.toThrow('full')
+  expect(buffer.byteLength).toBe(1)
+  const ids = new Set(await Promise.all(jobs))
+  expect(ids.size).toBe(2)
+  expect(ids.has(await pool.run(source, 'id', null))).toBe(true)
+})
+
+test('queued inputs are snapshots and explicit ownership moves on submission', async () => {
+  const pool = makePool()
+  const gate = pool.run(source, 'wait', 10)
+  const object = { x: 1 }
+  const first = pool.run(source, 'echo', object)
+  object.x = 2
+  const bytes = Uint8Array.of(42)
+  const moved = pool.run(source, 'echo', { bytes }, { transfer: [bytes.buffer] })
+  expect(bytes.byteLength).toBe(0)
+  await gate
+  await expect(first).resolves.toEqual({ x: 1 })
+  await expect(moved).resolves.toEqual({ bytes: Uint8Array.of(42) })
+  const buffer = new ArrayBuffer(8)
+  await expect(pool.run(source, 'echo', {}, { transfer: [buffer] })).rejects.toThrow('Unreachable')
+  await expect(pool.run(source, 'echo', buffer, { transfer: [buffer, buffer] })).rejects.toThrow(
+    'unique',
+  )
+  expect(buffer.byteLength).toBe(8)
+})
+
+test('pre-abort, queued abort and running abort release capacity', async () => {
+  const pool = makePool()
+  const controller = new AbortController()
+  const first = pool.run(source, 'block', null, { signal: controller.signal })
+  const second = pool.run(source, 'id', null, { signal: controller.signal })
+  controller.abort()
+  const third = pool.run(source, 'id', null, { signal: controller.signal })
+  for (const result of await Promise.allSettled([first, second, third])) {
+    expect(result).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } })
+  }
+  await expect(pool.run(source, 'id', null)).resolves.toBeTypeOf('number')
+})
+
+test('timeouts include queue time and replace non-cooperative workers', async () => {
+  const pool = makePool()
+  const id = await pool.run(source, 'id', null)
+  const first = pool.run(source, 'block', null, { timeoutMs: 100 })
+  await expect(pool.run(source, 'id', null, { timeoutMs: 10 })).rejects.toMatchObject({
+    name: 'TimeoutError',
+  })
+  await expect(first).rejects.toMatchObject({ name: 'TimeoutError' })
+  expect(await pool.run(source, 'id', null)).not.toBe(id)
+})
+
+test('worker loss never replays dispatched side effects', async () => {
+  const pool = makePool()
+  const count = new SharedArrayBuffer(4)
+  const fail = pool.run(source, 'crash', count)
+  const next = pool.run(source, 'id', null)
+  await expect(fail).rejects.toThrow('exited')
+  await expect(next).resolves.toBeTypeOf('number')
+  expect(new Int32Array(count)[0]).toBe(1)
+})
+
+test('drains queued jobs on close and rejects new work', async () => {
+  const pool = makePool()
+  const first = pool.run(source, 'wait', 10)
+  const next = pool.run(source, 'id', null)
+  const closing = pool.close()
+  expect(pool.close()).toBe(closing)
+  await expect(pool.run(source, 'id', null)).rejects.toThrow('closed')
+  expect(await first).toBe(await next)
+  await closing
+})
+
+test('forces pending work to settle after a bounded shutdown', async () => {
+  const pool = makePool()
+  const work = pool.run(source, 'block', null)
+  const closed = pool.close(10)
+  await expect(work).rejects.toThrow('shutdown')
+  await closed
+})
+
+test('reentrant cloning cannot admit work after pool shutdown', async () => {
+  const pool = makePool()
+  const value = {
+    get close() {
+      void pool.close()
+      return 1
+    },
+  }
+  await expect(pool.run(source, 'echo', value)).rejects.toThrow('closed')
+  await pool.close()
+})
+
+test('idle slots expire and can switch module without leaking earlier workers', async () => {
+  const pool = new Scheduler(createTransport, 1, { size: 1, idleMs: 1 })
+  pools.push(pool)
+  const id = await pool.run(source, 'id', null)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  const next = await pool.run(source, 'id', null)
+  expect(next).not.toBe(id)
+  expect(await pool.run(new URL(source), 'id', null)).not.toBe(next)
+})
+
+test('recovery exhaustion rejects only work for the lost module', async () => {
+  const pool = makePool(1, 6)
+  const broken = new URL('./fixtures/missing.mjs', import.meta.url)
+  const results = await Promise.allSettled([
+    ...Array.from({ length: 4 }, () => pool.run(broken, 'id', null)),
+    pool.run(source, 'echo', 42),
+  ])
+  expect(results[3]).toMatchObject({
+    status: 'rejected',
+    reason: { message: 'Worker recovery budget exhausted' },
+  })
+  expect(results[4]).toEqual({ status: 'fulfilled', value: 42 })
+})

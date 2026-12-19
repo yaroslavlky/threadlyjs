@@ -475,11 +475,11 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 
 **Objective.** Reuse workers with bounded resource use. **Prerequisites.** RPC-005.
 
-- [ ] POOL-001 Implement lazy sizing and a per-worker state machine. Check live plus starting workers never exceed the limit.
-- [ ] POOL-002 (POOL-001) Add FIFO admission, queue cap, overload errors and argument ownership at submission. Test zero waiting capacity.
-- [ ] POOL-003 (POOL-002) Attach AbortSignal and deadlines. Cover pre-abort, dequeue race, in-flight stop, grace expiry and late success.
-- [ ] POOL-004 (POOL-003) Retire failed generations and bound replacement attempts. Prove no automatic replay.
-- [ ] POOL-005 (POOL-004) Drain on close, expire idle workers and release default pool resources. Check Node process exit.
+- [x] POOL-001 Implement lazy sizing and a per-worker state machine. Check live plus starting workers never exceed the limit.
+- [x] POOL-002 (POOL-001) Add FIFO admission, queue cap, overload errors and argument ownership at submission. Test zero waiting capacity.
+- [x] POOL-003 (POOL-002) Attach AbortSignal and deadlines. Cover pre-abort, dequeue race, in-flight stop, grace expiry and late success.
+- [x] POOL-004 (POOL-003) Retire failed generations and bound replacement attempts. Prove no automatic replay.
+- [x] POOL-005 (POOL-004) Drain on close, expire idle workers and release default pool resources. Check Node process exit.
 
 **Deliverables.** Scheduler, metrics for tests and pool lifecycle contract. **Acceptance.** No over-admission or unresolved accepted jobs after shutdown. **Tests.** Fake-clock state transitions plus saturation, crashes and noncooperative loops on real workers. **Risk.** Cancellation cannot undo side effects. **Done when** stress runs return queue and resource counts to baseline.
 
@@ -491,7 +491,7 @@ Prerequisites are phase gates for integration. Within each phase follow the task
 - [x] MEM-002 (MEM-001) Allocate initialized buffers, brand wrappers and install checked atomic accessors. Test integer limits and boolean encoding.
 - [x] MEM-003 (MEM-002) Encode descriptors and reconstruct views in a second worker. Reject corrupted bounds, tags and conflicting IDs.
 - [x] MEM-004 (MEM-002) Add integer add, sub and exchange with old-value returns, wrapping tests and invalid-key errors.
-- [ ] MEM-005 (MEM-003, MEM-004, POOL-005) Stress contended updates, aliasing and publication. Exercise unavailable sharing explicitly.
+- [x] MEM-005 (MEM-003, MEM-004, POOL-005) Stress contended updates, aliasing and publication. Exercise unavailable sharing explicitly.
 
 **Deliverables.** Standalone memory workspace and descriptor specification. **Acceptance.** For N workers and M successful increments each, the final count is N × M within range and returned values form a permutation of 0 through N × M − 1. **Tests.** Seeded barriers, forced lost-update control, isolated browser and Node, negative non-isolated case. **Risk.** False claims about composite operations. **Done when** the memory package passes independently of compiler and scheduler imports.
 
