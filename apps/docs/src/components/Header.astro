@@ -3,7 +3,7 @@ import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
 import Search from '@astrojs/starlight/components/Search.astro'
 import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro'
 import { Icon } from '@astrojs/starlight/components'
-import { github } from '../site'
+import { github, playground } from '../site'
 
 const { lang, siteTitleHref, id } = Astro.locals.starlightRoute
 ---
@@ -12,6 +12,9 @@ const { lang, siteTitleHref, id } = Astro.locals.starlightRoute
   <SiteTitle />
   <a class="doc" href={siteTitleHref + 'getting-started/installation/'}>
     {lang === 'ru' ? 'Документация' : 'Documentation'}
+  </a>
+  <a class="doc playground" href={playground}>
+    Playground
   </a>
   <Search />
   {id === '404' || id === 'ru/404' ? (
@@ -104,6 +107,11 @@ const { lang, siteTitleHref, id } = Astro.locals.starlightRoute
     }
     nav :global(button[data-open-modal]) {
       width: 11rem;
+    }
+  }
+  @media (max-width: 60rem) {
+    .playground {
+      display: none;
     }
   }
   @media (max-width: 49.99rem) {

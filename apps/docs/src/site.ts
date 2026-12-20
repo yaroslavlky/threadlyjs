@@ -1,5 +1,6 @@
 import { env } from 'node:process'
 
+export const playground = 'https://yaroslavlky.github.io/threadlyjs-playground/'
 export const repository = env.GITHUB_REPOSITORY || 'yaroslavlky/threadlyjs'
 export const github = 'https://github.com/' + repository
 

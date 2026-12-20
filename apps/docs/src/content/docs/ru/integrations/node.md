@@ -6,8 +6,8 @@ description: Как запустить задачи Threadly напрямую в
 Используйте Node.js 24 в проекте с ESM. Установите компилятор и библиотеку.
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/compiler@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/compiler
 ```
 
 ## Запуск с загрузчиком

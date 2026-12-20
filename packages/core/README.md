@@ -1,7 +1,7 @@
 # @threadlyjs/core
 
 ```sh
-npm install @threadlyjs/core@next
+npm install @threadlyjs/core
 ```
 
 Use a static entry when you own the worker module. Register stable keys in the worker and change the key when its contract changes.

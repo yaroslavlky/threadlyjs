@@ -1,5 +1,20 @@
 # @threadlyjs/core
 
+## 0.1.0
+
+### Minor Changes
+
+- Post eligible tasks directly to ready workers and move private queue buffers on dispatch. Add opt-in one-call lookahead, ordered pool batches and explicit worker result transfers. Upgrade host and worker packages together.
+- Run typed tasks in browser and Node.js workers with bounded scheduling.
+- Use `task.run(args, options)` or `pool.run(task, args, options)` with inline and registered tasks. Both support deadlines, cancellation and buffer transfer. Inspect `pool.stats()` for occupancy and `ThreadlyError.code` for scheduling failures. Mark actor bindings as experimental.
+
+### Patch Changes
+
+- Updated dependencies
+  - @threadlyjs/scheduler@0.1.0
+  - @threadlyjs/memory@0.1.0
+  - @threadlyjs/runtime@0.1.0
+
 ## 0.1.0-alpha.1
 
 ### Minor Changes

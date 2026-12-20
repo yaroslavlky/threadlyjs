@@ -13,7 +13,7 @@ await result.catch((error) => console.log(error.message)) // Superseded
 
 Здесь `countOrders` взят из [быстрого старта](../../getting-started/quick-start/). Если нужен отдельный лимит воркеров, передайте задачу в [pool.run()](../../api/pool/). Для модуля с ручной регистрацией действуют те же правила.
 
-Сохраните оба файла в одном проекте с Node.js 24, ESM и `@threadlyjs/core@next`. Выполните `node main.mjs`. Причина отмены выводится, даже если воркер ещё загружается.
+Сохраните оба файла в одном проекте с Node.js 24, ESM и `@threadlyjs/core`. Выполните `node main.mjs`. Причина отмены выводится, даже если воркер ещё загружается.
 
 ```js title="worker.mjs"
 // worker.mjs

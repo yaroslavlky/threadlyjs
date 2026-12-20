@@ -6,14 +6,14 @@ Threadly moves CPU-intensive work into module workers and gives the caller a typ
 
 [Learn the concepts](../concepts/) · [Follow a request](../../architecture/overview/)
 
-| Environment            | Start with                                                      | Packages at `next`            |
+| Environment            | Start with                                                      | Packages                      |
 | ---------------------- | --------------------------------------------------------------- | ----------------------------- |
 | Node.js 24 backend     | [Add the esbuild adapter](../quick-start/#backend-with-esbuild) | `core` + `unplugin`           |
 | Browser with Vite      | [Filter a million orders](../../integrations/vite/)             | `core` + `unplugin`           |
 | React 18.2 or 19       | [Recompute and report progress](../../integrations/react/)      | `core` + `unplugin` + `react` |
 | Existing worker module | [Register a task](../registered-workers/)                       | `core`                        |
 
-Package names use the `@threadlyjs/` scope. Install matching versions using `@next`. This is a public alpha with a changing API. See [platform coverage and browser headers](../requirements/).
+Package names use the `@threadlyjs/` scope. Install matching package versions. To try Threadly without installing it, open the [Playground](https://yaroslavlky.github.io/threadlyjs-playground/). See [platform coverage and browser headers](../requirements/).
 
 ## Choose a worker interface
 

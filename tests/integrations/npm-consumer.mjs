@@ -13,7 +13,7 @@ const packages = directory
   ? readdirSync(directory)
       .filter((file) => file.endsWith('.tgz'))
       .map((file) => resolve(directory, file))
-  : ['@threadlyjs/core@next', '@threadlyjs/unplugin@next']
+  : ['@threadlyjs/core', '@threadlyjs/unplugin']
 if (directory) assert.equal(packages.length, 7)
 const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
 const tutorial = readFileSync('apps/docs/src/content/docs/getting-started/quick-start.md', 'utf8')

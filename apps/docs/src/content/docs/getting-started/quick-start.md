@@ -6,8 +6,8 @@ description: Add Threadly to an existing Vite or esbuild project and run a task 
 Add Threadly to the bundler your project already uses. Its plugin extracts the function passed to `thread()` into a separate worker module and makes the calling code load it at runtime.
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/unplugin
 ```
 
 ## Frontend with Vite

@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/memory",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0",
   "description": "Shared memory layouts, atomic operations and synchronization for JavaScript workers",
   "license": "MIT",
   "author": "Yaroslav",
@@ -22,7 +22,7 @@
   ],
   "publishConfig": {
     "access": "public",
-    "tag": "next",
+    "tag": "latest",
     "registry": "https://registry.npmjs.org/"
   },
   "files": [
