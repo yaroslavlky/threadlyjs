@@ -13,6 +13,8 @@ Actors use dedicated workers and serialized mailboxes. Fixed schemas extend reco
 
 [Browser frame-gap measurements](../../guide/performance/) now cover the same workload in a vanilla browser app with synchronous, native worker and Threadly modes. Comparing React rendering costs and memory across implementations remains open.
 
+[Node.js workloads](../../guide/performance/#nodejs) now measure HTTP preview latency during a documentation build and batch time for SVG optimization.
+
 ## Research and release gates
 
 The heap experiment exposed a lifetime problem. Queued work can outlive a referenced block. Generation checks detect stale access but cannot retain the data. A public dynamic heap needs a solution for queued ownership, reclamation and worker loss.
