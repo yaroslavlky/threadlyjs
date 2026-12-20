@@ -1,7 +1,5 @@
 // Validate before transfer. A buffer moved into an accepted queue entry cannot be returned on cancellation.
-export function snapshot(input: unknown, transfer: ArrayBuffer[]) {
-  if (transfer.length === 0) return { input: structuredClone(input), transfer: [] }
-
+export function validateTransfer(input: unknown, transfer: ArrayBuffer[]) {
   const missing = new Set(transfer)
   if (
     missing.size !== transfer.length ||
@@ -48,6 +46,50 @@ export function snapshot(input: unknown, transfer: ArrayBuffer[]) {
 
   visit(input)
   if (missing.size) throw new TypeError('Unreachable transferable buffer')
+}
 
-  return structuredClone({ input, transfer }, { transfer })
+// Bound the extra work on large object graphs. Only inspect data properties:
+// a getter can re-enter admission or close the pool during serialization.
+function inspect(value: unknown, seen: Set<object>, buffers?: ArrayBuffer[]): boolean {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return true
+  if (seen.size >= 32) return false
+  seen.add(value)
+  if (ArrayBuffer.isView(value)) {
+    if (!buffers) return true
+    return inspect(value.buffer, seen, buffers)
+  }
+  if (value instanceof ArrayBuffer) {
+    buffers?.push(value)
+    return true
+  }
+  if (Array.isArray(value)) {
+    if (value.length > 32) return false
+  } else if (Object.getPrototypeOf(value) !== Object.prototype) {
+    return false
+  }
+
+  let count = 0
+  for (const key in value) {
+    if (++count > 32) return false
+    const field = Object.getOwnPropertyDescriptor(value, key)
+    if (!field || !('value' in field) || !inspect(field.value, seen, buffers)) return false
+  }
+  return true
+}
+
+export function canPostDirectly(input: unknown) {
+  return inspect(input, new Set())
+}
+
+export function snapshot(input: unknown, transfer: ArrayBuffer[]) {
+  if (transfer.length) {
+    validateTransfer(input, transfer)
+    return structuredClone({ input, transfer }, { transfer })
+  }
+
+  // Only private copies can be moved implicitly. The caller retains every original.
+  const copy = structuredClone(input)
+  const owned: ArrayBuffer[] = []
+  inspect(copy, new Set(), owned)
+  return { input: copy, transfer: owned }
 }

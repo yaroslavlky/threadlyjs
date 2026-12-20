@@ -52,3 +52,7 @@ Each mode runs alone with the same in-memory inputs. The pools stay open and use
 Both commands discard three warm-ups, rotate the starting mode and print host details, medians and raw measurements for 12 rounds by default. Set `THREADLY_BENCH_SAMPLES` to change the measured count. Use a multiple of four to balance starting positions. Append `--smoke` for one correctness pass over eight inputs without warm-up. Never use smoke timings for comparisons.
 
 The summary counts nonblank adapter lines, including imports, the native worker entry and shutdown. Common file processing, the caller, compiler configuration and generated code are excluded. Compare the actual files alongside the counts. See the [performance guide](../apps/docs/src/content/docs/guide/performance.md#nodejs) for an example run.
+
+## Dispatch, result transfer and batching
+
+After building, run `node benchmarks/dispatch.mjs` on Node.js 24. The script rotates seven cases across seven rounds after one warm-up and prints the raw elapsed times and medians. Two warm workers process 40 inputs of 1 MiB. Compare native and Threadly with one outstanding call per lane, then compare queued calls, one-call lookahead and transferring only the result. Input ownership stays with the caller. The two short-task cases compare 1,024 individual additions with 16 messages of 64 additions. Checks run outside the timer. Compare within each workload on an idle host.

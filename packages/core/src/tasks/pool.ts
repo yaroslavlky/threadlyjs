@@ -19,6 +19,18 @@ export type Pool = {
     options?: RunOptions,
   ): Promise<Awaited<ReturnType<F>>>
 
+  /**
+   * Submit argument tuples in one message. One worker runs them in order and
+   * returns one array. Inputs, captures and results can alias across the batch.
+   * Cancellation, deadlines, ownership and errors apply to the entire job.
+   * The first error stops the batch without rolling back earlier effects.
+   */
+  batch<F extends Callable>(
+    task: Entry<F> | Task<F>,
+    calls: readonly Parameters<F>[],
+    options?: RunOptions,
+  ): Promise<Awaited<ReturnType<F>>[]>
+
   /** Snapshot of worker and queue occupancy at the time of the call. */
   stats(): PoolStats
 
@@ -27,6 +39,21 @@ export type Pool = {
    * after timeoutMs (default 5,000 ms). Repeated calls share one promise.
    */
   close: (timeoutMs?: number) => Promise<void>
+}
+
+function resolveTask<F extends Callable>(task: Entry<F> | Task<F>) {
+  const registration = typeof task === 'function' ? task.entry : task
+  if (!registration) throw new TypeError('Expected an entry() or thread() task')
+  const { source, key } = registration
+  const captures = taskCaptures.get(registration) ?? []
+  return {
+    source: typeof source === 'function' ? source : source.href,
+    key,
+    encode: (args: Parameters<F>) => ({
+      count: captures.length,
+      values: [...captures, ...pack(args)],
+    }),
+  }
 }
 
 /**
@@ -58,20 +85,26 @@ export function pool(options: PoolOptions = {}): Pool {
       args: Parameters<F>,
       options?: RunOptions,
     ): Promise<Awaited<ReturnType<F>>> {
-      const registration = typeof task === 'function' ? task.entry : task
-      if (!registration) throw new TypeError('Expected an entry() or thread() task')
-      const { source, key } = registration
-      const captures = taskCaptures.get(registration) ?? []
-      const input = { count: captures.length, values: [...captures, ...pack(args)] }
-
-      const result = await scheduler.run(
-        typeof source === 'function' ? source : source.href,
-        key,
-        input,
-        options,
-      )
-
+      const { source, key, encode } = resolveTask(task)
+      const input = encode(args)
+      const result = await scheduler.run(source, key, input, options)
       return unpackResult(result, input.values) as Awaited<ReturnType<F>>
+    },
+
+    async batch<F extends Callable>(
+      task: Entry<F> | Task<F>,
+      calls: readonly Parameters<F>[],
+      options?: RunOptions,
+    ): Promise<Awaited<ReturnType<F>>[]> {
+      const { source, key, encode } = resolveTask(task)
+      const batch = calls.map(encode)
+      const results = await scheduler.run(source, key, { batch }, options)
+      if (!Array.isArray(results) || results.length !== batch.length) {
+        throw new TypeError('Invalid batch response')
+      }
+      return batch.map(
+        (call, index) => unpackResult(results[index], call.values) as Awaited<ReturnType<F>>,
+      )
     },
 
     stats: () => scheduler.stats(),

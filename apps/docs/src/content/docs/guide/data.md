@@ -23,3 +23,17 @@ Keep the dataset in the worker when possible. The [order filter](../../integrati
 ## Diagnose an invalid payload
 
 Functions, DOM nodes and promises are not structured-cloneable. Send data properties and plain records when prototypes or getters would otherwise carry behavior. Threadly handles such as `shared()`, `fixed()` and `mutex()` must be separate, top-level arguments. For example, `run(state)` preserves the handle and `run({ state })` rejects with `TypeError: Pass shared handles as direct arguments`. The browser needs [isolation headers](../../getting-started/requirements/) for shared memory. Take the same [lock](../../api/synchronization/#mutex) in readers and writers when multiple fields must agree.
+
+## Transfer a result buffer
+
+Call `transferResult` inside a task. List each buffer once and return data referencing it. All worker views detach when the reply is posted. For a batch, this happens on the combined reply. Keep the default copy if later calls need the worker's data.
+
+```ts
+import { thread, transferResult } from '@threadlyjs/core'
+
+const fill = thread((size: number) => {
+  const bytes = new Uint8Array(size).fill(42)
+  transferResult(bytes.buffer)
+  return bytes
+})
+```
