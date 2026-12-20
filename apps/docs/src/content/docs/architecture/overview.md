@@ -5,25 +5,36 @@ description: Follow a Threadly call across the compiler, queue, transport and wo
 
 Calling `countOrders('777')` sends one request to a worker. The worker scans the orders and returns a count. The caller keeps the promise, while the worker has its own JavaScript globals and module instances. The [bundler quick start](../../getting-started/quick-start/) uses this path in both Vite and Node.js.
 
-## How the host finds the function
+New to the terms? Start with [tasks, workers and pools](../../getting-started/concepts/).
+
+## Build once, call many times
+
+During the build, the plugin turns the callback into two pieces of code. The page imports a typed function bound to a module and key. The worker module registers the calculation under that key. At runtime the host sends `'777'` and receives `3700`. The function itself stays in the worker module.
 
 ```mermaid
 flowchart TB
-  accTitle: Build-time extraction and manual registration converge on one protocol
-  accDescr: The compiler emits a host binding and a worker factory. A handwritten application provides an entry and a worker registry. At runtime either host uses the same scheduler and sends a key with its arguments to the worker registry.
-  Inline["Inline thread(fn)"] --> Compiler["Compiler and bundler"]
-  Compiler --> GeneratedHost["Host binding: source, key, captures"]
-  Compiler --> GeneratedWorker["Worker factory registered by key"]
-  ManualHost["Manual entry(source, key)"] --> Pool["Host pool and RPC"]
-  GeneratedHost --> Pool
-  GeneratedWorker --> Registry["Worker registry"]
-  ManualWorker["Manual register(handlers)"] --> Registry
-  Pool -->|"run: key + data"| Registry
+  accTitle: The two sides of an order search
+  accDescr: The build emits a host task and a worker handler. The pool sends the query to the matching worker and resolves the caller's promise with the count.
+  Build["Build · thread(fn)"] --> Task["Host · countOrders('777')"]
+  Build --> Handler["Worker · registered handler"]
+  Task --> Pool["Pool and queue"]
+  Pool -->|"key + query"| Handler
+  Handler --> Scan["Scan one million IDs"]
+  Scan -.->|"3,700 matches"| Pool
+  classDef host fill:#182c43,stroke:#8abbe7,color:#e2efff
+  classDef build fill:#342c1c,stroke:#e6bf70,color:#ffe6ad
+  class Build build
+  class Task,Pool host
 ```
 
 The scheduler needs a worker source and a registry key. It works the same with a [handwritten worker](../../getting-started/registered-workers/) and with code emitted by the [compiler](../compiler-pipeline/). This boundary keeps Babel and the bundler out of the running application. A hand-written module also gives you control over module initialization when an inline closure would be ambiguous.
 
 ## Follow one invocation
+
+1. **Submit.** The host keeps a promise and checks the pool's capacity. A full pool rejects before taking any buffers.
+2. **Connect.** A new worker advertises its handler keys. An idle worker for this module can skip startup.
+3. **Dispatch.** A request carries its own ID. Two calls to the same function share a key but have different IDs.
+4. **Reply.** The ID routes the count or error to the right promise, even if another worker finished first.
 
 ```mermaid
 sequenceDiagram
@@ -33,7 +44,7 @@ sequenceDiagram
   participant P as Host pool and RPC
   participant W as Worker module
   A->>P: countOrders("777")
-  Note over P: Check capacity, snapshot arguments, reserve a slot
+  Note over P: Check capacity and save input
   opt Cold start or different worker module
     P->>W: Start module worker
     W-->>P: ready(version, keys)
@@ -41,10 +52,10 @@ sequenceDiagram
   P->>W: run(id, key, input)
   Note over W: Restore captures, scan IDs
   W-->>P: result(id, 3700)
-  P-->>A: Resolve the promise and release the slot
+  P-->>A: Resolve with 3700
 ```
 
-On submission, core encodes the arguments and the scheduler takes a snapshot before dispatch. Changing a plain object after calling the task leaves that job's input unchanged. An explicit transfer moves ownership during the snapshot, even if the request sits in the queue. A shared descriptor keeps both sides attached to the same storage, so a worker write can become visible before its response. [Memory model](../memory-model/)
+The input is fixed at submission. A ready worker can receive small plain inputs directly through the transport’s synchronous snapshot. Changing a plain object after calling the task leaves that job's input unchanged. An explicit transfer moves ownership during the snapshot, even if the request sits in the queue. A shared descriptor keeps both sides attached to the same storage, so a worker write can become visible before its response. [Memory model](../memory-model/)
 
 The scheduler takes the oldest queued request and prefers an idle connection already running the right module. A free slot running another module retires its worker before starting a replacement. The worker limit applies to the whole pool. The queue assigns slots in FIFO order. Different startup and execution times can change which handlers begin and finish first. [Worker lifecycle](../runtime/)
 

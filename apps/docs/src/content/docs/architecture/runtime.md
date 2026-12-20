@@ -20,6 +20,10 @@ flowchart TB
   C["C: accepted"] --> Q["Waiting queue: one snapshot"]
   Q -->|"First available slot"| S1
   Q -->|"First available slot"| S2
+  classDef queued fill:#352d19,stroke:#e6bf70,color:#ffe6ad
+  classDef refused fill:#3b202c,stroke:#df8299,color:#ffd8e4
+  class Q queued
+  class F refused
   D["D: next submission"] --> F["Worker queue is full"]
 ```
 
@@ -29,7 +33,7 @@ A larger queue absorbs a burst at the cost of more waiting and more retained inp
 
 The browser transport starts a module Web Worker. Node uses `worker_threads` and a file URL. The connection starts a ten-second handshake timer and accepts a `ready` message with the protocol version and registry keys. A request can already occupy the slot while this handshake is pending. The connection checks for the key before posting `run`.
 
-One active request per connection ties a reply, stop request or worker failure to one caller. A reply is matched by its request ID within that connection. Each replacement has a new connection and its own sequence. A valid worker-side error rejects the call and leaves the worker usable. A protocol fault or worker loss closes the connection. In a browser, a worker that silently closes itself may only show up as an expired deadline.
+By default each connection handles one request at a time. With `pipeline: true`, the worker may hold one extra call for the same module. It runs that call after the first handler settles. Both count as active, and worker loss can reject both. A reply is matched by its request ID within that connection. Each replacement has a new connection and its own sequence. A valid worker-side error rejects the call and leaves the worker usable. A protocol fault or worker loss closes the connection. In a browser, a worker that silently closes itself may only show up as an expired deadline.
 
 At normal completion, a slot becomes available with the same worker for reuse. After the idle interval (one second by default), the scheduler retires it. Short idle intervals free resources sooner and pay startup again on the next burst. Use [the measurements](../../guide/performance/) to distinguish cold startup from warm round trips.
 
@@ -56,6 +60,10 @@ sequenceDiagram
 
 A queued cancellation simply removes the job. The diagram shows an active request for which the cancellation message can be posted. If the connection is still starting or posting fails, the scheduler retires it without that grace period. A synchronous loop must yield to the worker's event loop before `taskSignal()` can observe the cancellation. A [deadline](../../api/pool/) includes the scheduler's snapshot, waiting time and worker startup.
 
-The promise is settled once, even if a response arrives after cancellation. That cannot undo a write already made to shared memory or a remote service. A replacement runs future jobs. Replaying a dispatched request after worker loss risks doing the write twice. Repeated connection failures trigger backoff and eventually reject queued work for that source with `Worker recovery budget exhausted`. [Cancellation examples](../../guide/cancellation/)
+A stop can arrive **after** a synchronous handler has sent its result. The worker remembers the last completed request ID. It ignores that late stop and can safely handle the next search. An invalid or future ID still signals a protocol error.
+
+Recovery tracks consecutive failures on a slot for one worker source. During normal operation the first failure delays reuse by 20 ms, the second by 40 ms. A third failure rejects queued jobs for that source with `RECOVERY_EXHAUSTED`. Switching to another source or returning a successful result resets the count.
+
+The promise is settled once, even if a response arrives after cancellation. That cannot undo a write already made to shared memory or a remote service. A replacement runs future jobs. Replaying a dispatched request after worker loss risks doing the write twice. [Cancellation examples](../../guide/cancellation/)
 
 Closing a pool stops new submissions and drains accepted work. If the shutdown timeout expires, it cancels what remains and waits for retirement. For the default pool, call [shutdown()](../../api/shutdown/). An actor or an explicit pool owns a separate lifetime.

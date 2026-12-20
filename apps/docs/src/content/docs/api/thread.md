@@ -2,33 +2,7 @@
 title: 'thread()'
 ---
 
-Run a registered function in the default pool. With the compiler, pass an inline function to generate the worker module and registration.
-
-```ts
-type Callable = (...args: never[]) => unknown
-
-interface Task<F extends Callable> {
-  (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
-  run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
-  readonly entry: Entry<F>
-}
-
-function thread<F extends Callable>(task: Entry<F> | F): Task<F>
-```
-
-`task` is a function expression extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
-
-Arguments cross the worker boundary at each call. The compiler snapshots ordinary captures when binding the function. Pass changing values as arguments and see the [data rules](../../guide/data/) for shared handles and unsupported values.
-
-A named recursive function can call itself in the same worker. Scheduling a separate task at each recursive step is outside the transform.
-
-## Errors and cancellation
-
-Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).
-
-## Example
-
-Since `0.1.0-alpha.1`, tasks expose a `run` method and the underlying `entry`. Both `sum(bytes)` and `sum.run([bytes], options)` use the default pool. Calling `workers.run(sum, [bytes], options)` selects a different queue. All three use the same capture snapshot. Run this with the [bundler setup](../../getting-started/quick-start/). The transferred buffer has zero length on the host.
+Run a registered function in the default pool. With the compiler, pass an inline function to generate the worker module and registration. Use the [quick start configuration](../../getting-started/quick-start/) for this example.
 
 ```ts title="task.ts"
 import { pool, shutdown, thread } from '@threadlyjs/core'
@@ -45,4 +19,39 @@ try {
 } finally {
   await Promise.all([workers.close(), shutdown()])
 }
+```
+
+## How it works
+
+`task` is a function expression extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
+
+Arguments cross the worker boundary at each call. The compiler snapshots ordinary captures when binding the function. Pass changing values as arguments and see the [data rules](../../guide/data/) for shared handles and unsupported values.
+
+A named recursive function can call itself in the same worker. Scheduling a separate task at each recursive step is outside the transform.
+
+## Errors and cancellation
+
+Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).
+
+## API details
+
+| API                        | Contract                                                     |
+| -------------------------- | ------------------------------------------------------------ |
+| `task`                     | Inline function with the transform, or a registered entry.   |
+| `task(...args)`            | Run in the default pool and return a promise for the result. |
+| `task.run(args, options?)` | Same pool with optional signal, timeoutMs and transfer.      |
+| `task.entry`               | Read-only reference to the worker source and key.            |
+
+## TypeScript
+
+```ts
+type Callable = (...args: never[]) => unknown
+
+interface Task<F extends Callable> {
+  (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
+  run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
+  readonly entry: Entry<F>
+}
+
+function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 ```

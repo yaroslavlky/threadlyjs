@@ -3,24 +3,6 @@ title: actor()
 description: Как создать экземпляр класса в выделенном воркере и вызывать его методы по очереди.
 ---
 
-```ts
-type Constructor = new (...args: never[]) => object
-type Callable = (...args: never[]) => unknown
-
-type Remote<T> = {
-  readonly [K in keyof T as T[K] extends Callable ? K & string : never]: T[K] extends (
-    ...args: infer Args
-  ) => infer Result
-    ? (...args: Args) => Promise<Awaited<Result>>
-    : never
-} & { dispose(): Promise<void> }
-
-function actor<C extends Constructor>(
-  target: C | Entry<C>,
-  ...args: ConstructorParameters<C>
-): Promise<Remote<InstanceType<C>>>
-```
-
 Экспериментальный API. Функция `actor` создаёт экземпляр класса в отдельном воркере и возвращает объект для асинхронного вызова методов.
 
 ```ts
@@ -50,3 +32,33 @@ try {
 Актор принимает до 64 вызовов с учётом выполняющегося метода. `dispose()` прекращает приём вызовов и ждёт завершения уже принятых до пяти секунд. Если воркер аварийно завершился, создайте нового актора и восстановите состояние из своих данных. `shutdown()` закрывает только пул задач по умолчанию.
 
 К аргументам конструктора и методов применяются [правила передачи данных](../../guide/data/). Встроенный класс без преобразования вызывает синхронный `TypeError`. Для зарегистрированного класса передайте `entry<typeof Class>(source, key)` со списком методов из [register()](../register/). Переполненная очередь или закрытый экземпляр отклоняют новые вызовы с `Error`. Исключение метода отклоняет его промис. Отмена отдельного вызова отсутствует.
+
+## Техническая справка
+
+| API                | Описание                                                              |
+| ------------------ | --------------------------------------------------------------------- |
+| `target`           | Класс в исходном коде или зарегистрированный конструктор.             |
+| `...args`          | Аргументы копируются при создании экземпляра.                         |
+| `await actor(...)` | Ссылка на один экземпляр в выделенном воркере.                        |
+| `method(...args)`  | Промис результата метода. До 64 вызовов по порядку, включая активный. |
+| `dispose()`        | Прекращает приём вызовов и ждёт до 5 секунд.                          |
+
+## Типы TypeScript
+
+```ts
+type Constructor = new (...args: never[]) => object
+type Callable = (...args: never[]) => unknown
+
+type Remote<T> = {
+  readonly [K in keyof T as T[K] extends Callable ? K & string : never]: T[K] extends (
+    ...args: infer Args
+  ) => infer Result
+    ? (...args: Args) => Promise<Awaited<Result>>
+    : never
+} & { dispose(): Promise<void> }
+
+function actor<C extends Constructor>(
+  target: C | Entry<C>,
+  ...args: ConstructorParameters<C>
+): Promise<Remote<InstanceType<C>>>
+```

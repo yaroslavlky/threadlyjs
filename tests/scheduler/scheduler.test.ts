@@ -124,6 +124,21 @@ describe('cancellation and deadlines', () => {
     await expect(pool.run(source, 'id', null)).resolves.toBeTypeOf('number')
   })
 
+  test('a late stop for a synchronous call leaves the next queued request intact', async () => {
+    const pool = makePool()
+    const id = await pool.run(source, 'id', null)
+    const stop = new AbortController()
+
+    // A warm connection posts run immediately. The worker completes its synchronous
+    // handler before it can process the next message, even if we abort in this turn.
+    const first = pool.run(source, 'echo', 1, { signal: stop.signal })
+    const next = pool.run(source, 'id', null)
+    stop.abort()
+
+    await expect(first).rejects.toBe(stop.signal.reason)
+    await expect(next).resolves.toBe(id)
+  })
+
   test('timeouts include queue time and replace non-cooperative workers', async () => {
     const pool = makePool()
     const id = await pool.run(source, 'id', null)
@@ -171,6 +186,22 @@ describe('worker retirement and recovery', () => {
     const next = await pool.run(source, 'id', null)
     expect(next).not.toBe(id)
     expect(await pool.run(new URL(source), 'id', null)).not.toBe(next)
+  })
+
+  test('changing modules starts a fresh failure streak on the same slot', async () => {
+    const pool = makePool()
+    const other = new URL('?other', source)
+    const results = await Promise.allSettled([
+      pool.run(source, 'crash', null),
+      pool.run(source, 'crash', null),
+      pool.run(other, 'crash', null),
+      pool.run(other, 'echo', 42),
+    ])
+
+    for (const result of results.slice(0, 3)) {
+      expect(result).toMatchObject({ status: 'rejected', reason: { code: 'WORKER_FAILED' } })
+    }
+    expect(results[3]).toEqual({ status: 'fulfilled', value: 42 })
   })
 
   test('recovery exhaustion rejects only work for the lost module', async () => {

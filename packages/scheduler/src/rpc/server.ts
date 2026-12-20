@@ -20,6 +20,7 @@ export function serve(
   }
 
   let lastRequestId = 0
+  let lastCompletedId = 0
   let active: { id: number; controller: AbortController } | undefined
   type Request = { id: number; key: string; input: unknown }
   let waiting: Request | undefined
@@ -38,6 +39,7 @@ export function serve(
     } catch (reason) {
       port.post({ version, type: 'error', id, ...serializeError(reason) })
     } finally {
+      lastCompletedId = id
       active = undefined
       if (waiting && !stopped) {
         const next = waiting
@@ -49,14 +51,17 @@ export function serve(
 
   const stop = port.listen(
     (request) => {
-      if (
-        isProtocolFrame(request) &&
-        request.type === 'cancel' &&
-        active &&
-        request.id === active.id
-      ) {
-        active.controller.abort()
-        return
+      if (isProtocolFrame(request) && request.type === 'cancel') {
+        const { id } = request
+        // A synchronous handler can reply before the event loop delivers its stop.
+        // Calls finish in order. Never ignore invalid, future or waiting IDs.
+        if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0 && id <= lastCompletedId) {
+          return
+        }
+        if (active && id === active.id) {
+          active.controller.abort()
+          return
+        }
       }
       if (
         !isProtocolFrame(request) ||

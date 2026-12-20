@@ -1,5 +1,6 @@
 import { env } from 'node:process'
 import { defineConfig } from 'astro/config'
+import threadly from '@threadlyjs/unplugin/vite'
 import starlight from '@astrojs/starlight'
 import { repository, github, siteLocation } from './src/site'
 
@@ -30,6 +31,7 @@ export default defineConfig({
   site,
   base,
   trailingSlash: 'always',
+  vite: { plugins: [threadly()] },
   devToolbar: { enabled: false },
   integrations: [
     starlight({
@@ -61,6 +63,7 @@ export default defineConfig({
           items: [
             'getting-started/installation',
             'getting-started/quick-start',
+            'getting-started/concepts',
             'integrations/vite',
             'integrations/react',
           ],
@@ -94,6 +97,7 @@ export default defineConfig({
                 'api/entry',
                 'api/register',
                 'api/task-signal',
+                'api/transfer-result',
                 'api/shutdown',
                 'api/actor',
               ],

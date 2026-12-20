@@ -70,3 +70,11 @@ After building, run `node benchmarks/dispatch.mjs` on Node.js 24. The script rot
 | 40 × 1 MiB      | Threadly, `transferResult`    |        58.2 |    44.0–67.3 |
 | 1,024 additions | Threadly, individual calls    |        75.8 |    57.3–99.8 |
 | 1,024 additions | Threadly, 16 batches of 64    |         8.3 |     7.9–12.3 |
+
+## Mixed load and recovery
+
+After `pnpm build`, run `node benchmarks/stress.mjs` and `node benchmarks/stress.mjs --pipeline` separately. Set `THREADLY_STRESS_JOBS=4096` for a smoke run. The default is one million checked calls, in waves of 64 against four workers. One in 32 calls computes 100,000 iterations. The others echo their index. Four extra places allow retiring slots to count against capacity.
+
+Every 16,384 calls and at the end, the runner cancels 64 submissions, checks progress, then crashes a worker alongside 32 independent calls. It checks every result and confirms the pool drains. The crash has a deadline so it cannot take another request with it through pipelining.
+
+The JSON reports submission-to-result p95 and p99 for the measured calls, including queue time. Elapsed time and peak process RSS include interruptions and shutdown. Memory samples contain process RSS and main-isolate heap and ArrayBuffer bytes. Repeat on the same host and inspect trends across samples. One run cannot establish a leak or predict service latency.
