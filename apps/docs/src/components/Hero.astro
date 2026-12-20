@@ -26,6 +26,47 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
   <div>
     <Code code={example} lang="ts" title="main.ts" />
     <p class="example">{copy.explanation}</p>
+    <form
+      id="orders"
+      data-matches={copy.matches}
+      data-busy={copy.busy}
+      data-failed={copy.failed}
+      hidden
+    >
+      <label for="query">{copy.query}</label>
+      <div class="controls">
+        <input
+          id="query"
+          name="query"
+          value="777"
+          pattern="[0-9]{1,7}"
+          inputmode="numeric"
+          maxlength="7"
+          required
+        />
+        <button type="submit">{copy.run}</button>
+      </div>
+      <output for="query" aria-live="polite"></output>
+    </form>
+  </div>
+</section>
+<section class="benefits" aria-labelledby="benefits">
+  <h2 id="benefits">{copy.benefits}</h2>
+  <div class="features">
+    {copy.features.map(([title, detail, path]) => (
+      <article>
+        <h3>
+          <a href={base + path}>
+            {title} <Icon name="right-arrow" size="16px" />
+          </a>
+        </h3>
+        <p>{detail}</p>
+      </article>
+    ))}
+  </div>
+  <div class="links">
+    <a href={base + 'getting-started/concepts/'}>{copy.concepts}</a>
+    <a href={base + 'architecture/overview/'}>{copy.architecture}</a>
   </div>
 </section>
 <section class="benchmarks" aria-labelledby="benchmarks">
@@ -52,13 +93,109 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
   <a href={base + 'api/thread/'}>{copy.reference}</a>
 </nav>
 
+<script>
+  import { filterOrders } from './filter'
+
+  const form = document.querySelector<HTMLFormElement>('#orders')!
+  const input = form.querySelector('input')!
+  const button = form.querySelector('button')!
+  const output = form.querySelector('output')!
+  const numbers = new Intl.NumberFormat(document.documentElement.lang)
+  form.hidden = false
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (button.disabled) return
+    const query = input.value
+    button.disabled = true
+    output.value = form.dataset.busy!
+    const start = performance.now()
+    try {
+      const result = await filterOrders.run([query], { timeoutMs: 10000 })
+      const ms = numbers.format(Math.round(performance.now() - start))
+      output.value = `${form.dataset.matches} (${query}) · ${numbers.format(result.count)} · ${ms} ${document.documentElement.lang === 'ru' ? 'мс' : 'ms'}`
+    } catch {
+      output.value = form.dataset.failed!
+    } finally {
+      button.disabled = false
+    }
+  })
+</script>
+
 <style>
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem 2.5rem;
+    margin-block: 1.6rem 2rem;
+  }
+  .features p {
+    color: var(--sl-color-gray-2);
+    line-height: 1.6;
+  }
+  .features a {
+    text-decoration: none;
+  }
+  .features a:hover {
+    text-decoration: underline;
+  }
+  .features :global(svg),
+  output {
+    color: #a7ebc7;
+  }
+  .features :global(svg) {
+    flex-shrink: 0;
+  }
+  .benefits {
+    padding-block-start: 2rem;
+    border-top: 1px solid var(--sl-color-hairline);
+  }
+  form {
+    margin-top: 1rem;
+    font-size: 0.92rem;
+  }
+  .controls {
+    display: flex;
+    gap: 0.6rem;
+    margin-block: 0.4rem;
+  }
+  input,
+  button {
+    border-radius: 0.4rem;
+    min-height: 44px;
+    padding-inline: 0.8rem;
+    font: inherit;
+  }
+  input {
+    min-width: 0;
+    flex: 1;
+    background: #101413;
+    color: white;
+    border: 1px solid #43544c;
+    font-family: var(--sl-font-mono);
+  }
+  button {
+    background: #a7ebc7;
+    border: none;
+    color: #0b2216;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:disabled {
+    opacity: 0.7;
+    cursor: wait;
+  }
+  output {
+    display: block;
+    min-height: 1.6em;
+    font-family: var(--sl-font-mono);
+  }
+
   .hero {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     gap: clamp(2rem, 5vw, 5rem);
-    padding-block: clamp(3rem, 9vw, 8rem);
+    padding-block: clamp(2rem, 5vw, 5rem);
   }
   h1 {
     font-size: clamp(2.4rem, 5.3vw, 4.65rem);
@@ -100,6 +237,7 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
+    color: var(--sl-color-white);
     min-height: 44px;
     text-underline-offset: 0.25em;
   }
@@ -152,6 +290,7 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
   }
   @media (max-width: 58rem) {
     .hero,
+    .features,
     dl {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -23,4 +23,17 @@ Version `0.1.0-alpha.1` adds [task controls](../../api/thread/) and [pool diagno
 
 Before `0.1.0`, exercise alpha publishing through GitHub Actions, collect feedback on cancellation and error codes, then freeze the release candidate's public contract. Before `1.0.0`, verify backward compatibility through upgrades in consuming applications.
 
-For [batches and pipelined dispatch](../../api/pool/), compare p95 latency and peak memory under mixed workloads before considering any change to the default one-call window.
+## Contract to validate before stabilization
+
+| Area                            | Expected behavior                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Tasks](../../api/thread/)      | Keep the call signature and return one promise per call. Snapshot arguments on submission and ordinary captures at binding.                 |
+| [Pools](../../api/pool/)        | Reject overflow before taking buffers. Cancellation cannot return a transfer after admission. Never replay a dispatched call after a crash. |
+| [Shutdown](../../api/shutdown/) | The default pool, explicit pools and actors have independent lifetimes.                                                                     |
+| [Memory](../../guide/data/)     | Preserve the distinct visibility rules for copies, transfers and shared storage.                                                            |
+
+Use these expectations to review alpha upgrades. APIs can still change during testing. Pipelining remains off by default.
+
+## Next alpha checks
+
+Keep the public surface small while validating the [task](../../api/thread/) and [pool](../../api/pool/) contracts. The regression suite checks late stops and worker replacement across modules. Run the [mixed workload](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks#mixed-load-and-recovery) with both dispatch modes and compare p95, p99 and peak RSS on the same host. Review repeated runs and downstream compatibility before changing defaults.

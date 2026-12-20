@@ -1,8 +1,33 @@
 export const landing = {
   en: {
+    benefits: 'Why use Threadly?',
+    query: 'Find order IDs containing',
+    run: 'Run in worker',
+    busy: 'Scanning…',
+    matches: 'Matches',
+    failed: 'Worker unavailable. See the Vite guide.',
+    concepts: 'Learn the concepts',
+    architecture: 'Follow a task',
+    features: [
+      [
+        'Write a typed function',
+        'Keep the argument types and await the result. The build plugin generates the worker module for browsers or Node.js.',
+        'api/thread/',
+      ],
+      [
+        'Bound the workload',
+        'Reuse workers, cap the queue and cancel outdated searches. A deadline includes time spent waiting.',
+        'api/pool/',
+      ],
+      [
+        'Control memory use',
+        'Copy a small query, transfer image bytes or share a counter. Decide who can still access the data after submission.',
+        'guide/data/',
+      ],
+    ],
     status: 'Public alpha',
-    title: 'Run heavy JavaScript in a worker',
-    browser: 'Try the browser example',
+    title: 'Keep the main thread responsive',
+    browser: 'Vite guide',
     quickStart: 'Add to your build',
     comparison: 'Compare worker options',
     performance: 'Compare results and run the benchmarks',
@@ -11,14 +36,14 @@ export const landing = {
     results: [
       {
         title: 'HTTP preview',
-        value: '12.6 ms',
-        detail: 'The same request took 761.2 ms when the main thread also handled the build.',
+        value: '2.9 ms',
+        detail: 'The same request took 320.6 ms when the main thread also handled the build.',
       },
       {
         title: 'Full build',
-        value: '561.8 ms',
+        value: '133.9 ms',
         detail:
-          'Four workers highlighted the source files in parallel. The main thread alone took 745.6 ms.',
+          'Four workers highlighted the source files in parallel. The main thread alone took 317.8 ms.',
       },
       {
         title: 'Threadly integration',
@@ -27,15 +52,40 @@ export const landing = {
           'The build adapter grew from 4 lines to 8. The renderer stayed the same. The native worker version used 29 lines in two files.',
       },
     ],
-    svg: 'In a separate test, optimizing 271 SVG flags took 4.97 s with Threadly and 6.12 s on the main thread (four-run medians).',
+    svg: 'In a separate test, optimizing 271 SVG flags took 533.6 ms with Threadly and 1,366.1 ms on the main thread (four-run medians).',
     reference: 'API reference',
     explanation:
-      'This order filter sends a search string to a worker and gets back a summary. The worker scans one million generated orders while the browser can still handle input. The Vite plugin creates the worker module and Threadly handles messages and worker reuse.',
+      'Try a search across one million generated orders. Only the query and summary travel between threads.',
   },
   ru: {
+    benefits: 'Что даёт Threadly',
+    query: 'Цифры в номере заказа',
+    run: 'Найти в воркере',
+    busy: 'Идёт поиск…',
+    matches: 'Совпадений',
+    failed: 'Воркер недоступен. Откройте пример для Vite.',
+    concepts: 'Основные понятия',
+    architecture: 'Путь задачи',
+    features: [
+      [
+        'Сохраните типы функции',
+        'Передайте аргументы и дождитесь результата через await. Плагин сборки создаст модуль воркера для браузера или Node.js.',
+        'api/thread/',
+      ],
+      [
+        'Ограничьте нагрузку',
+        'Переиспользуйте воркеры, задайте размер очереди и отменяйте устаревшие запросы. Время в очереди входит в общий лимит.',
+        'api/pool/',
+      ],
+      [
+        'Выберите способ передачи',
+        'Скопируйте запрос, передайте буфер изображения или откройте общий счётчик. Вы решаете, у кого останется доступ к данным.',
+        'guide/data/',
+      ],
+    ],
     status: 'Публичная альфа',
-    title: 'Вынесите тяжёлые вычисления JavaScript в воркер',
-    browser: 'Запустить пример в браузере',
+    title: 'Освободите основной поток',
+    browser: 'Пример для Vite',
     quickStart: 'Подключить к сборке',
     comparison: 'Сравнить способы работы с воркерами',
     performance: 'Сравнить результаты и запустить бенчмарки',
@@ -44,15 +94,15 @@ export const landing = {
     results: [
       {
         title: 'Предпросмотр по HTTP',
-        value: '12,6 мс',
+        value: '2,9 мс',
         detail:
-          'Когда основной поток выполнял и сборку, и предпросмотр, тот же запрос занял 761,2 мс.',
+          'Когда основной поток выполнял и сборку, и предпросмотр, тот же запрос занял 320,6 мс.',
       },
       {
         title: 'Вся сборка',
-        value: '561,8 мс',
+        value: '133,9 мс',
         detail:
-          'Четыре воркера параллельно подсвечивали исходный код. В одном потоке сборка заняла 745,6 мс.',
+          'Четыре воркера параллельно подсвечивали исходный код. В одном потоке сборка заняла 317,8 мс.',
       },
       {
         title: 'Подключение Threadly',
@@ -61,9 +111,9 @@ export const landing = {
           'Код запуска вырос с 4 до 8 строк. Рендерер остался прежним. Для нативных воркеров понадобилось 29 строк в двух файлах.',
       },
     ],
-    svg: 'В отдельном тесте оптимизация 271 флага SVG заняла 4,97 с с Threadly и 6,12 с в основном потоке. Это медианы четырёх запусков.',
+    svg: 'В отдельном тесте оптимизация 271 флага SVG заняла 533,6 мс с Threadly и 1 366,1 мс в основном потоке. Это медианы четырёх запусков.',
     reference: 'Справочник API',
     explanation:
-      'Фильтр отправляет строку поиска в воркер и получает сводку. Пока воркер проверяет миллион сгенерированных заказов, браузер может обрабатывать ввод. Плагин Vite создаёт модуль воркера, а Threadly обменивается сообщениями и переиспользует воркер.',
+      'Попробуйте поиск по миллиону сгенерированных заказов. Между потоками передаются только запрос и сводка.',
   },
 }

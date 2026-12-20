@@ -14,8 +14,8 @@
     "typecheck": "pnpm build && tsc -p tsconfig.json && tsc -p benchmarks/heap/tsconfig.json && pnpm --recursive run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "docs:dev": "pnpm --filter @threadlyjs/docs dev",
-    "docs:build": "pnpm --filter @threadlyjs/docs build",
+    "docs:dev": "pnpm build && pnpm --filter @threadlyjs/docs dev",
+    "docs:build": "pnpm build && pnpm --filter @threadlyjs/docs build",
     "docs:preview": "pnpm --filter @threadlyjs/docs preview",
     "changeset": "changeset"
   },

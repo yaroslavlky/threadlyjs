@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'astro'
@@ -20,7 +21,10 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
       preview: { host: '127.0.0.1', port: 0 },
     })
     try {
-      const browser = await chromium.launch({ channel: 'chrome' })
+      const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      const browser = await chromium.launch(
+        executablePath ? { executablePath } : { channel: 'chrome' },
+      )
       try {
         const page = await browser.newPage({ viewport: { width: 390, height: 900 } })
         const paths = [
@@ -33,6 +37,17 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
         const pages = ['', 'ru/'].flatMap((locale) =>
           paths.map((path) => locale + 'architecture/' + path + '/'),
         )
+        for (const locale of ['', 'ru/']) {
+          await page.goto(server.resolvedUrls.local[0] + locale)
+          await page.locator('#orders button').click()
+          await page.waitForFunction(() =>
+            /3\D?700/.test(globalThis.document.querySelector('#orders output').value),
+          )
+          const concepts = locale + 'getting-started/concepts/'
+          expect(await page.locator(`a[href$="/${concepts}"]`).count()).toBe(1)
+          const response = await page.goto(server.resolvedUrls.local[0] + concepts)
+          expect(response?.ok()).toBe(true)
+        }
         for (const path of pages) {
           const response = await page.goto(server.resolvedUrls.local[0] + path)
           expect(response?.ok()).toBe(true)
@@ -41,6 +56,10 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
           expect(count).toBeGreaterThan(0)
           const diagrams = page.locator('.mermaid-diagram svg')
           await diagrams.nth(count - 1).waitFor()
+          const zoom = page.locator('.diagram-frame button').first()
+          await zoom.click()
+          expect(await page.locator('.mermaid-diagram.enlarged').count()).toBe(1)
+          await zoom.click()
           expect(await diagrams.locator('title').count()).toBe(count)
           expect(await diagrams.locator('desc').count()).toBe(count)
           expect(

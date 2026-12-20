@@ -11,7 +11,24 @@ A worker call always crosses a message boundary. Choose what that message carrie
 | `ArrayBuffer` in `transfer` | Ownership of the whole buffer, including bytes outside a typed-array slice | The caller's views detach at submission. A later timeout or shutdown cannot return the bytes.                        |
 | Threadly shared handle      | A descriptor for the same `SharedArrayBuffer`                              | Readers and writers can race. A handle needs an explicit rule for every invariant involving more than one operation. |
 
-The scheduler snapshots ordinary arguments on the host first so a waiting request sees submission-time values. Posting the request then clones that snapshot into the worker. A listed buffer transfers ownership first from caller to snapshot, then from snapshot to worker.
+## Follow one image buffer
+
+If the page must redraw the image, keep the original and let the worker process a copy. If the worker takes over the image, list the backing buffer in `transfer`. To send the processed pixels back without copying, call [transferResult()](../../api/transfer-result/) in the handler.
+
+```mermaid
+flowchart TB
+  accTitle: Choosing who can use an image after submission
+  accDescr: A copy keeps separate data on both sides. A transfer moves ownership to the worker. A shared buffer allows simultaneous access with synchronization.
+  A{"Who needs the pixels?"} -->|"Worker only"| T["Transfer ownership"]
+  A -->|"Both sides"| B{"Must writes be visible?"}
+  B -->|"No"| C["Independent copies"]
+  B -->|"Yes"| S["Shared bytes and a lock"]
+  T --> D["Host views detach"]
+  classDef move fill:#352d19,stroke:#e6bf70,color:#ffe6ad
+  class T,D move
+```
+
+A ready worker can take a small plain input directly. Queued work needs a private snapshot at submission. When dispatching, the scheduler can transfer buffers from that copy to avoid copying them again. Only an explicit transfer detaches the caller's original buffer.
 
 The core codec preserves aliases within one request. It decodes the captured values and arguments as one graph before splitting them. A shared record carries its format, schema, bounds, record ID and buffer reference. A worker validates that descriptor and constructs local accessors. The object exists separately in each isolate, while its fields address the same bytes. Independently received descriptors cannot be deduplicated just by record ID. In a browser without shared memory support the allocation fails. Message-based progress is a separate choice with different visibility rules. [Pass data](../../guide/data/)
 

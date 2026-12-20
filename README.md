@@ -1,10 +1,51 @@
 # <img src="apps/docs/public/favicon.svg" width="36" alt=""> Threadly
 
-**Run CPU-intensive JavaScript and TypeScript in workers.**
+[![CI](https://github.com/yaroslavlky/threadlyjs/actions/workflows/ci.yml/badge.svg)](https://github.com/yaroslavlky/threadlyjs/actions/workflows/ci.yml)
+[![npm next](https://img.shields.io/npm/v/@threadlyjs/core/next)](https://www.npmjs.com/package/@threadlyjs/core)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Call a typed function and await the result while the browser or Node.js main thread handles other work. Threadly handles message routing and worker reuse. The bundler plugin turns inline functions into worker modules. Try the [browser order filter](examples/responsiveness) to compare a main-thread calculation, a Web Worker and Threadly.
+**Run CPU-intensive JavaScript and TypeScript in browser and Node.js workers.** Call a typed function and await its result while the page responds to input or the server handles requests.
 
-**Public alpha · [MIT](LICENSE).** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
+[Try the live order search](https://yaroslavlky.github.io/threadlyjs/) · [Concepts](apps/docs/src/content/docs/getting-started/concepts.md) · [Architecture](apps/docs/src/content/docs/architecture/overview.md) · [Документация](https://yaroslavlky.github.io/threadlyjs/ru/)
+
+```ts
+import { thread, shutdown } from '@threadlyjs/core'
+
+const square = thread((n: number) => n * n)
+try {
+  console.log(await square(12)) // 144
+} finally {
+  await shutdown()
+}
+```
+
+The [build plugin](#quick-start) generates the worker module and routes replies to the right promise. A [registered worker](apps/docs/src/content/docs/getting-started/registered-workers.md) works without the transform.
+
+- **Limit concurrency.** Reuse workers and bound the queue. Cancel outdated jobs and set deadlines that include waiting time.
+- **Choose who owns the bytes.** Clone arguments, transfer large buffers or share a record across workers.
+- **Keep application code typed.** Use the same task signature in a browser UI and a Node.js service. Unsupported captures produce build diagnostics.
+
+**Public alpha.** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
+
+## When to use Threadly
+
+| Tool                                                   | A good fit when you want to…                                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Native workers                                         | Control the protocol, worker entry points and lifetime directly.                                                |
+| [Comlink](https://github.com/GoogleChromeLabs/comlink) | Expose a browser worker object through a proxy.                                                                 |
+| [Piscina](https://piscinajs.dev/)                      | Manage a pool of Node.js workers with a configurable queue.                                                     |
+| Threadly                                               | Move functions to workers across browser and Node builds with bounded scheduling and explicit memory ownership. |
+
+For a single browser request, compare [the message handlers and the typed call](apps/docs/src/content/docs/integrations/vite.md#compare-the-worker-interfaces). For a real workload, the [documentation preview benchmark](apps/docs/src/content/docs/guide/performance.md#nodejs) highlighted 644 modules while serving an HTTP request.
+
+| Implementation      | Preview during build | Full build | Adapter lines |
+| ------------------- | -------------------: | ---------: | ------------: |
+| Main thread         |             320.6 ms |   317.8 ms |             4 |
+| Node worker_threads |               1.8 ms |   119.8 ms |            29 |
+| Threadly            |               2.9 ms |   133.9 ms |             8 |
+| Piscina             |               2.3 ms |   141.6 ms |            11 |
+
+Medians from 12 rounds on one Linux VM with Node.js 24 and four workers per pool. The client made one request at the start of each build. Counts exclude build configuration and generated code. For small jobs, startup and cloning can dominate. [Raw measurements](benchmarks/results/0699a03.json) · [Reproduce the comparison](benchmarks/README.md#application-workloads)
 
 ## Quick start
 

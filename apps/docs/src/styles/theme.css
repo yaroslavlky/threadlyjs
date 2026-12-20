@@ -66,3 +66,20 @@ h3 {
     animation: none !important;
   }
 }
+
+.sl-markdown-content table {
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+.sl-markdown-content th {
+  color: #c4f3df;
+  background: #141d1b;
+}
+.sl-markdown-content :is(td, th) {
+  padding: 0.7rem 0.8rem;
+  vertical-align: top;
+}
+.sl-markdown-content td:first-child code {
+  color: #c4f3df;
+  overflow-wrap: anywhere;
+}

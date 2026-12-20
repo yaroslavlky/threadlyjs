@@ -1,8 +1,8 @@
 ---
-title: Run heavy JavaScript in a worker
-description: Move CPU-intensive functions into browser or Node.js workers. Call a typed function and await its result without writing worker files or message handlers.
+title: Keep the main thread responsive
+description: Run CPU-intensive JavaScript and TypeScript in workers while the browser responds to input or your Node.js server handles requests.
 template: splash
 hero:
-  title: Run heavy JavaScript in a worker
+  title: Keep the main thread responsive
 pagefind: false
 ---
