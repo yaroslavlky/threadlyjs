@@ -49,3 +49,17 @@ test('repeated pool lifetimes release transferred payloads, connections and subs
     timeout: 30000,
   })
 }, 35000)
+
+test.each([false, true])(
+  'mixed workload drains with pipeline=%s',
+  async (pipeline) => {
+    const args = ['benchmarks/stress.mjs']
+    if (pipeline) args.push('--pipeline')
+    const { stdout } = await promisify(execFile)(process.execPath, args, {
+      env: { ...process.env, THREADLY_STRESS_JOBS: '128' },
+      timeout: 15000,
+    })
+    expect(JSON.parse(stdout)).toMatchObject({ pipeline, count: 128, cancelled: 64, crashes: 1 })
+  },
+  20000,
+)
