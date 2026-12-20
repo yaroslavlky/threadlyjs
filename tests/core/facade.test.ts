@@ -5,6 +5,7 @@ import {
   mutex,
   entry,
   thread,
+  ThreadlyError,
   pool,
   bindTask,
   shutdown,
@@ -19,7 +20,8 @@ afterEach(shutdown)
 
 test('explicit module entries preserve signatures and work without a plugin', async () => {
   const add = thread(entry<(a: number, b: number) => number>(source, 'add'))
-  expectTypeOf(add).toEqualTypeOf<(a: number, b: number) => Promise<number>>()
+  expectTypeOf(add).parameters.toEqualTypeOf<[number, number]>()
+  expectTypeOf(add).returns.toEqualTypeOf<Promise<number>>()
   expect(await add(10, 20)).toBe(30)
   expect(() => entry(source, 1 as unknown as string)).toThrow('task name')
   expect(() => thread((x: number) => x * 2)).toThrow('compiler')
@@ -33,6 +35,45 @@ test('explicit module entries preserve signatures and work without a plugin', as
     const result = workers.run(echo, [bytes], { transfer: [bytes.buffer] })
     expect(bytes.byteLength).toBe(0)
     expect(await result).toEqual(Uint8Array.of(9))
+  } finally {
+    await workers.close()
+  }
+})
+
+test('a task runs on either pool with its original signature and ownership rules', async () => {
+  const echo = thread(entry<(data: Uint8Array) => Promise<Uint8Array>>(source, 'echo'))
+  const workers = pool({ size: 1 })
+  try {
+    const bytes = Uint8Array.of(9)
+    const first = echo.run([bytes], { transfer: [bytes.buffer] })
+    expectTypeOf(first).toEqualTypeOf<Promise<Uint8Array>>()
+    expect(bytes.byteLength).toBe(0)
+    const result = await first
+    const second = workers.run(echo, [result], { timeoutMs: 5000 })
+    expectTypeOf(second).toEqualTypeOf<Promise<Uint8Array>>()
+    await shutdown()
+    expect(await second).toEqual(Uint8Array.of(9))
+    expect(result.byteLength).toBe(1)
+    await expect(echo.run([result], { signal: AbortSignal.abort('stop') })).rejects.toBe('stop')
+    await workers.close()
+    const closed = workers.run(echo, [result])
+    await expect(closed).rejects.toBeInstanceOf(ThreadlyError)
+    await expect(closed).rejects.toMatchObject({ code: 'POOL_CLOSED' })
+    await expect(echo(result)).resolves.toEqual(result)
+  } finally {
+    await workers.close()
+  }
+})
+
+test('a generated task keeps its captured snapshot across pools', async () => {
+  const input = { count: 0 }
+  const task = bindTask(generated, 'snapshot', [input])
+  input.count = 10
+  const workers = pool({ size: 1 })
+  try {
+    expect(await task.run([])).toBe(1)
+    expect(await workers.run(task, [])).toBe(1)
+    expect(await workers.run(task, [])).toBe(1)
   } finally {
     await workers.close()
   }
@@ -167,4 +208,19 @@ test('registered tasks observe cancellation and finish cleanup', async () => {
   } finally {
     await workers.close(0)
   }
+})
+
+test('task.run forwards a deadline and an active abort to the default pool', async () => {
+  const state = shared({ started: false, stopped: false })
+  const pause = thread(entry<(input: typeof state) => Promise<void>>(source, 'cooperative'))
+  const controller = new AbortController()
+  const call = pause.run([state], { signal: controller.signal })
+  await expect.poll(() => state.started).toBe(true)
+  controller.abort('replaced')
+  await expect(call).rejects.toBe('replaced')
+  await shutdown()
+  expect(state.stopped).toBe(true)
+  await expect(pause.run([state], { timeoutMs: 10 })).rejects.toMatchObject({
+    name: 'TimeoutError',
+  })
 })

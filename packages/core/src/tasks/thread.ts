@@ -1,16 +1,26 @@
 import type { WorkerSource } from '@threadlyjs/runtime'
+import type { RunOptions } from '@threadlyjs/scheduler'
 import { snapshotCaptures } from '../worker/codec.js'
 import { entry, taskCaptures, type Callable, type Entry } from './entry.js'
 import { pool, type Pool } from './pool.js'
 
-/** A worker call with the original parameter list and a promise for the resolved result. */
-export type Task<F extends Callable> = (...args: Parameters<F>) => Promise<Awaited<ReturnType<F>>>
+/** A worker function bound to its entry and the captures taken at definition time. */
+export interface Task<F extends Callable> {
+  /** Call the task on the default pool. */
+  (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
+  /** Use the default pool with per-call cancellation, timeout or ownership transfer. */
+  run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
+  /** The underlying worker registration. Pass the task itself to an explicit pool. */
+  readonly entry: Entry<F>
+}
 
 let defaultPool: Pool | undefined
 let defaultPoolClosing: Promise<void> | undefined
 
 /**
- * Bind a task to the default pool. Inline functions require the Threadly compiler.
+ * Create a task that uses the default pool when called directly.
+ * Pass it to Pool.run to choose a different pool for a single call.
+ * Inline functions require the Threadly compiler.
  * Use {@link entry} for a registered task. Arguments are cloned on submission.
  * Pass shared handles directly to preserve shared storage.
  *
@@ -18,7 +28,7 @@ let defaultPoolClosing: Promise<void> | undefined
  * ```ts
  * const square = thread((n: number) => n * n)
  * try {
- *   await square(6)
+ *   await square.run([6], { timeoutMs: 2000 })
  * } finally {
  *   await shutdown()
  * }
@@ -31,10 +41,12 @@ export function thread<F extends Callable>(task: Entry<F> | F): Task<F> {
     )
   }
 
-  return (...args) => {
+  const run = (args: Parameters<F>, options?: RunOptions) => {
     defaultPool ??= pool()
-    return defaultPool.run(task, args)
+    return defaultPool.run(task, args, options)
   }
+
+  return Object.assign((...args: Parameters<F>) => run(args), { run, entry: task })
 }
 
 /**

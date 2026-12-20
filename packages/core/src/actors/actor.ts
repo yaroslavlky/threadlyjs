@@ -13,7 +13,7 @@ type RemoteMethod<T, K extends keyof T> = T[K] extends (...args: infer Args) => 
   ? (...args: Args) => Promise<Awaited<Result>>
   : never
 
-/** Asynchronous methods of a single worker-owned instance. Only registered methods are callable. */
+/** Asynchronous methods of a single worker-owned instance. Only registered methods are callable. @experimental */
 export type Remote<T> = {
   readonly [K in keyof T as MethodName<T, K>]: RemoteMethod<T, K>
 } & {
@@ -25,6 +25,7 @@ export type Remote<T> = {
  * Construct one instance in a dedicated worker. Calls run in submission order.
  * The mailbox accepts up to 64 calls including the active call. Worker loss
  * invalidates the handle. Inline classes require the compiler.
+ * @experimental
  *
  * @example
  * ```ts
@@ -66,7 +67,7 @@ function parseActorMethods(names: unknown) {
   return methods
 }
 
-/** Each handle owns a dedicated worker. Worker loss invalidates the handle. */
+/** Compiler binding for a worker-owned actor. Worker loss invalidates the handle. @experimental */
 export async function bindActor(
   source: WorkerSource,
   key: string,

@@ -7,7 +7,7 @@ import type { Plugin as RolldownPlugin } from 'rolldown'
 import type { Plugin as RollupPlugin } from 'rollup'
 import { createUnplugin } from 'unplugin'
 import type { UnpluginOptions } from 'unplugin'
-import type { Plugin as VitePlugin } from 'vite'
+import type { Connect, Plugin as VitePlugin } from 'vite'
 import type { WebpackPluginInstance } from 'webpack'
 import type { ViteOptions } from './adapters/vite.js'
 import { esbuildWorkerUrl, setupEsbuild, type WorkerEntry } from './workers/esbuild.js'
@@ -22,9 +22,14 @@ type ChunkContext = WatchContext & {
   emitFile(chunk: { type: 'chunk'; id: string; name: string }): string
 }
 
-const isolationHeaders = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
+// Vite can answer a conditional worker request with 304 before applying static headers.
+// WebKit checks COEP again on that response when a pool starts another worker.
+function enableIsolation({ middlewares }: { middlewares: Connect.Server }) {
+  middlewares.use((_request, response, next) => {
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+    response.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+    next()
+  })
 }
 
 /** Bundler-specific factories for the same worker extraction plugin. */
@@ -146,11 +151,13 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
   if (vite) {
     plugin.load = loadWorker
     plugin.vite = {
+      ...(options?.crossOriginIsolation === true && {
+        configureServer: enableIsolation,
+        configurePreviewServer: enableIsolation,
+      }),
       config(config) {
         const userPlugins = config.worker?.plugins
-        const headers = options?.crossOriginIsolation === true ? isolationHeaders : undefined
         return {
-          ...(headers && { server: { headers }, preview: { headers } }),
           worker: {
             format: config.worker?.format ?? 'es',
             plugins: () => [...(userPlugins?.() ?? []), viteWorkerPlugin()],

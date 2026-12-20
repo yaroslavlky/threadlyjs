@@ -21,6 +21,7 @@ type ArraySchema = {
 /**
  * A tree of records, bounded arrays and scalar fields. Use `bool`, `i32`,
  * `i64`, `f32`, `f64` or a UTF-8 field with a byte capacity.
+ * @experimental
  */
 export type FixedSchema = { readonly [name: string]: FixedSchema | ScalarSchema | ArraySchema }
 
@@ -62,7 +63,7 @@ type FixedValue<S> = S extends ScalarSchema
 declare const fixedBrand: unique symbol
 export type FixedBrand = { readonly [fixedBrand]: true }
 
-/** A typed view with writable scalar fields and stable nested record and array views. */
+/** A typed view with writable scalar fields and stable nested record and array views. @experimental */
 export type Fixed<S extends FixedSchema> = FixedRecord<S> & FixedBrand
 
 interface BaseLayout {

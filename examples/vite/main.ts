@@ -4,7 +4,7 @@ const add = thread((a: number, b: number) => a + b)
 const fib = thread(function fibonacci(n: number): number {
   return n <= 1 ? n : fibonacci(n - 1) + fibonacci(n - 2)
 })
-const sum = await add(10, 20)
+const sum = await add.run([10, 20], { timeoutMs: 10000 })
 const sequence = await Promise.all([fib(10), fib(11), fib(12)])
 const counter = await actor(
   class Counter {

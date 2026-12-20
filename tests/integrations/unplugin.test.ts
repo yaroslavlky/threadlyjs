@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer as createHttpServer } from 'node:http'
 import { join } from 'node:path'
@@ -40,6 +41,47 @@ interface App {
 }
 
 describe('@threadlyjs/unplugin', () => {
+  it('maps a thrown esbuild worker error to its original TypeScript line', async () => {
+    const fixture = await project(
+      'ts',
+      `import { thread, shutdown } from '@threadlyjs/core'
+const check = thread((value: number) => {
+  if (value < 0) throw new RangeError('negative')
+  return value
+})
+try {
+  await check.run([-1])
+} catch (error) {
+  console.log(error.stack)
+} finally {
+  await shutdown()
+}
+`,
+    )
+    try {
+      await buildEsbuild({
+        entryPoints: [fixture.entry],
+        external: ['@threadlyjs/core'],
+        plugins: [threadly.esbuild()],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        sourcemap: true,
+        outdir: join(fixture.root, 'out'),
+        outExtension: { '.js': '.mjs' },
+      })
+      const stack = execFileSync(process.execPath, ['--enable-source-maps', 'out/app.mjs'], {
+        cwd: fixture.root,
+        encoding: 'utf8',
+        timeout: 10000,
+      })
+      expect(stack).toMatch(/RangeError: negative\s+at worker app\.ts:3:\d+/)
+      expect(stack).not.toContain(fixture.root)
+    } finally {
+      await fixture.remove()
+    }
+  })
+
   it('builds a Vite worker asset and maps both output files back to TypeScript', async () => {
     const fixture = await project('ts', viteSource)
     try {

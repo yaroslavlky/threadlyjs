@@ -33,7 +33,7 @@ test('RPC survives handler errors and uncloneable results', async () => {
     ok: async (value) => value,
   })
   try {
-    await expect(client.run('constructor', 0)).rejects.toThrow('Unknown task')
+    await expect(client.run('constructor', 0)).rejects.toMatchObject({ code: 'UNKNOWN_TASK' })
     await expect(client.run('fail', 0)).rejects.toMatchObject({
       name: 'RangeError',
       message: 'range',
@@ -86,7 +86,7 @@ test('an invalid worker stack frame fails the connection', async () => {
       frames: ['/private/project/task.ts:5:9'],
     })
 
-    await expect(pending).rejects.toThrow('protocol')
+    await expect(pending).rejects.toMatchObject({ code: 'INVALID_PROTOCOL' })
     expect(failure).toHaveBeenCalledOnce()
   } finally {
     await client.close()
@@ -121,11 +121,27 @@ test('a stale response cannot complete a later call', async () => {
   await worker.terminate()
 })
 
+test('a direct connection distinguishes a busy worker from a closed one', async () => {
+  const [host, worker] = pair()
+  const client = new Connection(host, vi.fn())
+  try {
+    worker.post({ type: 'ready', version: 1, keys: ['run'] })
+    const active = client.run('run', null)
+    await expect(client.run('run', null)).rejects.toMatchObject({ code: 'WORKER_BUSY' })
+    const closed = expect(active).rejects.toMatchObject({ code: 'WORKER_CLOSED' })
+    await client.close()
+    await closed
+  } finally {
+    await client.close()
+    await worker.terminate()
+  }
+})
+
 test('startup timeout settles a pending call and unsubscribes', async () => {
   const [host, worker] = pair()
   const unsubscribe = vi.fn()
   const client = new Connection({ ...host, listen: () => unsubscribe }, vi.fn(), 5)
-  await expect(client.run('never', 1)).rejects.toThrow('startup timed out')
+  await expect(client.run('never', 1)).rejects.toMatchObject({ code: 'STARTUP_TIMEOUT' })
   expect(unsubscribe).toHaveBeenCalledOnce()
   await worker.terminate()
 })

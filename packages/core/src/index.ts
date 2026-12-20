@@ -1,4 +1,10 @@
-export type { PoolOptions, RunOptions } from '@threadlyjs/scheduler'
+export {
+  ThreadlyError,
+  type ThreadlyErrorCode,
+  type PoolOptions,
+  type PoolStats,
+  type RunOptions,
+} from '@threadlyjs/scheduler'
 export { capabilities, type WorkerSource } from '@threadlyjs/runtime'
 export {
   atomic,

@@ -6,7 +6,12 @@ Run a registered function in the default pool. With the compiler, pass an inline
 
 ```ts
 type Callable = (...args: never[]) => unknown
-type Task<F extends Callable> = (...args: Parameters<F>) => Promise<Awaited<ReturnType<F>>>
+
+interface Task<F extends Callable> {
+  (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
+  run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
+  readonly entry: Entry<F>
+}
 
 function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 ```
@@ -19,19 +24,25 @@ A named recursive function can call itself in the same worker. Scheduling a sepa
 
 ## Errors and cancellation
 
-Calling `thread(fn)` without the transform throws `TypeError` synchronously. A call to the returned function rejects on invalid data, a full queue, a worker exception or worker loss. Worker exceptions are reconstructed as `Error` with the original name and message. To supply an abort signal, deadline or transfer list, use [pool.run()](../pool/) with a registered entry. Use [shutdown()](../shutdown/) to close the default pool.
+Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).
 
 ## Example
 
-The compiler turns the callback below into a worker entry. See the [bundler quick start](../../getting-started/quick-start/) for a runnable project.
+Since `0.1.0-alpha.1`, tasks expose a `run` method and the underlying `entry`. Both `sum(bytes)` and `sum.run([bytes], options)` use the default pool. Calling `workers.run(sum, [bytes], options)` selects a different queue. All three use the same capture snapshot. Run this with the [bundler setup](../../getting-started/quick-start/). The transferred buffer has zero length on the host.
 
-```ts
-import { shutdown, thread } from '@threadlyjs/core'
+```ts title="task.ts"
+import { pool, shutdown, thread } from '@threadlyjs/core'
 
-const double = thread((value: number) => value * 2)
+const offset = 1
+const sum = thread((bytes: Uint8Array) => bytes.reduce((n, byte) => n + byte, offset))
+const workers = pool({ size: 1 })
 try {
-  console.log(await double(4)) // 8
+  const bytes = Uint8Array.of(3, 5)
+  console.log(await sum(bytes)) // 9
+  console.log(await sum.run([bytes], { timeoutMs: 2000 })) // 9
+  console.log(await workers.run(sum, [bytes], { transfer: [bytes.buffer] })) // 9
+  console.log(bytes.byteLength) // 0
 } finally {
-  await shutdown()
+  await Promise.all([workers.close(), shutdown()])
 }
 ```

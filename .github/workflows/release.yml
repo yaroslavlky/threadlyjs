@@ -2,6 +2,16 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Verify archives or publish to the selected npm dist-tag
+        type: choice
+        required: true
+        default: verify
+        options:
+          - verify
+          - next
+          - latest
 
 permissions:
   contents: read
@@ -15,6 +25,7 @@ jobs:
 
   publish:
     needs: verify
+    if: inputs.channel == 'next' || inputs.channel == 'latest'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,16 +37,27 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: npm-packages
-      - name: Publish the alpha to npm
+      - name: Publish verified archives to npm
+        env:
+          CHANNEL: ${{ inputs.channel }}
         shell: bash
         run: |
           version=$(tar -xOf threadlyjs-core-*.tgz package/package.json | jq -r .version)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          case "$CHANNEL" in
+            next) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]] ;;
+            latest) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ;;
+            *) exit 1 ;;
+          esac
+          for package in scheduler memory runtime core compiler react unplugin; do
+            tar -xOf "threadlyjs-$package-$version.tgz" package/package.json |
+              jq -e --arg name "@threadlyjs/$package" --arg version "$version" --arg tag "$CHANNEL" \
+                '.name == $name and .version == $version and .publishConfig.tag == $tag'
+          done
           for package in scheduler memory runtime core compiler react unplugin; do
             archive="threadlyjs-$package-$version.tgz"
             status=$(curl -sS -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/@threadlyjs%2f$package/$version")
             case "$status" in
-              404) npm publish "./$archive" --tag next --access public --provenance ;;
+              404) npm publish "./$archive" --tag "$CHANNEL" --access public --provenance ;;
               200)
                 integrity="sha512-$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)"
                 jq -e --arg integrity "$integrity" '.dist.integrity == $integrity' metadata.json

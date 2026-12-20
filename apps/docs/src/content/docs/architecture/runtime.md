@@ -5,6 +5,8 @@ description: How Threadly bounds a pool, starts and reuses workers, and handles 
 
 A scheduler slot represents capacity for one worker. It can be empty, hold a reusable connection, serve one request or wait for termination. A slot in termination still counts against capacity, so repeated cancellation cannot spawn an unbounded number of workers.
 
+Both `task(...args)` and `task.run(args, options)` submit the same registration to the default pool. Calling `workers.run(task, args, options)` reads the task’s `entry` and chooses the queue owned by `workers`. The capture snapshot is keyed by the registration. Switching pools preserves those captures, while the selected pool owns the queue, timers and connections. This is why `shutdown()` leaves explicit pools running.
+
 ## Admission and backpressure
 
 For a pool with `size: 2` and `maxQueue: 1`, two requests can reserve slots and a third can wait with its input already snapshotted. A fourth outstanding submission rejects with `Worker queue is full` before the scheduler clones or transfers its input. The limit bounds the number of retained snapshots. A large value can still occupy a lot of memory, so a queue limit is separate from a byte budget.

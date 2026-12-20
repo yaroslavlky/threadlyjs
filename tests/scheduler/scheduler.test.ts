@@ -20,7 +20,11 @@ describe('admission and ownership', () => {
     const pool = makePool(2, 0)
     const jobs = [pool.run(source, 'wait', 20), pool.run(source, 'wait', 20)]
     const buffer = new ArrayBuffer(1)
-    await expect(pool.run(source, 'echo', buffer, { transfer: [buffer] })).rejects.toThrow('full')
+    const full = pool.run(source, 'echo', buffer, { transfer: [buffer] })
+    await expect(full).rejects.toMatchObject({
+      code: 'QUEUE_FULL',
+      message: 'Worker queue is full',
+    })
     expect(buffer.byteLength).toBe(1)
     const ids = new Set(await Promise.all(jobs))
     expect(ids.size).toBe(2)
@@ -84,6 +88,7 @@ describe('admission and ownership', () => {
     controller.abort()
     const buffer = new ArrayBuffer(4)
     try {
+      expect(pool.stats()).toEqual({ queued: 0, active: 0, workers: 0, retiring: 1 })
       await expect(first).rejects.toMatchObject({ name: 'AbortError' })
       await expect(pool.run(source, 'echo', buffer, { transfer: [buffer] })).rejects.toThrow('full')
       expect(buffer.byteLength).toBe(4)
@@ -150,7 +155,10 @@ describe('worker retirement and recovery', () => {
     const count = new SharedArrayBuffer(4)
     const fail = pool.run(source, 'crash', count)
     const next = pool.run(source, 'id', null)
-    await expect(fail).rejects.toThrow('exited')
+    await expect(fail).rejects.toMatchObject({
+      code: 'WORKER_FAILED',
+      message: expect.stringContaining('exited'),
+    })
     await expect(next).resolves.toBeTypeOf('number')
     expect(new Int32Array(count)[0]).toBe(1)
   })
@@ -174,7 +182,7 @@ describe('worker retirement and recovery', () => {
     ])
     expect(results[3]).toMatchObject({
       status: 'rejected',
-      reason: { message: 'Worker recovery budget exhausted' },
+      reason: { code: 'RECOVERY_EXHAUSTED', message: 'Worker recovery budget exhausted' },
     })
     expect(results[4]).toEqual({ status: 'fulfilled', value: 42 })
   })
@@ -196,7 +204,7 @@ describe('shutdown', () => {
     const pool = makePool()
     const work = pool.run(source, 'block', null)
     const closed = pool.close(10)
-    await expect(work).rejects.toThrow('shutdown')
+    await expect(work).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' })
     await closed
   })
 

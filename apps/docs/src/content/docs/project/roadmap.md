@@ -17,4 +17,6 @@ Actors use dedicated workers and serialized mailboxes. Fixed schemas extend reco
 
 The heap experiment exposed a lifetime problem. Queued work can outlive a referenced block. Generation checks detect stale access but cannot retain the data. A public dynamic heap needs a solution for queued ownership, reclamation and worker loss.
 
-Before a stable release, review the public types, test more browser engines and verify the release workflow on GitHub Actions.
+Version `0.1.0-alpha.1` adds [task controls](../../api/thread/) and [pool diagnostics](../../api/pool/). Declaration tests track application exports, experimental types and compiler bindings. Generated modules use `bindTask`, `bindActor` and `expose`. Upgrade the compiler and library together.
+
+Before `0.1.0`, exercise alpha publishing through GitHub Actions, collect feedback on cancellation and error codes, then freeze the release candidate's public contract. Before `1.0.0`, verify backward compatibility through upgrades in consuming applications.

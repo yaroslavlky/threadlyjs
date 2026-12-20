@@ -1,4 +1,5 @@
 import { Connection } from '../rpc/connection.js'
+import { ThreadlyError } from '../errors.js'
 import type { Transport } from '../transport.js'
 import { snapshot } from './snapshot.js'
 
@@ -37,6 +38,18 @@ export interface PoolOptions {
    * @defaultValue 1000
    */
   idleMs?: number
+}
+
+/** Point-in-time scheduler counts. Sampling does not start or retain workers. */
+export interface PoolStats {
+  /** Jobs assigned to slots, including startup and cooperative cancellation. */
+  readonly active: number
+  /** Jobs waiting for a slot. */
+  readonly queued: number
+  /** Open worker connections, including idle workers and startup. */
+  readonly workers: number
+  /** Slots awaiting termination or recovery backoff. */
+  readonly retiring: number
 }
 
 type Job<S> = {
@@ -112,6 +125,19 @@ export class Scheduler<S> {
     this.idleMs = validateLimit(options.idleMs ?? 1000, 0, maxTimerDelayMs, 'idle timeout')
   }
 
+  /** Read the current slot and queue counts without retaining job payloads. */
+  stats(): PoolStats {
+    let active = 0
+    let workers = 0
+    let retiring = 0
+    for (const slot of this.slots) {
+      if (slot.job) active++
+      if (slot.connection) workers++
+      if (slot.retiring) retiring++
+    }
+    return { active, queued: this.queue.length, workers, retiring }
+  }
+
   /**
    * Snapshot the input and queue one call to the named handler.
    * Rejects if the scheduler is closing or full. A cancelled worker has 50 ms
@@ -124,7 +150,7 @@ export class Scheduler<S> {
     { signal, timeoutMs, transfer = [] }: RunOptions = {},
   ): Promise<unknown> {
     if (this.closing) {
-      throw new Error('Pool is closed')
+      throw new ThreadlyError('POOL_CLOSED', 'Pool is closed')
     }
 
     signal?.throwIfAborted()
@@ -134,7 +160,7 @@ export class Scheduler<S> {
 
     const occupied = this.slots.filter((slot) => !isAvailable(slot)).length
     if (occupied + this.queue.length + this.pendingSnapshots >= this.capacity) {
-      throw new Error('Worker queue is full')
+      throw new ThreadlyError('QUEUE_FULL', 'Worker queue is full')
     }
 
     const startedAt = Date.now()
@@ -149,7 +175,7 @@ export class Scheduler<S> {
     }
 
     if (this.closing) {
-      throw new Error('Pool is closed')
+      throw new ThreadlyError('POOL_CLOSED', 'Pool is closed')
     }
 
     signal?.throwIfAborted()
@@ -283,7 +309,7 @@ export class Scheduler<S> {
     slot.retiring = Promise.resolve(closed)
       .then(async () => {
         if (slot.failures >= maxRecoveryFailures) {
-          const error = new Error('Worker recovery budget exhausted')
+          const error = new ThreadlyError('RECOVERY_EXHAUSTED', 'Worker recovery budget exhausted')
           for (const job of this.queue.filter((job) => job.source === source)) {
             this.queue.splice(this.queue.indexOf(job), 1)
             job.cleanup()
@@ -322,7 +348,7 @@ export class Scheduler<S> {
     this.closing = Promise.withResolvers<void>()
 
     this.deadline = setTimeout(() => {
-      const error = new Error('Pool shutdown timed out')
+      const error = new ThreadlyError('SHUTDOWN_TIMEOUT', 'Pool shutdown timed out')
       for (const job of [...this.queue]) {
         this.cancel(job, error)
       }

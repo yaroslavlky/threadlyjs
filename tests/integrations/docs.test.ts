@@ -57,7 +57,12 @@ test.each(['en', 'ru'])(
       run('build.mjs')
       expect(run('dist/main.mjs')).toBe('3700')
 
-      copyFileSync(task, join(root, 'orders.threadly.ts'))
+      writeExamples('api/thread')
+      copyFileSync(join(root, 'task.ts'), task)
+      run('build.mjs')
+      expect(run('dist/main.mjs')).toBe('9\n9\n9\n0')
+
+      copyFileSync(join(root, 'main.ts'), join(root, 'orders.threadly.ts'))
       expect(run('--import', '@threadlyjs/compiler/register', 'orders.threadly.ts')).toBe('3700')
       run(resolve('packages/compiler/dist/cli.mjs'), 'orders.threadly.ts')
       expect(run('--enable-source-maps', 'orders.threadly.ts.threadly-host.mjs')).toBe('3700')

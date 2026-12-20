@@ -1,21 +1,26 @@
-import { Scheduler, type PoolOptions, type RunOptions } from '@threadlyjs/scheduler'
+import { Scheduler, type PoolOptions, type PoolStats, type RunOptions } from '@threadlyjs/scheduler'
 import { capabilities, createTransport } from '@threadlyjs/runtime'
 import { pack, unpackResult } from '../worker/codec.js'
 import { taskCaptures, type Callable, type Entry } from './entry.js'
+import type { Task } from './thread.js'
 
 type PoolSource = string | (() => Worker)
 
 /** A bounded group of reusable workers owned by the caller. */
 export type Pool = {
   /**
-   * Submit a registered task. The result rejects on failure, cancellation or a full queue.
+   * Submit an entry or a task returned by thread(). The result rejects on failure,
+   * cancellation or a full queue.
    * Transferable buffers move at submission, including when the task has to wait.
    */
   run<F extends Callable>(
-    task: Entry<F>,
+    task: Entry<F> | Task<F>,
     args: Parameters<F>,
     options?: RunOptions,
   ): Promise<Awaited<ReturnType<F>>>
+
+  /** Snapshot of worker and queue occupancy at the time of the call. */
+  stats(): PoolStats
 
   /**
    * Stop accepting work and drain queued calls. Remaining calls are cancelled
@@ -49,12 +54,14 @@ export function pool(options: PoolOptions = {}): Pool {
 
   return {
     async run<F extends Callable>(
-      task: Entry<F>,
+      task: Entry<F> | Task<F>,
       args: Parameters<F>,
       options?: RunOptions,
     ): Promise<Awaited<ReturnType<F>>> {
-      const { source, key } = task
-      const captures = taskCaptures.get(task) ?? []
+      const registration = typeof task === 'function' ? task.entry : task
+      if (!registration) throw new TypeError('Expected an entry() or thread() task')
+      const { source, key } = registration
+      const captures = taskCaptures.get(registration) ?? []
       const input = { count: captures.length, values: [...captures, ...pack(args)] }
 
       const result = await scheduler.run(
@@ -67,6 +74,7 @@ export function pool(options: PoolOptions = {}): Pool {
       return unpackResult(result, input.values) as Awaited<ReturnType<F>>
     },
 
+    stats: () => scheduler.stats(),
     close: (timeoutMs?: number) => scheduler.close(timeoutMs),
   }
 }

@@ -3,16 +3,17 @@ title: Requirements
 description: Check module worker support, browser isolation and headers for shared memory.
 ---
 
-For local development use Node.js 24.18.1 or newer and pnpm 12.25.1. These are repository tool versions. Use Chrome stable for the Playwright suite.
+For local development use Node.js 24.18.1 or newer and pnpm 12.25.1. These are repository tool versions. Use Chrome stable and run `pnpm exec playwright install --with-deps firefox webkit` for the additional engines.
 
 ## Coverage by host
 
-| Environment   | Exercised in repository checks                                             | Scope                                                                                          |
-| ------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Node.js 24    | Loader and CLI, registered workers, pools, actors, cancellation and memory | Full examples with ESM and erasable TypeScript                                                 |
-| Chrome stable | Production Vite and React, worker CSP, transfers and shared memory         | Cross-origin isolation for shared memory. Firefox and Safari are outside the automated matrix. |
-| Bun 1.3.11    | Worker transport contract                                                  | Bun bundling remains an experiment for a Node output target.                                   |
-| Deno 2.9.9    | Worker transport contract and worker permissions                           | Transport coverage. The Node loader is specific to Node.js.                                    |
+| Environment        | Exercised in repository checks                                             | Scope                                                             |
+| ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Node.js 24         | Loader and CLI, registered workers, pools, actors, cancellation and memory | Full examples with ESM and erasable TypeScript                    |
+| Chrome stable      | Production Vite and React, worker CSP, transfers and shared memory         | Cross-origin isolation for shared memory.                         |
+| Firefox and WebKit | Production Vite build, CSP, actor calls and shared memory                  | Both isolated and ordinary pages. WebKit runs through Playwright. |
+| Bun 1.3.11         | Worker transport contract                                                  | Bun bundling remains an experiment for a Node output target.      |
+| Deno 2.9.9         | Worker transport contract and worker permissions                           | Transport coverage. The Node loader is specific to Node.js.       |
 
 ## Alpha and experimental APIs
 

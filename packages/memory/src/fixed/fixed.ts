@@ -14,7 +14,7 @@ const marker = 0x46495831
 const headerBytes = 16
 const maxSchemaBytes = 65_536
 
-/** Cloneable reference to a fixed layout, including its canonical schema. */
+/** Cloneable reference to a fixed layout, including its canonical schema. @experimental */
 export interface FixedDescriptor {
   readonly kind: 'threadly:fixed'
   readonly version: 1
@@ -35,6 +35,7 @@ const views = new WeakMap<object, FixedView>()
  * Allocate a zero-initialized shared record with an immutable layout.
  * Numeric fields use aligned atomic slots. A UTF-8 write can fail if the
  * encoded text exceeds the field capacity or another writer holds the lock.
+ * @experimental
  *
  * @example
  * ```ts
@@ -61,7 +62,7 @@ export function fixed<const S extends FixedSchema>(schema: S): Fixed<S> {
   return wrapFixed(buffer, compiled.layout, offset, canonical) as Fixed<S>
 }
 
-/** Return the descriptor of a root fixed view, or undefined for any other value. */
+/** Return the descriptor of a root fixed view, or undefined for any other value. @experimental */
 export function describeFixed(value: unknown): FixedDescriptor | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   return views.get(value)?.descriptor
@@ -71,7 +72,7 @@ export function fixedVersionWords(value: object): Int32Array<SharedArrayBuffer> 
   return views.get(value)?.words
 }
 
-/** Validate the schema and buffer layout before opening a local view of shared storage. */
+/** Validate the schema and buffer layout before opening a local view of shared storage. @experimental */
 export function restoreFixed(descriptor: FixedDescriptor): object {
   requireSharing()
   if (

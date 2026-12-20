@@ -1,5 +1,12 @@
 # @threadlyjs/unplugin
 
+## 0.1.0-alpha.1
+
+### Patch Changes
+
+- Apply isolation headers before Vite cache validation so WebKit can load the same worker URL in parallel.
+- @threadlyjs/compiler@0.1.0-alpha.1
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes

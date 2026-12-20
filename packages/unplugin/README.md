@@ -39,7 +39,7 @@ export default { plugins: [threadly({ crossOriginIsolation: true })] }
 
 The equivalent root factory is `threadly.vite({ crossOriginIsolation: true })`. The option defaults to false. It leaves unrelated headers alone. Check third-party resources, embeds and sign-in popups when enabling these policies.
 
-A static build cannot set HTTP headers. Configure these on the deployed server or CDN over HTTPS.
+A static build cannot set HTTP headers. Configure these on the deployed server or CDN over HTTPS. Include them on conditional responses (304) for worker assets. WebKit checks the embedding policy again when starting another worker with the same URL.
 
 ```http
 Cross-Origin-Opener-Policy: same-origin

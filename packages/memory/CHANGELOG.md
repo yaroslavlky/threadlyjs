@@ -1,5 +1,11 @@
 # @threadlyjs/memory
 
+## 0.1.0-alpha.1
+
+### Patch Changes
+
+- Mark fixed layouts and their descriptors as experimental in TypeScript declarations.
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes

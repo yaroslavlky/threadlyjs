@@ -8,6 +8,15 @@ serve(parentTransport(), {
   echo: (value) => value,
   id: () => threadId,
   wait: (ms) => delay(ms, threadId),
+  crashAfterWrite(buffer) {
+    const state = new Int32Array(buffer)
+    Atomics.add(state, 0, 1)
+    Atomics.wait(state, 1, 0, 5000)
+    process.exit(1)
+  },
+  increment(buffer) {
+    return Atomics.add(new Int32Array(buffer), 0, 1)
+  },
   crash: (buffer) => {
     if (buffer) Atomics.add(new Int32Array(buffer), 0, 1)
     process.exit(1)

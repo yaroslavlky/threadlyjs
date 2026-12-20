@@ -48,6 +48,12 @@ try {
 
 For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to your build's plugins, emit ESM into an output directory and run the built entry with Node. The same task works there. See the [esbuild configuration](apps/docs/src/content/docs/getting-started/quick-start.md#backend-with-esbuild) or use the [Rollup and Rolldown adapters](apps/docs/src/content/docs/integrations/rollup.md).
 
+## Control a task
+
+Starting with `0.1.0-alpha.1`, call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. A transferred buffer detaches when the scheduler takes ownership, even if the request has to wait.
+
+Try the [photo histogram](examples/exposure) with your own image. It transfers RGBA bytes, runs one analysis at a time and cancels obsolete results when you select another file.
+
 ## Design goals
 
 - Use the same typed task interface in browsers and Node.js.
@@ -72,7 +78,7 @@ For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to y
 
 ## Compatibility
 
-Node.js 24 and Chrome run the end-to-end examples. Browser sharing requires a secure, cross-origin isolated context. Bun and Deno have separate transport tests. See [runtime coverage](packages/runtime) before depending on them. The [shared heap prototype](benchmarks/heap) is isolated from the library.
+Node.js 24 and Chrome run the end-to-end examples. The Vite suite also exercises Firefox and WebKit. Browser sharing requires a secure, cross-origin isolated context. Bun and Deno have separate transport tests. See [runtime coverage](packages/runtime) before depending on them. The [shared heap prototype](benchmarks/heap) is isolated from the library.
 
 ## Local development
 
@@ -80,6 +86,7 @@ Use Node.js 24.18.1 or later and pnpm 12.25.1 from the root manifest.
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm exec playwright install --with-deps firefox webkit
 pnpm build
 pnpm exec vite examples/vite
 pnpm exec vite examples/react

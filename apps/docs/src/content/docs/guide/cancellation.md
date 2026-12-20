@@ -2,7 +2,16 @@
 title: 'Cancel a worker task'
 ---
 
-Use an explicit [pool](../../api/pool/) with a registered entry. Abort obsolete requests, set a deadline that includes time in the queue, and close the pool when the owner stops accepting work.
+Pass `signal` and `timeoutMs` to a task's `run` method. A search box can abort the previous request on each edit. The [photo histogram](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/exposure) cancels the previous analysis when the user selects another image.
+
+```ts
+const controller = new AbortController()
+const result = countOrders.run(['777'], { signal: controller.signal, timeoutMs: 2000 })
+controller.abort(new Error('Superseded'))
+await result.catch((error) => console.log(error.message)) // Superseded
+```
+
+Here `countOrders` comes from the [quick start](../../getting-started/quick-start/). For a separate concurrency limit, submit it to [pool.run()](../../api/pool/). The same controls work with a manually registered worker.
 
 Save the worker and host below in the same Node.js 24 ESM project with `@threadlyjs/core@next`. Run `node main.mjs`. The abort reason is printed even when the worker is still starting.
 
@@ -40,4 +49,4 @@ try {
 
 A queued call is removed. An active call rejects on the host. The worker receives a stop message and can pass its [taskSignal()](../../api/task-signal/) to a cancellable operation, as the timer does above. CPU loops must yield to the worker event loop for that message to arrive. The scheduler retires a worker still busy 50 ms after requesting a stop. A deadline rejects with `DOMException` named `TimeoutError`.
 
-Each call gets its own signal. `parallel(..., { signal })` stops admitting more items. To cancel its active tasks too, pass the same signal to `pool.run()` inside the item callback. Aborting does not return transferred buffers or roll back writes. Retry only when the operation can safely run twice.
+Each call gets its own signal. `parallel(..., { signal })` stops admitting more items. To cancel its active tasks too, pass the same signal to `task.run()` or `pool.run()` inside the item callback. Aborting does not return transferred buffers or roll back writes. Retry only when the operation can safely run twice.

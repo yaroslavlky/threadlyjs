@@ -6,7 +6,12 @@ title: 'thread()'
 
 ```ts
 type Callable = (...args: never[]) => unknown
-type Task<F extends Callable> = (...args: Parameters<F>) => Promise<Awaited<ReturnType<F>>>
+
+interface Task<F extends Callable> {
+  (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
+  run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
+  readonly entry: Entry<F>
+}
 
 function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 ```
@@ -19,19 +24,25 @@ function thread<F extends Callable>(task: Entry<F> | F): Task<F>
 
 ## Ошибки и отмена
 
-Вызов `thread(fn)` без преобразования синхронно выбрасывает `TypeError`. Промис задачи отклоняется при недопустимых данных, заполненной очереди, исключении или потере воркера. Исключения из воркера восстанавливаются как `Error` с исходным именем и сообщением. Для сигнала отмены, дедлайна или списка передачи используйте [pool.run()](../pool/) с зарегистрированным обработчиком. Пул по умолчанию закрывает [shutdown()](../shutdown/).
+Вызов `thread(fn)` без преобразования синхронно выбрасывает `TypeError`. Исключения из воркера приходят как `Error` с исходным именем и сообщением. При отмене промис отклоняется с причиной из `signal.reason`, по дедлайну — с `DOMException` по имени `TimeoutError`. [Коды ошибок пула](../pool/) позволяют распознать переполнение очереди и потерю воркера. Для завершения работы пула по умолчанию вызовите [shutdown()](../shutdown/).
 
 ## Пример
 
-Компилятор извлекает функцию в модуль воркера. Полный пример есть в [быстром старте со сборщиком](../../getting-started/quick-start/).
+С версии `0.1.0-alpha.1` у задачи есть метод `run` и ссылка на регистрацию `entry`. Вызовы `sum(bytes)` и `sum.run([bytes], options)` используют пул по умолчанию. Вызов `workers.run(sum, [bytes], options)` помещает задачу в очередь выбранного пула. Все три используют один и тот же снимок захватов. Настройте [сборщик](../../getting-started/quick-start/) и запустите пример. После передачи буфера его длина равна нулю.
 
-```ts
-import { shutdown, thread } from '@threadlyjs/core'
+```ts title="task.ts"
+import { pool, shutdown, thread } from '@threadlyjs/core'
 
-const double = thread((value: number) => value * 2)
+const offset = 1
+const sum = thread((bytes: Uint8Array) => bytes.reduce((n, byte) => n + byte, offset))
+const workers = pool({ size: 1 })
 try {
-  console.log(await double(4)) // 8
+  const bytes = Uint8Array.of(3, 5)
+  console.log(await sum(bytes)) // 9
+  console.log(await sum.run([bytes], { timeoutMs: 2000 })) // 9
+  console.log(await workers.run(sum, [bytes], { transfer: [bytes.buffer] })) // 9
+  console.log(bytes.byteLength) // 0
 } finally {
-  await shutdown()
+  await Promise.all([workers.close(), shutdown()])
 }
 ```

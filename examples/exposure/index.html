@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Exposure histogram · Threadly</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Exposure histogram</h1>
+      <p>Choose a photo to inspect its shadows and highlights. Processing stays in this tab.</p>
+      <div class="controls">
+        <label for="photo">Choose image</label>
+        <input type="file" id="photo" accept="image/*" />
+        <button disabled>Cancel</button>
+      </div>
+      <p role="status" aria-live="polite"></p>
+      <section hidden>
+        <canvas id="preview" aria-label="Selected image"></canvas>
+        <figure>
+          <canvas
+            id="histogram"
+            width="768"
+            height="240"
+            aria-label="Pixel count by brightness"
+          ></canvas>
+          <figcaption><span>Shadows · 0</span><span>Highlights · 255</span></figcaption>
+        </figure>
+        <output></output>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 import type { Transport } from '../transport.js'
+import { ThreadlyError } from '../errors.js'
 import { deserializeError, isProtocolFrame, version } from './protocol.js'
 
 /**
@@ -26,11 +27,14 @@ export class Connection {
     private onFailure: (error: Error) => void,
     startupMs = 10_000,
   ) {
-    this.startup = setTimeout(() => this.fail(new Error('Worker startup timed out')), startupMs)
+    this.startup = setTimeout(
+      () => this.fail(new ThreadlyError('STARTUP_TIMEOUT', 'Worker startup timed out')),
+      startupMs,
+    )
     this.ready.promise.catch(() => {}) // A worker can exit before the first call.
     this.unsubscribe = port.listen(
       (message) => this.receive(message),
-      (error) => this.fail(error),
+      (error) => this.fail(new ThreadlyError('WORKER_FAILED', error.message, { cause: error })),
     )
   }
 
@@ -84,7 +88,7 @@ export class Connection {
   }
 
   private invalid() {
-    this.fail(new Error('Invalid Threadly worker protocol or response'))
+    this.fail(new ThreadlyError('INVALID_PROTOCOL', 'Invalid Threadly worker protocol or response'))
   }
 
   private fail(error: Error) {
@@ -100,8 +104,8 @@ export class Connection {
   async run(key: string, input: unknown, transfer: ArrayBuffer[] = []): Promise<unknown> {
     await this.ready.promise
     if (this.failure) throw this.failure
-    if (!this.registry?.has(key)) throw new Error('Unknown task: ' + key)
-    if (this.pending) throw new Error('Worker already busy')
+    if (!this.registry?.has(key)) throw new ThreadlyError('UNKNOWN_TASK', 'Unknown task: ' + key)
+    if (this.pending) throw new ThreadlyError('WORKER_BUSY', 'Worker already busy')
 
     const pending = Promise.withResolvers<unknown>()
     this.pending = pending
@@ -128,7 +132,7 @@ export class Connection {
   }
 
   /** Reject outstanding work and terminate the endpoint once, even if called repeatedly. */
-  close(reason = new Error('Worker closed')): Promise<void> {
+  close(reason: Error = new ThreadlyError('WORKER_CLOSED', 'Worker closed')): Promise<void> {
     if (!this.termination) {
       this.failure = reason
       clearTimeout(this.startup)

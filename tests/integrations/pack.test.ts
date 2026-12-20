@@ -51,16 +51,28 @@ register({ add: (a, b) => a + b })
     )
     writeFileSync(
       join(root, 'host.mts'),
-      `import { entry, shutdown, thread } from '@threadlyjs/core'
+      `import { entry, pool, shutdown, thread } from '@threadlyjs/core'
 
 const source = new URL('./worker.mjs', import.meta.url)
 const add = thread(entry<(x: number, y: number) => number>(source, 'add'))
+const workers = pool({ size: 1 })
 
 try {
   const result: number = await add(2, 3)
   if (result !== 5) throw new Error('incorrect result')
+  const controlled: number = await add.run([3, 5], { timeoutMs: 5000 })
+  const custom: number = await workers.run(add, [5, 8])
+  if (controlled !== 8 || custom !== 13) throw new Error('incorrect task binding')
+  if (false) {
+    // @ts-expect-error Both numeric arguments are required.
+    await workers.run(add, [3])
+    // @ts-expect-error Options cannot replace a positional argument.
+    await add.run([1, { timeoutMs: 50 }])
+    // @ts-expect-error A plain function has no worker registration.
+    await workers.run((n: number) => n, [1])
+  }
 } finally {
-  await shutdown()
+  await Promise.all([workers.close(), shutdown()])
 }
 `,
     )

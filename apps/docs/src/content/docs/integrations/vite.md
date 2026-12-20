@@ -64,6 +64,8 @@ The plugin extracts tasks before TypeScript syntax is stripped. Vite resolves wo
 
 A static build cannot serve these headers. Set them on your production server or CDN when using shared memory. Check third-party scripts, frames and authentication popups before enabling the policy.
 
+WebKit checks COEP on `304 Not Modified` responses when starting another worker. If the first call succeeds and a parallel load of the same URL fails with `WORKER_FAILED`, inspect `Cross-Origin-Embedder-Policy` on 304 responses. With isolation enabled, the Vite adapter sets headers before cache validation.
+
 ## Astro
 
 Register the same adapter in `vite.plugins`. A server-rendered component can import a task definition. Invoke it from the client script after mounting. The Astro test uses a custom element and checks that a development reload runs the updated worker code.

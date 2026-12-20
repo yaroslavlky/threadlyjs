@@ -3,6 +3,48 @@ import { dirname, join } from 'node:path'
 import ts from 'typescript'
 import { expect, test } from 'vitest'
 
+// Review new exports before committing to compatibility for application code.
+const application = [
+  'entry',
+  'thread',
+  'taskSignal',
+  'register',
+  'pool',
+  'shutdown',
+  'parallel',
+  'capabilities',
+  'atomic',
+  'shared',
+  'watch',
+  'mutex',
+  'MutexPoisonedError',
+  'ThreadlyError',
+  'Entry',
+  'Task',
+  'Pool',
+  'PoolStats',
+  'PoolOptions',
+  'RunOptions',
+  'ParallelOptions',
+  'WorkerSource',
+  'Shared',
+  'SharedJson',
+  'Mutex',
+  'ThreadlyErrorCode',
+]
+const experimental = [
+  'actor',
+  'Remote',
+  'barrier',
+  'Barrier',
+  'channel',
+  'Channel',
+  'fixed',
+  'Fixed',
+  'FixedSchema',
+]
+const compilerBindings = ['bindTask', 'bindActor', 'expose']
+
 test('public exports retain JSDoc in the built declarations', () => {
   const entries = globSync('packages/*/package.json').flatMap((path) => {
     const manifest = JSON.parse(readFileSync(path, 'utf8'))
@@ -22,9 +64,23 @@ test('public exports retain JSDoc in the built declarations', () => {
     const module = checker.getSymbolAtLocation(file)
     if (!module) throw new Error(`Expected an ESM declaration in ${path}`)
 
-    for (const entry of checker.getExportsOfModule(module)) {
+    const exports = checker.getExportsOfModule(module)
+    const core = path === join('packages', 'core', 'dist', 'index.d.mts')
+    if (core) {
+      expect(exports.map((entry) => entry.name).sort()).toEqual(
+        [...application, ...experimental, ...compilerBindings].sort(),
+      )
+    }
+
+    for (const entry of exports) {
       const symbol = entry.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(entry) : entry
       expect(symbol.getDocumentationComment(checker), `${path} · ${entry.name}`).not.toHaveLength(0)
+      if (core && experimental.includes(entry.name)) {
+        expect(
+          symbol.getJsDocTags(checker).map((tag) => tag.name),
+          entry.name,
+        ).toContain('experimental')
+      }
     }
   }
 })

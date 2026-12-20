@@ -26,7 +26,11 @@ test.each(packages)('%s retains its public ESM package boundary', (folder) => {
     type: 'module',
     license: 'MIT',
     repository: { directory: `packages/${folder}` },
-    publishConfig: { access: 'public', tag: 'next', registry: 'https://registry.npmjs.org/' },
+    publishConfig: {
+      access: 'public',
+      tag: version.includes('-') ? 'next' : 'latest',
+      registry: 'https://registry.npmjs.org/',
+    },
   })
   if (!['compiler', 'unplugin'].includes(folder)) {
     const deps = {
