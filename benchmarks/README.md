@@ -34,3 +34,21 @@ These local timings are sensitive to CPU load and worker startup. Repeat on dedi
 Run `node benchmarks/responsiveness.mjs` after building the workspaces. It builds the order filter in `examples/responsiveness`, serves it on loopback and drives all three modes in Chrome. It checks the match count, rotates the order of the modes, discards one warm-up per mode and prints 20 raw frame-gap and result timings per mode by default. Override with `THREADLY_BENCH_SAMPLES`. This runner also accepts `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
 
 The [performance guide](../apps/docs/src/content/docs/guide/performance.md) reports a local run and describes the timer boundaries. The runtime suite's `round-trip` case uses sequential no-op calls to one warm worker. Its `noop` batches still measure latency under contention.
+
+## Application workloads
+
+Run from the repository root after `pnpm install --frozen-lockfile` and `pnpm build`. The two commands use the same [main thread](workloads/main.mjs), [worker_threads](workloads/native.mjs), [Threadly](workloads/build.threadly.mjs) and [Piscina](workloads/piscina.mjs) adapters.
+
+```sh
+node --import @threadlyjs/compiler/register benchmarks/workloads/run.mjs preview > preview.json
+node --import @threadlyjs/compiler/register benchmarks/workloads/run.mjs svg > svg.json
+```
+
+- **preview** groups the sorted JavaScript files in lodash-es into chapters of up to 16 modules. Each job renders a complete HTML page with highlight.js. A separate client worker fetches a preview of filter.js from a loopback HTTP server once at idle and once at the start of each build. The server always renders the preview on its main thread. The client measures through body consumption. `duringBuild` counts handlers that started while the batch was active. Client scheduling and loopback transport affect these measurements.
+- **svg** optimizes the complete 4×3 collection in flag-icons with SVGO defaults. Each job receives a source string and returns the full optimized SVG. The timer covers the whole batch, including scheduling, copying and collecting ordered results.
+
+Each mode runs alone with the same in-memory inputs. The pools stay open and use four workers each. The native adapter assigns the next item to a free worker. The initial main-thread output is the reference for every warm-up and timed batch. The runner also compares every HTTP response with the expected HTML. Input loading and output checks are outside the batch timer.
+
+Both commands discard three warm-ups, rotate the starting mode and print host details, medians and raw measurements for 12 rounds by default. Set `THREADLY_BENCH_SAMPLES` to change the measured count. Use a multiple of four to balance starting positions. Append `--smoke` for one correctness pass over eight inputs without warm-up. Never use smoke timings for comparisons.
+
+The summary counts nonblank adapter lines, including imports, the native worker entry and shutdown. Common file processing, the caller, compiler configuration and generated code are excluded. Compare the actual files alongside the counts. See the [performance guide](../apps/docs/src/content/docs/guide/performance.md#nodejs) for an example run.
