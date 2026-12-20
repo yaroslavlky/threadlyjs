@@ -177,3 +177,21 @@ test('a registered Node module returns promises and fails on worker exit', async
     await client.close()
   }
 })
+
+test('only completed calls can receive a stale stop without a protocol fault', async () => {
+  const [host, worker] = pair()
+  const messages: unknown[] = []
+  host.listen((message) => messages.push(message), vi.fn())
+  serve(worker, { echo: (value) => value })
+  try {
+    host.post({ version: 1, type: 'run', key: 'echo', id: 1, input: 42 })
+    await expect.poll(() => messages.length).toBe(2)
+    for (const id of [1, 0, -1, 0.5, '1', 2]) host.post({ version: 1, type: 'cancel', id })
+    host.post({ version: 1, type: 'run', key: 'echo', id: 2, input: 7 })
+    await expect.poll(() => messages.at(-1)).toMatchObject({ type: 'result', value: 7 })
+    expect(messages.slice(2, -1)).toEqual(Array(5).fill({ version: 1, type: 'fault' }))
+  } finally {
+    await host.terminate()
+    await worker.terminate()
+  }
+})

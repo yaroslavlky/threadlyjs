@@ -312,6 +312,7 @@ export class Scheduler<S> {
       if (!slot.jobs.includes(job)) return
 
       if (!slot.connection) {
+        if (slot.source !== job.source) slot.failures = 0
         slot.source = job.source
         slot.connection = new Connection(this.spawn(job.source), () => {
           slot.failures++
@@ -353,7 +354,8 @@ export class Scheduler<S> {
     const closed = slot.connection?.close()
     const source = slot.source
     delete slot.connection
-    delete slot.source
+    // Keep the source only while a failure streak can affect the next attempt.
+    if (!slot.failures) delete slot.source
 
     slot.retiring = Promise.resolve(closed)
       .then(async () => {
@@ -366,6 +368,7 @@ export class Scheduler<S> {
             job.result.reject(error)
           }
           slot.failures = 0
+          delete slot.source
         } else if (slot.failures && !this.closing) {
           await new Promise((resolve) =>
             setTimeout(resolve, recoveryBaseDelayMs * 2 ** slot.failures),
