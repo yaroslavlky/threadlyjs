@@ -5,6 +5,23 @@ import { decodeCall, packResult } from './codec.js'
 import type { Callable } from '../tasks/entry.js'
 
 let currentSignal: AbortSignal | undefined
+let currentTransfers: ArrayBuffer[] | undefined
+
+/**
+ * Move worker-owned buffers with the result of the current task. Each buffer
+ * must be unique and reachable from the returned data. All its views detach
+ * when the reply is posted. Never transfer buffers needed by future calls.
+ * @example
+ * ```ts
+ * const bytes = new Uint8Array(1024)
+ * transferResult(bytes.buffer)
+ * return bytes
+ * ```
+ */
+export function transferResult(...buffers: ArrayBuffer[]): void {
+  if (!currentTransfers) throw new Error('transferResult() requires an active worker task')
+  currentTransfers.push(...buffers)
+}
 
 /** Read once inside a running worker task before starting cancellable operations. */
 export function taskSignal(): AbortSignal {
@@ -14,6 +31,13 @@ export function taskSignal(): AbortSignal {
 
 type Factory = (...captures: never[]) => Callable
 
+async function invoke(factory: Factory, input: unknown) {
+  const { captures, args } = decodeCall(input)
+  const handler = Reflect.apply(factory, undefined, captures)
+  const result = await Reflect.apply(handler, undefined, args)
+  return packResult(result, [...captures, ...args])
+}
+
 /**
  * Serve compiler-generated factories on the parent transport.
  * The returned function stops listening for calls.
@@ -21,7 +45,7 @@ type Factory = (...captures: never[]) => Callable
 export function expose(tasks: Record<string, Factory>, actors: Record<string, ActorFactory> = {}) {
   const handlers = Object.create(null) as Record<
     string,
-    (input: unknown, signal: AbortSignal) => unknown
+    (input: unknown, signal: AbortSignal, transfer: ArrayBuffer[]) => unknown
   >
 
   for (const [key, factory] of Object.entries(tasks)) {
@@ -29,16 +53,22 @@ export function expose(tasks: Record<string, Factory>, actors: Record<string, Ac
       throw new TypeError('Invalid task factory: ' + key)
     }
 
-    handlers[key] = async (input, signal) => {
-      const { captures, args } = decodeCall(input)
-      const handler = Reflect.apply(factory, undefined, captures)
-
+    handlers[key] = async (input, signal, transfer) => {
       currentSignal = signal
+      currentTransfers = transfer
       try {
-        const result = await Reflect.apply(handler, undefined, args)
-        return packResult(result, [...captures, ...args])
+        if (input && typeof input === 'object' && 'batch' in input && Array.isArray(input.batch)) {
+          const results = []
+          for (const call of input.batch) {
+            signal.throwIfAborted()
+            results.push(await invoke(factory, call))
+          }
+          return results
+        }
+        return await invoke(factory, input)
       } finally {
         currentSignal = undefined
+        currentTransfers = undefined
       }
     }
   }

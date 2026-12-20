@@ -8,6 +8,7 @@ const application = [
   'entry',
   'thread',
   'taskSignal',
+  'transferResult',
   'register',
   'pool',
   'shutdown',

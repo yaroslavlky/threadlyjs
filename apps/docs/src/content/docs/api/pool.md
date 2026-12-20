@@ -12,6 +12,11 @@ type Pool = {
     args: Parameters<F>,
     options?: RunOptions,
   ): Promise<Awaited<ReturnType<F>>>
+  batch<F extends (...args: never[]) => unknown>(
+    task: Entry<F> | Task<F>,
+    calls: readonly Parameters<F>[],
+    options?: RunOptions,
+  ): Promise<Awaited<ReturnType<F>>[]>
   stats(): PoolStats
   close: (timeoutMs?: number) => Promise<void>
 }
@@ -27,6 +32,7 @@ interface PoolOptions {
   size?: number
   maxQueue?: number
   idleMs?: number
+  pipeline?: boolean
 }
 
 interface RunOptions {
@@ -105,3 +111,9 @@ Scheduler and connection failures use `ThreadlyError` from `@threadlyjs/core`. I
 | `UNKNOWN_TASK`                 | The registry lacks this key. Check deployed module versions.            |
 | `INVALID_PROTOCOL`             | A response failed format or version validation.                         |
 | `WORKER_BUSY`, `WORKER_CLOSED` | A direct `Connection` call found the connection busy or closed.         |
+
+## Short tasks
+
+In the example above, `await workers.batch(sum, [[Uint8Array.of(1, 2)], [Uint8Array.of(4)]])` returns `[3, 4]`. One worker processes the calls in order. A batch uses one slot, signal and deadline. Repeated references in arguments, captures and results can alias across the batch. The first exception stops execution and rejects the whole batch. Earlier effects remain and no partial results are returned.
+
+Set `pipeline: true` to send one additional same-module call ahead when all workers are busy. It defaults to false. Neither call can have a signal or deadline. Handlers run serially. Both posted calls count toward `active` and the existing `size + maxQueue` limit. Worker loss can reject both calls without replay.

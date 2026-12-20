@@ -35,3 +35,11 @@ Inline `thread(fn)` and `actor(Class, ...args)` need the [compiler](https://gith
 - Inspect `workers.stats()` for active jobs, queued jobs, open workers and retiring slots. Catch `ThreadlyError` and check its `code` to distinguish `QUEUE_FULL` from `POOL_CLOSED`. See [scheduling](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler).
 - `parallel(items, task, { concurrency, signal })` preserves order. Admission stops on abort or failure and active calls drain. The default concurrency is three.
 - Experimental `channel(capacity)` and `barrier(parties)` coordinate promises within **one isolate**. Channels apply FIFO backpressure. Zero capacity pairs a sender with a receiver. Closing rejects pending sends and allows buffered values to drain. Aborting a barrier waiter breaks that generation. Neither handle crosses a worker boundary.
+
+## Small calls and large replies
+
+Use `await workers.batch(add, [[1, 2], [3, 4]])` for one ordered job returning `[3, 7]`. The entire batch shares a message graph and a deadline. An exception stops later calls and rejects the whole job. No previous effects are rolled back. Use separate jobs for independent cancellation or isolated copies.
+
+For independent jobs, `pool({ size: 2, pipeline: true })` allows one additional posted request per worker within the existing queue budget. Handlers still run serially on each worker. See [scheduling](../scheduler) for the failure tradeoff.
+
+Inside a task, call `transferResult(bytes.buffer)` before returning `bytes` to transfer ownership with the reply. The buffer must be unique in the transfer list and reachable from the result. All its worker views detach on successful send. Ordinary results are cloned. Upgrade both ends together.

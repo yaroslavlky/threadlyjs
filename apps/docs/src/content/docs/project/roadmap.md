@@ -22,3 +22,5 @@ The heap experiment exposed a lifetime problem. Queued work can outlive a refere
 Version `0.1.0-alpha.1` adds [task controls](../../api/thread/) and [pool diagnostics](../../api/pool/). Declaration tests track application exports, experimental types and compiler bindings. Generated modules use `bindTask`, `bindActor` and `expose`. Upgrade the compiler and library together.
 
 Before `0.1.0`, exercise alpha publishing through GitHub Actions, collect feedback on cancellation and error codes, then freeze the release candidate's public contract. Before `1.0.0`, verify backward compatibility through upgrades in consuming applications.
+
+For [batches and pipelined dispatch](../../api/pool/), compare p95 latency and peak memory under mixed workloads before considering any change to the default one-call window.

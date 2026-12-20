@@ -3,13 +3,14 @@ import { ThreadlyError } from '../errors.js'
 import { deserializeError, isProtocolFrame, version } from './protocol.js'
 
 /**
- * A single worker generation with at most one outstanding call.
+ * A single worker generation with one active call and optional one-call lookahead.
  * Protocol violations and worker failures close the connection permanently.
  */
 export class Connection {
   private sequence = 0
   private registry?: Set<string>
-  private pending: PromiseWithResolvers<unknown> | undefined
+  private pending = new Map<number, PromiseWithResolvers<unknown>>()
+  private supportsPipeline = false
   private ready = Promise.withResolvers<void>()
   private unsubscribe: () => void
   private startup: ReturnType<typeof setTimeout>
@@ -43,6 +44,7 @@ export class Connection {
     if (!isProtocolFrame(message)) return this.invalid()
 
     if (message.type === 'ready' && !this.registry) {
+      this.supportsPipeline = message.pipeline === true
       return this.acceptRegistry(message.keys)
     }
 
@@ -55,23 +57,24 @@ export class Connection {
       return this.invalid()
     }
 
+    const pending = this.pending.get(message.id)
     if (message.type === 'result' && 'value' in message) {
-      if (message.id < this.sequence || !this.pending) return
-      this.pending.resolve(message.value)
+      if (!pending) return
+      pending.resolve(message.value)
     } else if (
       message.type === 'error' &&
       typeof message.name === 'string' &&
       typeof message.message === 'string'
     ) {
-      if (message.id < this.sequence || !this.pending) return
+      if (!pending) return
       const error = deserializeError(message.name, message.message, message.frames)
       if (!error) return this.invalid()
-      this.pending.reject(error)
+      pending.reject(error)
     } else {
       return this.invalid()
     }
 
-    this.pending = undefined
+    this.pending.delete(message.id)
   }
 
   private acceptRegistry(keys: unknown) {
@@ -97,23 +100,43 @@ export class Connection {
     this.onFailure(error)
   }
 
+  /** A ready transport can snapshot a call synchronously in post(). */
+  get isReady() {
+    return !!this.registry && !this.failure
+  }
+
+  /** The peer can serialize a second request behind the outstanding one. */
+  get canPipeline() {
+    return this.supportsPipeline && this.pending.size === 1 && !this.failure
+  }
+
   /**
    * Wait for readiness and invoke a registered handler. Rejects if busy or the key is unknown.
    * The worker owns transferred buffers after the message is posted.
+   * Set pipeline only for an additional call on a peer advertising lookahead.
+   * Both calls remain in flight until their own replies or connection loss.
    */
-  async run(key: string, input: unknown, transfer: ArrayBuffer[] = []): Promise<unknown> {
-    await this.ready.promise
+  async run(
+    key: string,
+    input: unknown,
+    transfer: ArrayBuffer[] = [],
+    pipeline = false,
+  ): Promise<unknown> {
+    if (!this.registry) await this.ready.promise
     if (this.failure) throw this.failure
     if (!this.registry?.has(key)) throw new ThreadlyError('UNKNOWN_TASK', 'Unknown task: ' + key)
-    if (this.pending) throw new ThreadlyError('WORKER_BUSY', 'Worker already busy')
+    if (this.pending.size && !(pipeline && this.canPipeline)) {
+      throw new ThreadlyError('WORKER_BUSY', 'Worker already busy')
+    }
 
     const pending = Promise.withResolvers<unknown>()
-    this.pending = pending
+    const id = ++this.sequence
+    this.pending.set(id, pending)
     try {
-      this.port.post({ version, type: 'run', id: ++this.sequence, key, input }, transfer)
+      this.port.post({ version, type: 'run', id, key, input, pipeline }, transfer)
     } catch (error) {
       this.sequence--
-      this.pending = undefined
+      this.pending.delete(id)
       throw error
     }
 
@@ -122,9 +145,10 @@ export class Connection {
 
   /** Return true if cancellation was posted. The handler may still be running. */
   requestStop(): boolean {
-    if (!this.pending || this.failure) return false
+    const id = this.pending.keys().next().value
+    if (id === undefined || this.failure) return false
     try {
-      this.port.post({ version, type: 'cancel', id: this.sequence })
+      this.port.post({ version, type: 'cancel', id })
       return true
     } catch {
       return false
@@ -138,8 +162,8 @@ export class Connection {
       clearTimeout(this.startup)
       this.unsubscribe()
       this.ready.reject(reason)
-      this.pending?.reject(reason)
-      this.pending = undefined
+      for (const pending of this.pending.values()) pending.reject(reason)
+      this.pending.clear()
       this.termination = this.port.terminate()
     }
     return this.termination

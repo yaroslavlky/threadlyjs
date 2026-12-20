@@ -12,6 +12,11 @@ type Pool = {
     args: Parameters<F>,
     options?: RunOptions,
   ): Promise<Awaited<ReturnType<F>>>
+  batch<F extends (...args: never[]) => unknown>(
+    task: Entry<F> | Task<F>,
+    calls: readonly Parameters<F>[],
+    options?: RunOptions,
+  ): Promise<Awaited<ReturnType<F>>[]>
   stats(): PoolStats
   close: (timeoutMs?: number) => Promise<void>
 }
@@ -27,6 +32,7 @@ interface PoolOptions {
   size?: number
   maxQueue?: number
   idleMs?: number
+  pipeline?: boolean
 }
 
 interface RunOptions {
@@ -105,3 +111,9 @@ try {
 | `UNKNOWN_TASK`                 | В реестре нет запрошенного ключа. Проверьте версии файлов.                                     |
 | `INVALID_PROTOCOL`             | Формат ответа или версия протокола не прошли проверку.                                         |
 | `WORKER_BUSY`, `WORKER_CLOSED` | Прямой вызов через `Connection` попал в занятое или закрытое соединение.                       |
+
+## Короткие задачи
+
+В примере выше вызов `await workers.batch(sum, [[Uint8Array.of(1, 2)], [Uint8Array.of(4)]])` вернёт `[3, 4]`. Один воркер обработает вызовы по порядку. Весь пакет занимает одно место, получает один сигнал отмены и один срок выполнения. Повторные ссылки на одни и те же объекты в аргументах, захваченных данных и результатах могут сохраняться внутри пакета. Первая ошибка останавливает пакет. Ранее выполненные изменения сохраняются, частичные результаты не возвращаются.
+
+Параметр `pipeline: true` позволяет заранее отправить занятому воркеру ещё одну задачу из того же модуля, когда все воркеры заняты. По умолчанию режим выключен. Для обеих задач должны отсутствовать `signal` и `timeoutMs`. Обработчики выполняются последовательно. Обе отправленные задачи входят в `active` и учитываются в общем лимите `size + maxQueue`. При сбое воркера можно потерять обе задачи. Автоматического повтора нет.

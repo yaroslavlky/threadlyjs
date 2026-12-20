@@ -11,3 +11,9 @@ Queue admission snapshots data. Listed, reachable ArrayBuffers move at submissio
 Use `ThreadlyError.code` for host failures. A full queue rejects with `QUEUE_FULL` before transfer. A closed pool rejects new submissions with `POOL_CLOSED`. A lost connection reports `WORKER_FAILED` with its cause. A task deadline still rejects with `TimeoutError`, and an abort preserves the caller's reason.
 
 `close()` stops admission and drains for up to five seconds by default. Call it when the owning scope ends. The default pool has its own `shutdown()` in [@threadlyjs/core](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/core).
+
+## Dispatch and ownership
+
+A ready, idle worker can take a small plain argument graph immediately. The transport snapshots it synchronously in `post`. Startup, contention, getters, explicit transfers and controlled calls keep the submission snapshot. The scheduler can move private copies of buffers in that snapshot when sending the request. The caller retains the originals unless it requested a transfer. The FIFO unlinks a cancelled job directly.
+
+Set `pipeline: true` to post at most one extra request per worker after all slots are occupied. Both calls must use the same source, have no signal or deadline and fit the existing capacity. The peer must advertise support. The worker serializes handlers, so an async handler keeps exclusive access to task state until it settles. Posted requests count as active, including the second request. A crash can reject both. Neither is replayed. Keep the default off when slow jobs could hold up work better assigned to the next free worker.

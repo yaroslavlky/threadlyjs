@@ -1,14 +1,18 @@
+import { validateTransfer } from '../scheduler/snapshot.js'
 import type { Transport } from '../transport.js'
 import { isProtocolFrame, serializeError, version } from './protocol.js'
 
 /**
  * Advertise a fixed registry and serve one call at a time on the worker endpoint.
- * Handlers receive an abort signal for cooperative cancellation.
+ * Handlers receive an abort signal and a list for reachable, worker-owned result buffers.
  * @returns A function that stops listening without terminating the endpoint.
  */
 export function serve(
   port: Transport,
-  handlers: Record<string, (input: unknown, signal: AbortSignal) => unknown>,
+  handlers: Record<
+    string,
+    (input: unknown, signal: AbortSignal, transfer: ArrayBuffer[]) => unknown
+  >,
 ) {
   const registry = new Map(Object.entries(handlers))
   for (const [key, handler] of registry) {
@@ -16,17 +20,42 @@ export function serve(
   }
 
   let lastRequestId = 0
-  let active: AbortController | undefined
+  let active: { id: number; controller: AbortController } | undefined
+  type Request = { id: number; key: string; input: unknown }
+  let waiting: Request | undefined
+  let stopped = false
+
+  async function execute({ id, key, input }: Request) {
+    const controller = new AbortController()
+    active = { id, controller }
+    try {
+      const handler = registry.get(key)
+      if (!handler) throw new Error('Unknown task: ' + key)
+      const transfer: ArrayBuffer[] = []
+      const value = await handler(input, controller.signal, transfer)
+      if (transfer.length) validateTransfer(value, transfer)
+      port.post({ version, type: 'result', id, value }, transfer)
+    } catch (reason) {
+      port.post({ version, type: 'error', id, ...serializeError(reason) })
+    } finally {
+      active = undefined
+      if (waiting && !stopped) {
+        const next = waiting
+        waiting = undefined
+        void execute(next)
+      }
+    }
+  }
 
   const stop = port.listen(
-    async (request) => {
+    (request) => {
       if (
         isProtocolFrame(request) &&
         request.type === 'cancel' &&
-        lastRequestId > 0 &&
-        request.id === lastRequestId
+        active &&
+        request.id === active.id
       ) {
-        active?.abort()
+        active.controller.abort()
         return
       }
       if (
@@ -35,29 +64,24 @@ export function serve(
         request.id !== lastRequestId + 1 ||
         typeof request.key !== 'string' ||
         !('input' in request) ||
-        active
+        waiting ||
+        (active && request.pipeline !== true)
       ) {
         port.post({ version, type: 'fault' })
         return
       }
 
-      const id = ++lastRequestId
-      active = new AbortController()
-      try {
-        const handler = registry.get(request.key)
-        if (!handler) throw new Error('Unknown task: ' + request.key)
-        const value = await handler(request.input, active.signal)
-        port.post({ version, type: 'result', id, value })
-      } catch (reason) {
-        // This also handles a successful result that could not be cloned.
-        port.post({ version, type: 'error', id, ...serializeError(reason) })
-      } finally {
-        active = undefined
-      }
+      const call = { id: ++lastRequestId, key: request.key, input: request.input }
+      if (active) waiting = call
+      else void execute(call)
     },
     () => port.post({ version, type: 'fault' }),
   )
 
-  port.post({ version, type: 'ready', keys: [...registry.keys()] })
-  return stop
+  port.post({ version, type: 'ready', keys: [...registry.keys()], pipeline: true })
+  return () => {
+    stopped = true
+    waiting = undefined
+    stop()
+  }
 }

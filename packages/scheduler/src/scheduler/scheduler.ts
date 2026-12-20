@@ -1,7 +1,8 @@
 import { Connection } from '../rpc/connection.js'
 import { ThreadlyError } from '../errors.js'
 import type { Transport } from '../transport.js'
-import { snapshot } from './snapshot.js'
+import { Queue } from './queue.js'
+import { canPostDirectly, snapshot } from './snapshot.js'
 
 const cancellationGraceMs = 50
 const shutdownTimeoutMs = 5_000
@@ -38,11 +39,13 @@ export interface PoolOptions {
    * @defaultValue 1000
    */
   idleMs?: number
+  /** Post one extra call per busy worker when neither call has a signal or deadline. Defaults to false. */
+  pipeline?: boolean
 }
 
 /** Point-in-time scheduler counts. Sampling does not start or retain workers. */
 export interface PoolStats {
-  /** Jobs assigned to slots, including startup and cooperative cancellation. */
+  /** Assigned calls, including startup, cooperative cancellation and any posted lookahead. */
   readonly active: number
   /** Jobs waiting for a slot. */
   readonly queued: number
@@ -53,6 +56,7 @@ export interface PoolStats {
 }
 
 type Job<S> = {
+  pipeline: boolean
   source: S
   key: string
   input: unknown
@@ -65,14 +69,14 @@ type Job<S> = {
 type Slot<S> = {
   source?: S
   connection?: Connection
-  job?: Job<S>
+  jobs: Job<S>[]
   idle?: ReturnType<typeof setTimeout>
   retiring?: Promise<void>
   failures: number
 }
 
 function isAvailable<S>(slot: Slot<S>) {
-  return !slot.job && !slot.retiring
+  return !slot.jobs.length && !slot.retiring
 }
 
 function validateLimit(value: number, min: number, max: number, name: string) {
@@ -88,7 +92,8 @@ function validateLimit(value: number, min: number, max: number, name: string) {
  */
 export class Scheduler<S> {
   private slots: Slot<S>[] = []
-  private queue: Job<S>[] = []
+  private queue = new Queue<Job<S>>()
+  private pipeline: boolean
   private pendingSnapshots = 0
   private capacity: number
   private size: number
@@ -121,6 +126,10 @@ export class Scheduler<S> {
       'queue limit',
     )
 
+    if (options.pipeline !== undefined && typeof options.pipeline !== 'boolean') {
+      throw new TypeError('Expected a boolean pipeline option')
+    }
+    this.pipeline = options.pipeline ?? false
     this.capacity = this.size + maxQueue
     this.idleMs = validateLimit(options.idleMs ?? 1000, 0, maxTimerDelayMs, 'idle timeout')
   }
@@ -131,7 +140,7 @@ export class Scheduler<S> {
     let workers = 0
     let retiring = 0
     for (const slot of this.slots) {
-      if (slot.job) active++
+      active += slot.jobs.length
       if (slot.connection) workers++
       if (slot.retiring) retiring++
     }
@@ -158,7 +167,8 @@ export class Scheduler<S> {
       validateLimit(timeoutMs, 1, maxTimerDelayMs, 'task timeout')
     }
 
-    const occupied = this.slots.filter((slot) => !isAvailable(slot)).length
+    let occupied = 0
+    for (const slot of this.slots) occupied += slot.jobs.length || Number(!!slot.retiring)
     if (occupied + this.queue.length + this.pendingSnapshots >= this.capacity) {
       throw new ThreadlyError('QUEUE_FULL', 'Worker queue is full')
     }
@@ -168,8 +178,24 @@ export class Scheduler<S> {
     // structuredClone may invoke a user getter that submits or closes this pool.
     this.pendingSnapshots++
     let payload
+    let direct: Slot<S> | undefined
     try {
-      payload = snapshot(input, transfer)
+      // An idle, ready connection posts before run() returns. Recheck availability
+      // after inspection because user objects may re-enter the scheduler.
+      if (!signal && timeoutMs === undefined && !transfer.length && !this.queue.length) {
+        const idle = this.slots.find((slot) => slot.source === source && isAvailable(slot))
+        if (
+          idle?.connection?.isReady &&
+          canPostDirectly(input) &&
+          isAvailable(idle) &&
+          idle.source === source &&
+          idle.connection?.isReady &&
+          !this.queue.length
+        ) {
+          direct = idle
+        }
+      }
+      payload = direct ? { input, transfer: [] } : snapshot(input, transfer)
     } finally {
       this.pendingSnapshots--
     }
@@ -186,6 +212,7 @@ export class Scheduler<S> {
     const result = Promise.withResolvers<unknown>()
     let timer: ReturnType<typeof setTimeout> | undefined
     const job: Job<S> = {
+      pipeline: this.pipeline && !signal && timeoutMs === undefined,
       source,
       key,
       ...payload,
@@ -203,17 +230,18 @@ export class Scheduler<S> {
       timer = setTimeout(timeout, Math.max(0, timeoutMs - (Date.now() - startedAt)))
     }
 
-    this.queue.push(job)
-    this.dispatchQueuedJobs()
+    if (direct) {
+      this.assign(direct, job)
+    } else {
+      this.queue.push(job)
+      this.dispatchQueuedJobs()
+    }
     return result.promise
   }
 
   private cancel(job: Job<S>, reason: unknown, forceTermination = false) {
-    const queued = this.queue.indexOf(job)
-    if (queued !== -1) {
-      this.queue.splice(queued, 1)
-    } else {
-      const slot = this.slots.find((candidate) => candidate.job === job)
+    if (!this.queue.delete(job)) {
+      const slot = this.slots.find((candidate) => candidate.jobs.includes(job))
       if (!slot) return
 
       if (!forceTermination && slot.connection?.requestStop()) {
@@ -224,7 +252,7 @@ export class Scheduler<S> {
         )
       } else {
         clearTimeout(job.cancellationTimer)
-        delete slot.job
+        slot.jobs.splice(slot.jobs.indexOf(job), 1)
         void this.retire(slot)
       }
     }
@@ -234,23 +262,37 @@ export class Scheduler<S> {
     this.dispatchQueuedJobs()
   }
 
+  private assign(slot: Slot<S>, job: Job<S>) {
+    clearTimeout(slot.idle)
+    slot.jobs.push(job)
+    void this.execute(slot, job)
+  }
+
   private dispatchQueuedJobs() {
     while (this.queue.length) {
-      const next = this.queue[0]!
+      const next = this.queue.first!
       const preferred = this.slots.find((slot) => isAvailable(slot) && slot.source === next.source)
       let slot = preferred ?? this.slots.find(isAvailable)
-      if (!slot) {
-        if (this.slots.length >= this.size) return
-        slot = { failures: 0 }
+      if (!slot && this.slots.length < this.size) {
+        slot = { failures: 0, jobs: [] }
         this.slots.push(slot)
       }
+      if (!slot && next.pipeline) {
+        slot = this.slots.find(
+          (candidate) =>
+            candidate.source === next.source &&
+            candidate.jobs.length === 1 &&
+            candidate.jobs[0]?.pipeline &&
+            candidate.connection?.canPipeline,
+        )
+      }
+      if (!slot) return
 
-      clearTimeout(slot.idle)
-      slot.job = this.queue.shift()!
-      void this.execute(slot, slot.job)
+      this.queue.delete(next)
+      this.assign(slot, next)
     }
 
-    if (this.closing && !this.shuttingDown && this.slots.every((slot) => !slot.job)) {
+    if (this.closing && !this.shuttingDown && this.slots.every((slot) => !slot.jobs.length)) {
       this.finishShutdown(this.closing)
     }
   }
@@ -267,7 +309,7 @@ export class Scheduler<S> {
   private async execute(slot: Slot<S>, job: Job<S>) {
     try {
       if (slot.connection && slot.source !== job.source) await this.retire(slot)
-      if (slot.job !== job) return
+      if (!slot.jobs.includes(job)) return
 
       if (!slot.connection) {
         slot.source = job.source
@@ -277,21 +319,28 @@ export class Scheduler<S> {
         })
       }
 
-      const result = await slot.connection.run(job.key, job.input, job.transfer)
+      const result = await slot.connection.run(
+        job.key,
+        job.input,
+        job.transfer,
+        slot.jobs.length > 1,
+      )
       slot.failures = 0
       job.result.resolve(result)
     } catch (error) {
-      if (!slot.connection && !slot.retiring && slot.job === job) {
+      if (!slot.connection && !slot.retiring && slot.jobs.includes(job)) {
         slot.failures++
         void this.retire(slot)
       }
       job.result.reject(error)
     } finally {
-      if (slot.job === job) {
+      if (slot.jobs.includes(job)) {
         clearTimeout(job.cancellationTimer)
         job.cleanup()
-        delete slot.job
-        if (slot.connection) slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
+        slot.jobs.splice(slot.jobs.indexOf(job), 1)
+        if (slot.connection && !slot.jobs.length) {
+          slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
+        }
         this.dispatchQueuedJobs()
       }
     }
@@ -310,8 +359,9 @@ export class Scheduler<S> {
       .then(async () => {
         if (slot.failures >= maxRecoveryFailures) {
           const error = new ThreadlyError('RECOVERY_EXHAUSTED', 'Worker recovery budget exhausted')
-          for (const job of this.queue.filter((job) => job.source === source)) {
-            this.queue.splice(this.queue.indexOf(job), 1)
+          for (const job of this.queue) {
+            if (job.source !== source) continue
+            this.queue.delete(job)
             job.cleanup()
             job.result.reject(error)
           }
@@ -354,8 +404,8 @@ export class Scheduler<S> {
       }
 
       for (const slot of this.slots) {
-        if (slot.job) {
-          this.cancel(slot.job, error, true)
+        for (const job of [...slot.jobs]) {
+          this.cancel(job, error, true)
         }
       }
     }, timeoutMs)
