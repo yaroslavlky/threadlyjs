@@ -73,6 +73,14 @@ test.each(['en', 'ru'])(
       writeExamples('api/pool')
       expect(run('pool.mts')).toBe('8 0')
 
+      writeExamples('getting-started/concepts')
+      expect(run('--import', '@threadlyjs/compiler/register', 'count.threadly.ts')).toBe('3700')
+      writeExamples('api/register')
+      writeExamples('api/entry')
+      expect(run('entry.mts')).toBe('8')
+      writeExamples('api/transfer-result')
+      expect(run('pixels.mts')).toBe('10 245')
+
       writeExamples('guide/cancellation')
       expect(run('main.mjs')).toBe('Superseded')
 
@@ -108,3 +116,17 @@ test('the browser tutorial computes the same result in all three modes without i
     threadly: [{ matches: 3700 }],
   })
 }, 25000)
+
+test.each(['api', 'ru/api'])('%s starts with usage and ends with a reference', (section) => {
+  const dir = join(docs, section)
+  const pages = globSync('*.md', { cwd: dir })
+  expect(pages).toContain('transfer-result.md')
+  for (const page of pages) {
+    const source = readFileSync(join(dir, page), 'utf8')
+    const first = source.match(/```(?:tsx?|js).*?\n([\s\S]*?)\n```/)
+    expect(first?.[1], page).toContain('import ')
+    const table = source.indexOf('\n| ')
+    expect(table, page).toBeGreaterThan(first!.index!)
+    expect(source.lastIndexOf('\n```ts'), page).toBeGreaterThan(table)
+  }
+})

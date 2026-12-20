@@ -4,6 +4,8 @@ title: 'Start here'
 
 Threadly moves CPU-intensive work into module workers and gives the caller a typed promise. Common uses include filtering rows, parsing local files and processing images while the UI or Node event loop handles other work.
 
+[Learn the concepts](../concepts/) · [Follow a request](../../architecture/overview/)
+
 | Environment            | Start with                                                      | Packages at `next`            |
 | ---------------------- | --------------------------------------------------------------- | ----------------------------- |
 | Node.js 24 backend     | [Add the esbuild adapter](../quick-start/#backend-with-esbuild) | `core` + `unplugin`           |
