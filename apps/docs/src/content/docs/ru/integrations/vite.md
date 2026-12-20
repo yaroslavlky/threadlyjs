@@ -3,7 +3,7 @@ title: Браузер и Vite
 description: Как запустить задачу в браузере через Vite или Astro и включить заголовки изоляции.
 ---
 
-Установите `@threadlyjs/core@next` и добавьте `@threadlyjs/unplugin@next` в зависимости для разработки. Для обычных задач достаточно такой настройки в `vite.config.ts`.
+Установите `@threadlyjs/core` и добавьте `@threadlyjs/unplugin` в зависимости для разработки. Для обычных задач достаточно такой настройки в `vite.config.ts`.
 
 ```ts
 import { defineConfig } from 'vite'

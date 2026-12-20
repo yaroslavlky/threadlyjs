@@ -13,7 +13,7 @@ await result.catch((error) => console.log(error.message)) // Superseded
 
 Here `countOrders` comes from the [quick start](../../getting-started/quick-start/). For a separate concurrency limit, submit it to [pool.run()](../../api/pool/). The same controls work with a manually registered worker.
 
-Save the worker and host below in the same Node.js 24 ESM project with `@threadlyjs/core@next`. Run `node main.mjs`. The abort reason is printed even when the worker is still starting.
+Save the worker and host below in the same Node.js 24 ESM project with `@threadlyjs/core`. Run `node main.mjs`. The abort reason is printed even when the worker is still starting.
 
 ```js title="worker.mjs"
 // worker.mjs

@@ -3,7 +3,7 @@ title: Workers without a compiler
 description: Use entry() and register() to run a Node.js worker with just @threadlyjs/core.
 ---
 
-If you already maintain worker files, give each handler a name and use that name to call it from the host. This Node.js example needs only `npm install @threadlyjs/core@next`. Save both files in the same directory.
+If you already maintain worker files, give each handler a name and use that name to call it from the host. This Node.js example needs only `npm install @threadlyjs/core`. Save both files in the same directory.
 
 ## Register the handler
 

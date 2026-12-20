@@ -1,5 +1,16 @@
 # @threadlyjs/runtime
 
+## 0.1.0
+
+### Minor Changes
+
+- Use module workers in browsers and Node.js with a common transport contract.
+
+### Patch Changes
+
+- Updated dependencies
+  - @threadlyjs/scheduler@0.1.0
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes

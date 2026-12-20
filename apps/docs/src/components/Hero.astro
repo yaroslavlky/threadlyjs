@@ -1,5 +1,7 @@
 ---
 import { Icon, Code } from '@astrojs/starlight/components'
+import { playground } from '../site'
+import { version } from '../../../../packages/core/package.json'
 import { landing } from './landing'
 import viteGuide from '../content/docs/integrations/vite.md?raw'
 
@@ -11,7 +13,7 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
 
 <section class="hero">
   <div>
-    <p class="status">{copy.status}</p>
+    <p class="status">Threadly v{version}</p>
     <h1 id="_top" data-page-title>
       {copy.title}
     </h1>
@@ -20,7 +22,9 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
       <a href={base + 'getting-started/quick-start/'}>
         {copy.quickStart} <Icon name="right-arrow" size="18px" />
       </a>
-      <a href={base + 'integrations/vite/'}>{copy.browser}</a>
+      <a href={playground}>
+        Playground <Icon name="external" size="16px" />
+      </a>
     </div>
   </div>
   <div>
@@ -89,6 +93,7 @@ if (!example) throw new Error('Missing order filter example in the Vite guide')
   </a>
 </section>
 <nav class="links" aria-label={Astro.locals.t('sidebarNav.accessibleLabel')}>
+  <a href={base + 'integrations/vite/'}>{copy.browser}</a>
   <a href={base + 'getting-started/installation/'}>{copy.comparison}</a>
   <a href={base + 'api/thread/'}>{copy.reference}</a>
 </nav>

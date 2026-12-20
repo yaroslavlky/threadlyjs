@@ -6,8 +6,8 @@ description: Run a computation in a worker and render its results from React.
 The hooks are experimental. In a React 18.2 or 19 project, configure the [Vite adapter](../vite/) and install the packages below.
 
 ```sh
-npm install @threadlyjs/core@next @threadlyjs/react@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core @threadlyjs/react
+npm install -D @threadlyjs/unplugin
 ```
 
 Run `pnpm build` and `pnpm exec vite examples/react` from the repository root. The example filters one million generated orders and runs a separate scan with progress updates.

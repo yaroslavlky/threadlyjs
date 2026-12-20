@@ -6,8 +6,8 @@ description: Как выполнять вычисления в воркере и
 Хуки пока экспериментальные. В проекте на React 18.2 или 19 подключите [плагин для Vite](../vite/) и установите пакеты.
 
 ```sh
-npm install @threadlyjs/core@next @threadlyjs/react@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core @threadlyjs/react
+npm install -D @threadlyjs/unplugin
 ```
 
 Чтобы посмотреть пример из репозитория, выполните в корне `pnpm build` и `pnpm exec vite examples/react`. Приложение фильтрует миллион сгенерированных заказов и показывает прогресс отдельного подсчёта.

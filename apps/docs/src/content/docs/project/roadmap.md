@@ -3,7 +3,7 @@ title: Roadmap
 description: Experimental APIs, open questions about shared storage and plans for a stable release.
 ---
 
-The public alpha covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
+Threadly `0.1.0` covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
 
 ## Experimental features
 
@@ -21,7 +21,7 @@ The heap experiment exposed a lifetime problem. Queued work can outlive a refere
 
 Version `0.1.0-alpha.1` adds [task controls](../../api/thread/) and [pool diagnostics](../../api/pool/). Declaration tests track application exports, experimental types and compiler bindings. Generated modules use `bindTask`, `bindActor` and `expose`. Upgrade the compiler and library together.
 
-Before `0.1.0`, exercise alpha publishing through GitHub Actions, collect feedback on cancellation and error codes, then freeze the release candidate's public contract. Before `1.0.0`, verify backward compatibility through upgrades in consuming applications.
+Version `0.1.0` adds batching, opt-in pipelining and result transfers. Upgrade both ends of a connection together. Before `1.0.0`, verify backward compatibility through upgrades in consuming applications.
 
 ## Contract to validate before stabilization
 
@@ -32,8 +32,8 @@ Before `0.1.0`, exercise alpha publishing through GitHub Actions, collect feedba
 | [Shutdown](../../api/shutdown/) | The default pool, explicit pools and actors have independent lifetimes.                                                                     |
 | [Memory](../../guide/data/)     | Preserve the distinct visibility rules for copies, transfers and shared storage.                                                            |
 
-Use these expectations to review alpha upgrades. APIs can still change during testing. Pipelining remains off by default.
+Check these contracts when upgrading. Experimental APIs can still change. Pipelining remains off by default.
 
-## Next alpha checks
+## Next release checks
 
 Keep the public surface small while validating the [task](../../api/thread/) and [pool](../../api/pool/) contracts. The regression suite checks late stops and worker replacement across modules. Run the [mixed workload](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks#mixed-load-and-recovery) with both dispatch modes and compare p95, p99 and peak RSS on the same host. Review repeated runs and downstream compatibility before changing defaults.

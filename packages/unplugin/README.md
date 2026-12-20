@@ -1,8 +1,8 @@
 # @threadlyjs/unplugin
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/unplugin
 ```
 
 Extracts inline `thread()` tasks and supported `actor()` classes into worker entries. Import the adapter for your bundler to load only its TypeScript declarations.

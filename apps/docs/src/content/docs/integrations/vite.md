@@ -3,7 +3,7 @@ title: Browser with Vite
 description: Run a task in the browser with Vite or Astro and configure optional isolation headers.
 ---
 
-In a Vite project, install `@threadlyjs/core@next` and add `@threadlyjs/unplugin@next` as a development dependency. Start with ordinary tasks in `vite.config.ts`.
+In a Vite project, install `@threadlyjs/core` and add `@threadlyjs/unplugin` as a development dependency. Start with ordinary tasks in `vite.config.ts`.
 
 ```ts
 import { defineConfig } from 'vite'

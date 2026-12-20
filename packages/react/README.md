@@ -1,6 +1,6 @@
 # @threadlyjs/react
 
-Experimental React 18.2 and 19 hooks for client components. Install `@threadlyjs/react@next` and `@threadlyjs/core@next` in your React app. From the repository root, run `pnpm build` and `pnpm exec vite examples/react` to try the [order analysis example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react). It scans a million generated orders in a worker and sends progress messages without cross-origin isolation.
+Experimental React 18.2 and 19 hooks for client components. Install `@threadlyjs/react` and `@threadlyjs/core` in your React app. From the repository root, run `pnpm build` and `pnpm exec vite examples/react` to try the [order analysis example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react). It scans a million generated orders in a worker and sends progress messages without cross-origin isolation.
 
 Use the [Vite adapter](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin) or another Threadly compiler integration. Import hooks by name from `@threadlyjs/react`. The compiler extracts the callback and its worker-safe imports. JSX, React and the dependency array stay on the host. A missing transform raises an error. The `@threadlyjs/react/worker` entry is for generated modules.
 

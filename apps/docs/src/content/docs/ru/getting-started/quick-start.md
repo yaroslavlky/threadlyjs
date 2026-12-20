@@ -6,8 +6,8 @@ description: Как подключить Threadly к существующему 
 Подключите Threadly к сборщику, который уже используется в проекте. Плагин выносит функцию из `thread()` в отдельный модуль воркера и добавляет ссылку на него в код приложения.
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/unplugin
 ```
 
 ## Фронтенд на Vite

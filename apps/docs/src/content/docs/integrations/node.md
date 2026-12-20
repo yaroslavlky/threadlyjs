@@ -6,8 +6,8 @@ description: Run inline Threadly tasks directly in Node.js or emit ESM files wit
 Use Node.js 24 in an ESM project. Add the compiler package alongside the runtime.
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/compiler@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/compiler
 ```
 
 ## Run with the loader

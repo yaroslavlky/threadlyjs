@@ -15,9 +15,9 @@ For local development use Node.js 24.18.1 or newer and pnpm 12.25.1. These are r
 | Bun 1.3.11         | Worker transport contract                                                  | Bun bundling remains an experiment for a Node output target.      |
 | Deno 2.9.9         | Worker transport contract and worker permissions                           | Transport coverage. The Node loader is specific to Node.js.       |
 
-## Alpha and experimental APIs
+## Core and experimental APIs
 
-Core tasks, pool scheduling, shared Int32 records and JSON snapshots are part of the public alpha. [Actors](../../api/actor/), [fixed layouts](../../api/fixed/), [channels and barriers](../../api/synchronization/), and [React hooks](../../api/react/) are experimental. The dynamic shared heap is a separate research prototype. See the [roadmap](../../project/roadmap/) and [bundler coverage](../../api/compiler/).
+Core tasks, pool scheduling, shared Int32 records and JSON snapshots are part of `0.1.0`. [Actors](../../api/actor/), [fixed layouts](../../api/fixed/), [channels and barriers](../../api/synchronization/), and [React hooks](../../api/react/) are experimental. The dynamic shared heap is a separate research prototype. See the [roadmap](../../project/roadmap/) and [bundler coverage](../../api/compiler/).
 
 ## Execution requirements
 

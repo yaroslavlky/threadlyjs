@@ -1,12 +1,12 @@
 # <img src="apps/docs/public/favicon.svg" width="36" alt=""> Threadly
 
 [![CI](https://github.com/yaroslavlky/threadlyjs/actions/workflows/ci.yml/badge.svg)](https://github.com/yaroslavlky/threadlyjs/actions/workflows/ci.yml)
-[![npm next](https://img.shields.io/npm/v/@threadlyjs/core/next)](https://www.npmjs.com/package/@threadlyjs/core)
+[![npm](https://img.shields.io/npm/v/@threadlyjs/core)](https://www.npmjs.com/package/@threadlyjs/core)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Run CPU-intensive JavaScript and TypeScript in browser and Node.js workers.** Call a typed function and await its result while the page responds to input or the server handles requests.
 
-[Try the live order search](https://yaroslavlky.github.io/threadlyjs/) · [Concepts](apps/docs/src/content/docs/getting-started/concepts.md) · [Architecture](apps/docs/src/content/docs/architecture/overview.md) · [Документация](https://yaroslavlky.github.io/threadlyjs/ru/)
+[Playground](https://yaroslavlky.github.io/threadlyjs-playground/) · [Try the live order search](https://yaroslavlky.github.io/threadlyjs/) · [Concepts](apps/docs/src/content/docs/getting-started/concepts.md) · [Architecture](apps/docs/src/content/docs/architecture/overview.md) · [Документация](https://yaroslavlky.github.io/threadlyjs/ru/)
 
 ```ts
 import { thread, shutdown } from '@threadlyjs/core'
@@ -25,7 +25,7 @@ The [build plugin](#quick-start) generates the worker module and routes replies 
 - **Choose who owns the bytes.** Clone arguments, transfer large buffers or share a record across workers.
 - **Keep application code typed.** Use the same task signature in a browser UI and a Node.js service. Unsupported captures produce build diagnostics.
 
-**Public alpha.** Install the same `next` version of each Threadly package. APIs can change between alpha releases.
+**Threadly 0.1.0.** Install matching versions of the Threadly packages. Upgrade the host, worker and compiler together.
 
 ## When to use Threadly
 
@@ -52,8 +52,8 @@ Medians from 12 rounds on one Linux VM with Node.js 24 and four workers per pool
 Add Threadly to the bundler you already use.
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/unplugin@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/unplugin
 ```
 
 For Vite, add the plugin alongside your existing plugins in `vite.config.ts`.
@@ -91,7 +91,7 @@ For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to y
 
 ## Control a task
 
-Starting with `0.1.0-alpha.1`, call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. A transferred buffer detaches when the scheduler takes ownership, even if the request has to wait.
+Call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. A transferred buffer detaches when the scheduler takes ownership, even if the request has to wait.
 
 Try the [photo histogram](examples/exposure) with your own image. It transfers RGBA bytes, runs one analysis at a time and cancels obsolete results when you select another file.
 

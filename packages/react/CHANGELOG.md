@@ -1,5 +1,16 @@
 # @threadlyjs/react
 
+## 0.1.0
+
+### Minor Changes
+
+- Provide experimental hooks for worker tasks, reducers and shared snapshots in React 18.2 and 19.
+
+### Patch Changes
+
+- Updated dependencies
+  - @threadlyjs/core@0.1.0
+
 ## 0.1.0-alpha.1
 
 ### Patch Changes

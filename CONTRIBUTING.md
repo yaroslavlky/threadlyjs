@@ -29,7 +29,7 @@ pnpm build
 pnpm docs:build
 ```
 
-The integration suite uses Chrome stable, Playwright Firefox and WebKit, local HTTP listeners, and `tar` for the isolated package test. See [runtime checks](packages/runtime) for Bun and Deno. Run `node tests/integrations/npm-consumer.mjs` to install the public `next` packages in a temporary project and exercise the Vite and esbuild tutorials. Pass a directory containing the seven release archives to test a candidate through npm instead.
+The integration suite uses Chrome stable, Playwright Firefox and WebKit, local HTTP listeners, and `tar` for the isolated package test. See [runtime checks](packages/runtime) for Bun and Deno. Run `node tests/integrations/npm-consumer.mjs` to install the public `latest` packages in a temporary project and exercise the Vite and esbuild tutorials. Pass a directory containing the seven release archives to test a candidate through npm instead.
 
 Use `pnpm format` to apply formatting. Add unit tests for each feature and real worker coverage for runtime behavior. Record host versions and seeds for concurrency failures. Do not infer thread safety from one successful run.
 
@@ -46,12 +46,12 @@ Use fenced `mermaid` blocks for architecture diagrams. Give each diagram a local
 
 ## Releases
 
-The seven public `@threadlyjs` packages share one version. The workspace root and docs stay private. During the alpha, use the `next` dist-tag.
+The seven public `@threadlyjs` packages share one version. The workspace root and docs stay private. Use `latest` for regular releases and `next` for prereleases.
 
 1. Run `pnpm changeset` for a user-facing change and commit the changeset with the code.
-2. Run `pnpm changeset version` in prerelease mode. Review the versions, changelogs and `.changeset/pre`, then merge the release commit into `main`.
+2. Run `pnpm changeset version` in the appropriate release mode. Review the versions, changelogs and `.changeset/pre`, then merge the release commit into `main`.
 3. Run **Release** manually from `main` in GitHub Actions. The default `verify` choice tests, packs and installs the candidate without publishing. For an approved release select `next` for alpha, beta or rc versions, or `latest` for a final version. The publish job uses npm Trusted Publishing and only receives the tarballs. It checks all seven names, versions and tags before uploading. A rerun checks the integrity of any existing version before continuing.
 
-For the first final release, run `pnpm changeset pre exit`, review the accumulated changesets and run `pnpm changeset version`. Set `publishConfig.tag` to `latest` in all seven manifests in that release change. Review the changelogs, update the install instructions and run the verification workflow before publishing. Keep prerelease manifests on `next`.
+When leaving prerelease mode, run `pnpm changeset pre exit`, review the accumulated changesets and run `pnpm changeset version`. Set `publishConfig.tag` to `latest` in all seven manifests in that release change. Review the changelogs, update the install instructions and run the verification workflow before publishing. Keep prerelease manifests on `next`.
 
 For a new package, first publish its `pnpm pack` archive with `npm publish ./archive.tgz --access public --tag next`. pnpm replaces `workspace:*` with exact versions when packing. Configure npm to trust `yaroslavlky/threadlyjs` and `release.yml` for that package. No long-lived npm token is required in GitHub.

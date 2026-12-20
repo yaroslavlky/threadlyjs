@@ -1,8 +1,8 @@
 # @threadlyjs/compiler
 
 ```sh
-npm install @threadlyjs/core@next
-npm install -D @threadlyjs/compiler@next
+npm install @threadlyjs/core
+npm install -D @threadlyjs/compiler
 ```
 
 `compile(source, filename, workerSpecifier, options)` resolves named imports and lexical bindings with Babel. It returns host and worker modules with source maps, or `null` if no eligible calls exist. Use the [bundler adapters](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin) or the [Node example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/node).

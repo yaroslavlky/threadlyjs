@@ -39,6 +39,10 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
         )
         for (const locale of ['', 'ru/']) {
           await page.goto(server.resolvedUrls.local[0] + locale)
+          const playground = page.locator('.hero a', { hasText: 'Playground' })
+          expect(await playground.getAttribute('href')).toBe(
+            'https://yaroslavlky.github.io/threadlyjs-playground/',
+          )
           await page.locator('#orders button').click()
           await page.waitForFunction(() =>
             /3\D?700/.test(globalThis.document.querySelector('#orders output').value),
