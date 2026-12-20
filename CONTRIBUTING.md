@@ -50,7 +50,11 @@ The seven public `@threadlyjs` packages share one version. The workspace root an
 
 1. Run `pnpm changeset` for a user-facing change and commit the changeset with the code.
 2. Run `pnpm changeset version` in the appropriate release mode. Review the versions, changelogs and `.changeset/pre`, then merge the release commit into `main`.
-3. Run **Release** manually from `main` in GitHub Actions. The default `verify` choice tests, packs and installs the candidate without publishing. For an approved release select `next` for alpha, beta or rc versions, or `latest` for a final version. The publish job uses npm Trusted Publishing and only receives the tarballs. It checks all seven names, versions and tags before uploading. A rerun checks the integrity of any existing version before continuing.
+3. Merging a version bump into `main` starts [Release](https://github.com/yaroslavlky/threadlyjs/actions/workflows/release.yml) automatically. The workflow checks the shared version when the core manifest or release workflow changes. An existing `v<version>` tag skips publication. Leave tag creation to the workflow.
+4. Release runs CI on the exact commit and publishes the seven tested archives through npm Trusted Publishing. It checks every name, version and dist-tag before uploading. Stable versions use `latest`. Alpha, beta and rc versions use `next`.
+5. After npm succeeds, a separate job creates the tag and [GitHub Release](https://github.com/yaroslavlky/threadlyjs/releases) at that commit with generated notes. Prereleases are marked as such and leave the latest stable release in place.
+
+For a dry run, dispatch **Release** on `main` with the default `verify` option. To recover from a partial upload, rerun the failed jobs on the original commit. The npm step verifies the integrity of any previously published archives before continuing. Manual `latest` and `next` runs require a matching version and an unused tag.
 
 When leaving prerelease mode, run `pnpm changeset pre exit`, review the accumulated changesets and run `pnpm changeset version`. Set `publishConfig.tag` to `latest` in all seven manifests in that release change. Review the changelogs, update the install instructions and run the verification workflow before publishing. Keep prerelease manifests on `next`.
 

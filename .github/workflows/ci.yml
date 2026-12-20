@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      upload_packages:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,7 +49,7 @@ jobs:
       - name: Install and run the packed Vite and esbuild integrations
         run: node tests/integrations/npm-consumer.mjs archives
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.upload_packages
         with:
           name: npm-packages
           path: archives/*.tgz

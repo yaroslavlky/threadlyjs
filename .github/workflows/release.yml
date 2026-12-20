@@ -1,6 +1,11 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/core/package.json'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       channel:
@@ -19,13 +24,35 @@ permissions:
 concurrency: npm-release
 
 jobs:
-  verify:
+  plan:
     if: github.ref == 'refs/heads/main' && github.repository == 'yaroslavlky/threadlyjs'
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: node .github/release-plan.mjs
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.channel != 'skip'
     uses: ./.github/workflows/ci.yml
+    with:
+      upload_packages: true
 
   publish:
-    needs: verify
-    if: inputs.channel == 'next' || inputs.channel == 'latest'
+    needs: [plan, verify]
+    if: needs.plan.outputs.channel == 'next' || needs.plan.outputs.channel == 'latest'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,10 +66,12 @@ jobs:
           name: npm-packages
       - name: Publish verified archives to npm
         env:
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          VERSION: ${{ needs.plan.outputs.version }}
         shell: bash
         run: |
           version=$(tar -xOf threadlyjs-core-*.tgz package/package.json | jq -r .version)
+          [[ "$version" == "$VERSION" ]]
           case "$CHANNEL" in
             next) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]] ;;
             latest) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ;;
@@ -65,3 +94,26 @@ jobs:
               *) echo "Unexpected registry status $status for $package" >&2; exit 1 ;;
             esac
           done
+
+  github-release:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag and release at the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+        shell: bash
+        run: |
+          tag="v$VERSION"
+          flags=(--latest)
+          if [[ "$CHANNEL" == next ]]; then
+            flags=(--prerelease --latest=false)
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Threadly $tag" \
+            --generate-notes "${flags[@]}" \
+            --notes "[npm](https://www.npmjs.com/package/@threadlyjs/core/v/$VERSION) · [Documentation](https://yaroslavlky.github.io/threadlyjs/) · [Playground](https://yaroslavlky.github.io/threadlyjs-playground/)"

@@ -25,7 +25,7 @@ The [build plugin](#quick-start) generates the worker module and routes replies 
 - **Choose who owns the bytes.** Clone arguments, transfer large buffers or share a record across workers.
 - **Keep application code typed.** Use the same task signature in a browser UI and a Node.js service. Unsupported captures produce build diagnostics.
 
-**Threadly 0.1.0.** Install matching versions of the Threadly packages. Upgrade the host, worker and compiler together.
+Install matching versions of the Threadly packages from the [same release](https://github.com/yaroslavlky/threadlyjs/releases). Upgrade the host, worker and compiler together.
 
 ## When to use Threadly
 
