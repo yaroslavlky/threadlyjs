@@ -2,13 +2,16 @@
 title: 'Performance'
 ---
 
-Run from the repository root with Node.js 24. Only the browser benchmarks require Chrome. The scripts emit JSON with raw timings and correctness checks. Keep the payloads and sample counts fixed when comparing revisions.
+Measurements for [0699a03](https://github.com/yaroslavlky/threadlyjs/commit/0699a0321cd17b9e1c72c2794fb338cc6ce2b2c2) used a Linux x64 VM with an AMD EPYC 7763, nine available logical CPUs, Node.js 24.24.0 and headless Chromium 158.0.8127.0. Host load varied. The [run data](https://github.com/yaroslavlky/threadlyjs/blob/main/benchmarks/results/0699a03.json) includes the individual trials. Use the same hardware, input sizes and sample counts when comparing revisions.
+
+Run the commands from the repository root. Repeat the Node and browser runtime commands five times with separate output files to reproduce the aggregation below.
 
 ```sh
 pnpm build
 node benchmarks/node.mjs > node-results.json
 node benchmarks/browser-run.mjs > chrome-results.json
 node benchmarks/responsiveness.mjs > frame-results.json
+node benchmarks/dispatch.mjs > dispatch-results.json
 ```
 
 ## Node.js
@@ -19,10 +22,10 @@ An editor requests a preview of `filter.js` while a documentation server highlig
 
 | Build mode          | Idle HTTP | HTTP during build | Full build | Handwritten lines |
 | ------------------- | --------: | ----------------: | ---------: | ----------------: |
-| Main thread         |    5.6 ms |          761.2 ms |   745.6 ms |                 4 |
-| Node worker_threads |    5.2 ms |           17.7 ms |   619.7 ms |                29 |
-| Threadly            |    5.7 ms |           12.6 ms |   561.8 ms |                 8 |
-| Piscina             |    8.5 ms |           12.9 ms |   501.9 ms |                11 |
+| Main thread         |    2.3 ms |          320.6 ms |   317.8 ms |                 4 |
+| Node worker_threads |    2.0 ms |            1.8 ms |   119.8 ms |                29 |
+| Threadly            |    2.0 ms |            2.9 ms |   133.9 ms |                 8 |
+| Piscina             |    2.2 ms |            2.3 ms |   141.6 ms |                11 |
 
 All three pools started serving the preview before the build finished in 12 out of 12 rounds. The main thread alone did so in none. The HTTP timer runs from the client's fetch until it reads the whole body. The build timer includes submission, queueing, computation and collecting every page. These measurements describe one request at the start of a build. They do not predict latency under sustained traffic.
 
@@ -54,12 +57,12 @@ The same adapters send 271 flags from `flag-icons` through SVGO. Each job takes 
 
 | Implementation      | Median batch time |
 | ------------------- | ----------------: |
-| Main thread         |            6.12 s |
-| Node worker_threads |            4.37 s |
-| Threadly            |            4.97 s |
-| Piscina             |            5.28 s |
+| Main thread         |        1,366.1 ms |
+| Node worker_threads |          542.4 ms |
+| Threadly            |          533.6 ms |
+| Piscina             |          532.9 ms |
 
-This sample used the same machine, three warm-ups and four measured rounds. Threadly times ranged from 2.80 to 8.21 seconds. The spread is too large to rank the pools reliably.
+After three warm-ups and four measured rounds, Threadly took 510.8 ms to 551.4 ms. The three pools had overlapping ranges. Four rounds are too few to rank them reliably.
 
 ### Reproduce the measurements
 
@@ -69,47 +72,61 @@ node --import @threadlyjs/compiler/register benchmarks/workloads/run.mjs preview
 THREADLY_BENCH_SAMPLES=4 node --import @threadlyjs/compiler/register benchmarks/workloads/run.mjs svg
 ```
 
-The preview table shows medians from 12 rounds after three warm-ups on Node.js 24.24.0, Linux x64, AMD EPYC 9V74, nine available logical CPUs. Each pool uses four workers. Mode order rotates each round. The machine was virtualized and timings varied. Repeat on your target hardware before interpreting small differences. See the [benchmark instructions](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks#application-workloads) for inputs and checks.
+The preview table shows medians from 12 rounds after three warm-ups. Each pool uses four workers. Mode order rotates each round. The machine was virtualized and timings varied. Repeat on your target hardware before interpreting small differences. See the [benchmark instructions](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks#application-workloads) for inputs and checks.
 
 ## Browser responsiveness
 
-The [order filter](../../integrations/vite/#compare-the-worker-interfaces) scans one million generated IDs and aggregates matching orders by region. The query `777` must produce 3,700 matches in every mode. A production Vite build runs on Headless Chrome 158.0.8127.88, Node.js 24.18.1, Linux x64 6.17.0-41, Ryzen AI 9 HX 370 with 24 logical CPUs. One warm-up and 20 recorded runs per mode, rotating mode order, with browser isolation disabled.
+The [order filter](../../integrations/vite/#compare-the-worker-interfaces) scans one million generated IDs and aggregates matching orders by region. The query `777` must produce 3,700 matches in every mode. The production Vite build ran without cross-origin isolation. Each mode had one warm-up and 20 measured runs in rotating order.
 
 | Execution         | Median time to result | Median longest frame gap | Largest frame gap |
 | ----------------- | --------------------: | -----------------------: | ----------------: |
-| Main thread       |               24.1 ms |                  24.7 ms |           32.9 ms |
-| Native Web Worker |               21.8 ms |                  16.7 ms |           17.1 ms |
-| Threadly          |               22.4 ms |                  16.7 ms |           16.9 ms |
+| Main thread       |               53.8 ms |                  54.6 ms |          154.2 ms |
+| Native Web Worker |               48.9 ms |                  16.8 ms |           26.0 ms |
+| Threadly          |               49.0 ms |                  17.0 ms |           28.0 ms |
 
 Time to result covers invocation through response. The frame gap is the longest interval measured with `performance.now()` in `requestAnimationFrame` callbacks around the call, including the next frame after the result. It measures missed frame opportunities in this environment. Actual input latency also includes event delivery, rendering and device timing. The current example sends a string and a summary. Shipping a large dataset on every interaction can change the outcome.
 
 ## Worker startup and messaging
 
-Same host and versions, 100 jobs on Node and 50 in cross-origin isolated Chrome. Cold time is one fresh worker through its first no-op reply; shutdown is measured separately in JSON. Warm time is the median of sequential no-op round trips on one worker.
+Each column shows medians across five runs, with 100 tasks per Node.js run and 50 per isolated Chromium run. Cold time measures worker creation through the first no-op reply. Warm time is the median of each run's p50 for sequential no-op calls to one worker. The two bulk tests use 40 tasks per run and two workers.
 
-| Metric                            |  Node native | Node Threadly | Chrome native | Chrome Threadly |
-| --------------------------------- | -----------: | ------------: | ------------: | --------------: |
-| Cold to first reply               |      31.7 ms |       30.7 ms |       18.7 ms |         16.5 ms |
-| Warm no-op round trip             |        18 µs |         19 µs |         20 µs |           15 µs |
-| 1 MiB clone batch, two workers    | 1,175 jobs/s |    871 jobs/s |  1,370 jobs/s |      539 jobs/s |
-| 1 MiB transfer batch, two workers | 1,417 jobs/s |  1,691 jobs/s |  1,034 jobs/s |      883 jobs/s |
+| Metric                  | Node native | Node Threadly | Chromium native | Chromium Threadly |
+| ----------------------- | ----------: | ------------: | --------------: | ----------------: |
+| Cold start (ms)         |        97.8 |          89.8 |            18.8 |              36.9 |
+| Warm no-op (µs)         |          53 |            75 |              50 |               105 |
+| 1 MiB clone (jobs/s)    |         494 |           531 |             281 |               274 |
+| 1 MiB transfer (jobs/s) |         680 |           607 |             375 |               358 |
 
-The bulk batch has 40 jobs. Each worker changes every byte and returns a cloned result. Transfer only applies to the input. The separate same-thread `structuredClone` test has a 1 MiB median of 344 µs for clone and 4 µs for transfer on Node. Chrome measured 445 µs for clone and transfer at its timer's resolution for the median. A transfer can reduce bytes copied and still lose throughput in an individual batch.
+The worker changes every byte and returns a cloned result. Only the input moves in the transfer case. In the separate same-thread `structuredClone` test, cloning and transferring 1 MiB took 203 µs and 5 µs on Node.js, and 840 µs and 5 µs on Chromium (medians of per-run p50s).
 
-The native path posts all messages immediately. The Threadly path exercises `Scheduler` and RPC with one active call per worker, without the compiler or React. Batch latencies include queueing. These are local observations from one run, with no ranking implied by small timing differences.
+Native workers receive the entire burst immediately. Threadly uses the scheduler and RPC with one active call per worker by default. In Chromium, the 1 MiB clone rates ranged from 108 to 352 jobs/s for native workers and 172 to 341 for Threadly. Small differences in medians can fall within the run-to-run variation.
+
+## Dispatch and batching
+
+The Node.js dispatch benchmark uses two warm workers and rotates the seven modes for seven rounds after one warm-up. The first two cases both limit submissions to two outstanding calls. The next three submit all 40 tasks together. The final two process the same 1,024 additions with different numbers of messages. Compare elapsed times within each workload.
+
+| Workload        | Mode                          | Median (ms) | Min–max (ms) |
+| --------------- | ----------------------------- | ----------: | -----------: |
+| 40 × 1 MiB      | Native, two calls in flight   |        60.4 |    41.2–82.7 |
+| 40 × 1 MiB      | Threadly, two calls in flight |        60.9 |    57.2–80.2 |
+| 40 × 1 MiB      | Threadly, queued              |        67.6 |    54.0–78.0 |
+| 40 × 1 MiB      | Threadly, `pipeline: true`    |        55.8 |   39.5–321.8 |
+| 40 × 1 MiB      | Threadly, `transferResult`    |        58.2 |    44.0–67.3 |
+| 1,024 additions | Threadly, individual calls    |        75.8 |    57.3–99.8 |
+| 1,024 additions | Threadly, 16 batches of 64    |         8.3 |     7.9–12.3 |
 
 ## Pool size, queues and memory
 
-CPU throughput in jobs per second for the benchmark's 60,000-iteration loop:
+Median jobs per second across five runs of the 60,000-iteration CPU task.
 
-| Workers | Node native | Node Threadly | Chrome native | Chrome Threadly |
-| ------- | ----------: | ------------: | ------------: | --------------: |
-| 1       |       7,304 |         6,293 |         9,363 |           8,354 |
-| 2       |      13,250 |        15,529 |        14,104 |          10,881 |
-| 4       |      22,845 |        22,816 |        17,953 |          17,212 |
+| Workers | Node native | Node Threadly | Chromium native | Chromium Threadly |
+| ------- | ----------: | ------------: | --------------: | ----------------: |
+| 1       |       5,786 |         3,834 |           5,562 |             3,887 |
+| 2       |      10,106 |         7,031 |           7,974 |             2,203 |
+| 4       |      15,023 |        10,006 |           6,124 |             9,091 |
 
-Run the same CPU job on the main thread as a baseline. This run completed about 8,800 jobs/s there on either host. For short or infrequent calls, start with local execution and move the work when it measurably interrupts input or server requests. Reuse pools for repeated jobs. Check p95 under the app's workload and keep the queue short enough to bound both waiting time and the number of retained snapshots.
+On the main thread the same loop reached 6,074 jobs/s on Node.js and 5,896 on Chromium. Test several pool sizes with your workload. For short tasks, measure input latency or server response time as well as throughput. Reuse pools and limit queued snapshots to control memory usage.
 
-The Node run reached 392 MiB peak process RSS for the entire mixed workload, including worker runtimes, queued buffers and a closing heap subject to GC. Chrome reported about 85 MiB of used page heap at the end. That figure is page-level and excludes worker memory. For a memory budget, measure an idle baseline and peak RSS under the same payload and queue limits in separate processes per configuration.
+Across five runs, the median peak Node.js process RSS was 343 MiB for the entire mixed suite. Chromium reported a median of 87 MiB of page heap in use at the end, excluding worker memory. These measurements cover different scopes. Use separate processes and identical queue limits to compare memory budgets.
 
 [Benchmark source and additional workloads](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks)
