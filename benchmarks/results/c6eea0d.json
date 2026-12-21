@@ -1,0 +1,1005 @@
+{
+  "revision": "c6eea0d52add2d9a3261bd426290619fdddf3410",
+  "host": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "parallelism": 9,
+    "osRelease": "6.18.64",
+    "browser": "158.0.8127.0",
+    "browserDistribution": "@sparticuz/chromium 158.0.1, Playwright 1.66.1",
+    "browserParallelism": 9,
+    "crossOriginIsolated": true
+  },
+  "build": "Isolated workspace packages bundled with esbuild 0.28.2, ESM, Node 24, external package imports; browser runner loads browser transport. Shared VM, high variability; do not compare against the historical host as a controlled before/after test.",
+  "runtime": {
+    "runs": 5,
+    "jobs": {
+      "node": 100,
+      "chrome": 50,
+      "bulk": 40
+    },
+    "bulkWorkers": 2,
+    "bulkBytes": 1048576,
+    "units": "clone, transfer and cpuN are jobs/s (N workers). Warm and same-thread timings are per-run p50. Node memory is process peak RSS and Chromium memory is final page heap.",
+    "node": {
+      "native": {
+        "coldMs": [1021.181444, 191.086276, 1196.433676, 2406.79559, 1249.253835],
+        "warmUs": [112.878, 123.323, 31.196, 652.266, 483.686],
+        "clone": [46.120686, 44.309717, 45.696007, 19.821773, 9.500907],
+        "transfer": [76.856904, 27.992728, 31.101457, 20.535726, 113.666015],
+        "cpu1": [2171.25505, 2126.811158, 3475.869834, 647.673558, 1592.294898],
+        "cpu2": [2764.824192, 1057.200868, 2750.622638, 438.072677, 1089.381034],
+        "cpu4": [1301.360722, 1280.439849, 440.166017, 524.789574, 1090.58623]
+      },
+      "threadly": {
+        "coldMs": [143.785183, 843.067548, 1024.992594, 569.621855, 1329.134276],
+        "warmUs": [170.773, 436.187, 194.078, 110.654, 319.133],
+        "clone": [138.705636, 20.173577, 49.857015, 120.203271, 41.477992],
+        "transfer": [24.258962, 19.220525, 33.168364, 12.266586, 192.221663],
+        "cpu1": [1016.501706, 221.519007, 90.219027, 183.016714, 1148.279291],
+        "cpu2": [2547.100602, 170.034702, 60.909658, 648.657092, 456.165383],
+        "cpu4": [116.682143, 421.457154, 211.422482, 34.427518, 148.665716]
+      },
+      "main": {
+        "cpu": [3503.773459, 2406.594068, 2445.531771, 1351.171025, 171.991771],
+        "copyUs": [327.035, 221.798, 272.914, 2342.972, 852.554],
+        "moveUs": [6.389, 8.613, 9.034, 7.431, 9.404],
+        "memoryMiB": [349.988281, 384.515625, 334.390625, 368.347656, 360.359375]
+      }
+    },
+    "chrome": {
+      "native": {
+        "coldMs": [187.89, 96.115, 82.27, 61.87, 76.605],
+        "warmUs": [185.000001, 75.0, 345.0, 105.0, 170.0],
+        "clone": [18.588786, 43.474717, 39.347036, 103.861034, 80.225433],
+        "transfer": [16.524078, 22.676058, 15.85031, 58.538156, 45.801439],
+        "cpu1": [1762.425097, 953.925403, 2050.0205, 3046.922608, 2003.606492],
+        "cpu2": [440.528634, 1658.099818, 543.301097, 2331.002331, 1060.108131],
+        "cpu4": [200.992905, 1011.020119, 957.212597, 499.101617, 659.413122]
+      },
+      "threadly": {
+        "coldMs": [1600.865, 208.18, 1260.415, 109.645, 387.845],
+        "warmUs": [85.0, 260.0, 60.000001, 145.0, 109.999999],
+        "clone": [131.416838, 61.398662, 164.304785, 39.025532, 82.192907],
+        "transfer": [135.95962, 38.920728, 35.606671, 64.084078, 49.466993],
+        "cpu1": [1877.581675, 283.776498, 2560.16385, 2352.941176, 97.285728],
+        "cpu2": [674.127006, 1082.251082, 772.73781, 1674.761346, 2248.201439],
+        "cpu4": [891.98109, 3043.213634, 171.948347, 1610.305958, 761.904762]
+      },
+      "main": {
+        "cpu": [857.044909, 1231.223837, 1776.830135, 3531.073447, 2163.097556],
+        "copyUs": [3830.0, 2215.0, 7755.0, 2240.0, 2100.000001],
+        "moveUs": [45.0, 5.0, 5.0, 5.0, 5.0],
+        "memoryMiB": [92.887878, 92.887878, 98.228455, 87.451935, 87.451935]
+      }
+    }
+  },
+  "dispatchMs": {
+    "threadlyBounded": [
+      723.8404459999983, 248.52875800000038, 581.324321, 1082.4069670000026, 230.70917400000326,
+      494.0039259999976, 1810.2331310000009
+    ],
+    "queued": [
+      1151.9771139999993, 1151.4840570000015, 242.19379900000058, 1329.207730000002,
+      325.4968879999942, 373.2640939999983, 1418.2712619999947
+    ],
+    "pipelined": [
+      1213.8938039999994, 531.8886239999993, 355.8040489999985, 784.3861810000017,
+      348.33569700000226, 172.24841800000286, 1150.5514240000048
+    ],
+    "moveReply": [
+      1008.5644160000011, 679.7631880000008, 283.79514899999776, 786.3188030000019,
+      462.30851500000426, 582.351419999999, 241.91792300000088
+    ],
+    "singleCalls": [
+      2880.8897130000005, 2581.845688999998, 665.9593590000004, 379.92255200000363,
+      652.9248769999977, 2144.2961559999967, 3428.270228000001
+    ],
+    "batches": [
+      51.81994499999928, 15.957121000003099, 54.41054499999882, 53.92996399999538,
+      56.24415399999998, 294.90796700000647, 50.419174000002386
+    ],
+    "nativeBounded": [
+      1490.5907480000023, 652.4291090000006, 448.715661000002, 1360.4837960000004,
+      162.52499199999875, 804.9848950000014, 774.7181070000006
+    ]
+  },
+  "records": [
+    {
+      "name": "raw + version",
+      "iterations": 500000,
+      "medianMs": 56.804047999999966,
+      "samples": [
+        44.756564000000026, 45.96689700000002, 48.30949900000019, 56.804047999999966,
+        60.22998299999995, 78.15462600000001, 145.05384299999992
+      ]
+    },
+    {
+      "name": "raw + version + notify",
+      "iterations": 500000,
+      "medianMs": 304.26758199999995,
+      "samples": [
+        145.78495699999985, 148.2508190000001, 189.87520199999994, 304.26758199999995,
+        357.3223899999998, 358.28407500000003, 380.54959499999995
+      ]
+    },
+    {
+      "name": "unobserved record",
+      "iterations": 500000,
+      "medianMs": 246.02265699999953,
+      "samples": [
+        91.32636399999956, 169.3511239999998, 233.9595279999994, 246.02265699999953,
+        309.1635980000001, 354.58017800000016, 381.22422800000004
+      ]
+    },
+    {
+      "name": "observed record",
+      "iterations": 500000,
+      "medianMs": 994.6387009999999,
+      "samples": [
+        187.22480300000007, 468.05927300000076, 672.0766710000007, 994.6387009999999, 1039.445807,
+        1427.2378929999995, 1501.1228870000014
+      ]
+    }
+  ],
+  "codecComparison": {
+    "baselineRevision": "a6e61dd610a8856948fcda50b4deb2b05343d95f",
+    "note": "Earlier paired Jimp follow-up, separate from runtime refresh.",
+    "data": {
+      "node": "v24.24.0",
+      "count": 50000,
+      "results": [
+        {
+          "name": "baseline",
+          "round": 0,
+          "ms": 1884.8425499999998,
+          "cpuMs": 1871.715
+        },
+        {
+          "name": "candidate",
+          "round": 0,
+          "ms": 992.558642,
+          "cpuMs": 990.755
+        },
+        {
+          "name": "candidate",
+          "round": 1,
+          "ms": 4508.149862,
+          "cpuMs": 4440.427
+        },
+        {
+          "name": "baseline",
+          "round": 1,
+          "ms": 3155.0975899999994,
+          "cpuMs": 3063.48
+        },
+        {
+          "name": "baseline",
+          "round": 2,
+          "ms": 737.7787549999994,
+          "cpuMs": 732.251
+        },
+        {
+          "name": "candidate",
+          "round": 2,
+          "ms": 1533.5988890000008,
+          "cpuMs": 1492.656
+        },
+        {
+          "name": "candidate",
+          "round": 3,
+          "ms": 377.9304060000013,
+          "cpuMs": 375.954
+        },
+        {
+          "name": "baseline",
+          "round": 3,
+          "ms": 630.0531230000015,
+          "cpuMs": 626.898
+        },
+        {
+          "name": "baseline",
+          "round": 4,
+          "ms": 570.445509000001,
+          "cpuMs": 567.314
+        },
+        {
+          "name": "candidate",
+          "round": 4,
+          "ms": 773.2182180000018,
+          "cpuMs": 769.332
+        },
+        {
+          "name": "candidate",
+          "round": 5,
+          "ms": 326.3809000000001,
+          "cpuMs": 321.268
+        },
+        {
+          "name": "baseline",
+          "round": 5,
+          "ms": 907.1327199999978,
+          "cpuMs": 907.891
+        },
+        {
+          "name": "baseline",
+          "round": 6,
+          "ms": 2374.4357500000006,
+          "cpuMs": 2338.399
+        },
+        {
+          "name": "candidate",
+          "round": 6,
+          "ms": 653.7913709999993,
+          "cpuMs": 648.812
+        },
+        {
+          "name": "candidate",
+          "round": 7,
+          "ms": 513.0040920000029,
+          "cpuMs": 514.792
+        },
+        {
+          "name": "baseline",
+          "round": 7,
+          "ms": 1115.5994480000008,
+          "cpuMs": 1109.844
+        }
+      ]
+    }
+  },
+  "preview": {
+    "host": {
+      "node": "v24.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "parallelism": 9
+    },
+    "workload": "preview",
+    "smoke": false,
+    "samples": 12,
+    "warmups": 3,
+    "files": 41,
+    "modules": 644,
+    "summary": {
+      "main": {
+        "lines": 4,
+        "medianBatchMs": 2066.526995,
+        "medianIdleMs": 18.406943499998306,
+        "medianResponseMs": 2124.4601905000018,
+        "duringBuild": 0
+      },
+      "native": {
+        "lines": 29,
+        "medianBatchMs": 953.9674965000086,
+        "medianIdleMs": 8.123099500000535,
+        "medianResponseMs": 28.617073500005063,
+        "duringBuild": 12
+      },
+      "threadly": {
+        "lines": 8,
+        "medianBatchMs": 915.5947279999964,
+        "medianIdleMs": 12.066051499998139,
+        "medianResponseMs": 37.360276500010514,
+        "duringBuild": 12
+      },
+      "piscina": {
+        "lines": 11,
+        "medianBatchMs": 893.1111139999921,
+        "medianIdleMs": 17.883342999997694,
+        "medianResponseMs": 25.67292599999928,
+        "duringBuild": 12
+      }
+    },
+    "results": {
+      "main": [
+        {
+          "batchMs": 1552.0712129999956,
+          "responseMs": 1555.3879910000032,
+          "duringBuild": false,
+          "idleMs": 38.40490200000204
+        },
+        {
+          "batchMs": 3317.5271429999993,
+          "responseMs": 3313.687858999998,
+          "duringBuild": false,
+          "idleMs": 113.65500800000154
+        },
+        {
+          "batchMs": 1238.3757749999932,
+          "responseMs": 1275.5036799999943,
+          "duringBuild": false,
+          "idleMs": 2.6105899999965914
+        },
+        {
+          "batchMs": 1626.0243279999995,
+          "responseMs": 1643.2536729999993,
+          "duringBuild": false,
+          "idleMs": 13.834453999996185
+        },
+        {
+          "batchMs": 2327.0433159999957,
+          "responseMs": 2336.657174000007,
+          "duringBuild": false,
+          "idleMs": 5.082252000007429
+        },
+        {
+          "batchMs": 2387.350498,
+          "responseMs": 2548.3155350000015,
+          "duringBuild": false,
+          "idleMs": 54.439331999994465
+        },
+        {
+          "batchMs": 2217.5791420000023,
+          "responseMs": 2693.7492280000006,
+          "duringBuild": false,
+          "idleMs": 11.629936999990605
+        },
+        {
+          "batchMs": 2612.805527999997,
+          "responseMs": 2688.9881310000055,
+          "duringBuild": false,
+          "idleMs": 56.26052399999753
+        },
+        {
+          "batchMs": 667.1381059999985,
+          "responseMs": 722.8763870000112,
+          "duringBuild": false,
+          "idleMs": 3.2853719999984605
+        },
+        {
+          "batchMs": 2652.3054649999976,
+          "responseMs": 2653.779494000002,
+          "duringBuild": false,
+          "idleMs": 5.254608000002918
+        },
+        {
+          "batchMs": 1915.474847999998,
+          "responseMs": 1912.2632069999963,
+          "duringBuild": false,
+          "idleMs": 39.364549000005354
+        },
+        {
+          "batchMs": 1643.2516400000022,
+          "responseMs": 1644.0909249999968,
+          "duringBuild": false,
+          "idleMs": 22.979433000000427
+        }
+      ],
+      "native": [
+        {
+          "batchMs": 914.8294410000017,
+          "responseMs": 50.605239000004076,
+          "duringBuild": true,
+          "idleMs": 11.350658000003023
+        },
+        {
+          "batchMs": 1832.566816999999,
+          "responseMs": 38.459376999991946,
+          "duringBuild": true,
+          "idleMs": 5.168757999999798
+        },
+        {
+          "batchMs": 934.9160550000088,
+          "responseMs": 3.3589690000080736,
+          "duringBuild": true,
+          "idleMs": 8.426638999997522
+        },
+        {
+          "batchMs": 776.2589220000082,
+          "responseMs": 4.915995999996085,
+          "duringBuild": true,
+          "idleMs": 3.809825999996974
+        },
+        {
+          "batchMs": 973.0189380000083,
+          "responseMs": 20.60506699999678,
+          "duringBuild": true,
+          "idleMs": 19.240749000004143
+        },
+        {
+          "batchMs": 532.5728269999963,
+          "responseMs": 10.839768000005279,
+          "duringBuild": true,
+          "idleMs": 4.635513000001083
+        },
+        {
+          "batchMs": 1429.2003359999944,
+          "responseMs": 31.3582890000107,
+          "duringBuild": true,
+          "idleMs": 101.50546099999337
+        },
+        {
+          "batchMs": 1315.2456450000027,
+          "responseMs": 18.44021200000134,
+          "duringBuild": true,
+          "idleMs": 17.067257000002428
+        },
+        {
+          "batchMs": 1033.2621440000075,
+          "responseMs": 25.875857999999425,
+          "duringBuild": true,
+          "idleMs": 6.425382000001264
+        },
+        {
+          "batchMs": 456.8887420000101,
+          "responseMs": 51.4574500000017,
+          "duringBuild": true,
+          "idleMs": 7.819560000003548
+        },
+        {
+          "batchMs": 748.6613829999988,
+          "responseMs": 33.63001000000804,
+          "duringBuild": true,
+          "idleMs": 3.5542890000069747
+        },
+        {
+          "batchMs": 1573.1600349999935,
+          "responseMs": 36.28034800000023,
+          "duringBuild": true,
+          "idleMs": 18.129862000001594
+        }
+      ],
+      "threadly": [
+        {
+          "batchMs": 799.8880130000034,
+          "responseMs": 13.443207999996957,
+          "duringBuild": true,
+          "idleMs": 6.234756999998353
+        },
+        {
+          "batchMs": 1044.9353420000116,
+          "responseMs": 48.223989999998594,
+          "duringBuild": true,
+          "idleMs": 3.557581000000937
+        },
+        {
+          "batchMs": 919.4065120000014,
+          "responseMs": 36.75597200001357,
+          "duringBuild": true,
+          "idleMs": 18.435922999997274
+        },
+        {
+          "batchMs": 911.7829439999914,
+          "responseMs": 41.230165999993915,
+          "duringBuild": true,
+          "idleMs": 5.93076000000292
+        },
+        {
+          "batchMs": 1596.2233019999985,
+          "responseMs": 15.249376000007032,
+          "duringBuild": true,
+          "idleMs": 4.424548999988474
+        },
+        {
+          "batchMs": 2160.0394860000088,
+          "responseMs": 57.16275299999688,
+          "duringBuild": true,
+          "idleMs": 12.502154999994673
+        },
+        {
+          "batchMs": 3008.6966729999986,
+          "responseMs": 20.592923000003793,
+          "duringBuild": true,
+          "idleMs": 14.230121999993571
+        },
+        {
+          "batchMs": 1044.5392900000006,
+          "responseMs": 17.34102800000983,
+          "duringBuild": true,
+          "idleMs": 54.42763299999933
+        },
+        {
+          "batchMs": 586.3218849999976,
+          "responseMs": 54.641067999997176,
+          "duringBuild": true,
+          "idleMs": 26.69998900000064
+        },
+        {
+          "batchMs": 777.2897709999961,
+          "responseMs": 54.72297100001015,
+          "duringBuild": true,
+          "idleMs": 11.629948000001605
+        },
+        {
+          "batchMs": 634.4846699999907,
+          "responseMs": 8.396055000004708,
+          "duringBuild": true,
+          "idleMs": 16.177660000001197
+        },
+        {
+          "batchMs": 850.9158120000066,
+          "responseMs": 37.964581000007456,
+          "duringBuild": true,
+          "idleMs": 4.580309000011766
+        }
+      ],
+      "piscina": [
+        {
+          "batchMs": 670.165430999994,
+          "responseMs": 12.387423000000126,
+          "duringBuild": true,
+          "idleMs": 16.76257600000099
+        },
+        {
+          "batchMs": 2519.7369790000084,
+          "responseMs": 26.895925000004354,
+          "duringBuild": true,
+          "idleMs": 22.12694499999634
+        },
+        {
+          "batchMs": 583.7143959999958,
+          "responseMs": 26.771424999999,
+          "duringBuild": true,
+          "idleMs": 13.154425000000629
+        },
+        {
+          "batchMs": 1005.2183290000103,
+          "responseMs": 30.195851999989827,
+          "duringBuild": true,
+          "idleMs": 12.817616000000271
+        },
+        {
+          "batchMs": 947.4347989999951,
+          "responseMs": 91.16691300000821,
+          "duringBuild": true,
+          "idleMs": 41.89117299999634
+        },
+        {
+          "batchMs": 775.7725900000078,
+          "responseMs": 10.679162999993423,
+          "duringBuild": true,
+          "idleMs": 19.329247000001487
+        },
+        {
+          "batchMs": 2381.865472000005,
+          "responseMs": 6.662174999990384,
+          "duringBuild": true,
+          "idleMs": 63.21756400000595
+        },
+        {
+          "batchMs": 1031.5089060000028,
+          "responseMs": 35.722859000001336,
+          "duringBuild": true,
+          "idleMs": 6.310473000005004
+        },
+        {
+          "batchMs": 838.7874289999891,
+          "responseMs": 5.8094509999937145,
+          "duringBuild": true,
+          "idleMs": 6.443991000007372
+        },
+        {
+          "batchMs": 1089.728992000004,
+          "responseMs": 29.116886999996495,
+          "duringBuild": true,
+          "idleMs": 57.93330900000001
+        },
+        {
+          "batchMs": 690.8566940000019,
+          "responseMs": 19.01840999998967,
+          "duringBuild": true,
+          "idleMs": 4.879051999989315
+        },
+        {
+          "batchMs": 630.776801999993,
+          "responseMs": 24.57442699999956,
+          "duringBuild": true,
+          "idleMs": 19.004109999994398
+        }
+      ]
+    }
+  },
+  "svg": {
+    "host": {
+      "node": "v24.24.0",
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "parallelism": 9
+    },
+    "workload": "svg",
+    "smoke": false,
+    "samples": 4,
+    "warmups": 3,
+    "files": 271,
+    "summary": {
+      "main": {
+        "lines": 4,
+        "medianBatchMs": 6910.326214500004
+      },
+      "native": {
+        "lines": 29,
+        "medianBatchMs": 6974.659039499988
+      },
+      "threadly": {
+        "lines": 8,
+        "medianBatchMs": 6400.276102000003
+      },
+      "piscina": {
+        "lines": 11,
+        "medianBatchMs": 4649.08168599999
+      }
+    },
+    "results": {
+      "main": [
+        {
+          "batchMs": 7129.757645000005
+        },
+        {
+          "batchMs": 6690.894784000004
+        },
+        {
+          "batchMs": 8583.32796700002
+        },
+        {
+          "batchMs": 3979.6932570000063
+        }
+      ],
+      "native": [
+        {
+          "batchMs": 6582.280822999994
+        },
+        {
+          "batchMs": 12609.076956000004
+        },
+        {
+          "batchMs": 7367.037255999981
+        },
+        {
+          "batchMs": 2106.5676360000216
+        }
+      ],
+      "threadly": [
+        {
+          "batchMs": 7531.375203000003
+        },
+        {
+          "batchMs": 4749.100579999998
+        },
+        {
+          "batchMs": 5269.177001000004
+        },
+        {
+          "batchMs": 7626.676215000014
+        }
+      ],
+      "piscina": [
+        {
+          "batchMs": 7749.453542000003
+        },
+        {
+          "batchMs": 4008.3320789999852
+        },
+        {
+          "batchMs": 5015.920163999981
+        },
+        {
+          "batchMs": 4282.243208
+        }
+      ]
+    }
+  },
+  "responsiveness": {
+    "node": "v24.24.0",
+    "browser": "158.0.8127.0",
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.64",
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "availableParallelism": 9,
+    "crossOriginIsolated": false,
+    "results": {
+      "main": [
+        {
+          "matches": 3700,
+          "resultMs": 306.5,
+          "maxFrameGapMs": 615.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 76,
+          "maxFrameGapMs": 77.69999999925494
+        },
+        {
+          "matches": 3700,
+          "resultMs": 81.80000000074506,
+          "maxFrameGapMs": 83.20000000018626
+        },
+        {
+          "matches": 3700,
+          "resultMs": 142.29999999981374,
+          "maxFrameGapMs": 147.8999999994412
+        },
+        {
+          "matches": 3700,
+          "resultMs": 76.70000000018626,
+          "maxFrameGapMs": 79.29999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 147.40000000037253,
+          "maxFrameGapMs": 151.79999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 138.59999999962747,
+          "maxFrameGapMs": 143.70000000018626
+        },
+        {
+          "matches": 3700,
+          "resultMs": 268.5,
+          "maxFrameGapMs": 311.09999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 217,
+          "maxFrameGapMs": 219.80000000074506
+        },
+        {
+          "matches": 3700,
+          "resultMs": 245.90000000037253,
+          "maxFrameGapMs": 249.40000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 655.4000000003725,
+          "maxFrameGapMs": 667.7999999998137
+        },
+        {
+          "matches": 3700,
+          "resultMs": 91.5,
+          "maxFrameGapMs": 97.59999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 177.29999999981374,
+          "maxFrameGapMs": 187.29999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 210.29999999981374,
+          "maxFrameGapMs": 215.40000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 110.3999999994412,
+          "maxFrameGapMs": 114.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 104.20000000018626,
+          "maxFrameGapMs": 113.29999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 133.5,
+          "maxFrameGapMs": 135.40000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 53,
+          "maxFrameGapMs": 54.09999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 125.09999999962747,
+          "maxFrameGapMs": 130.79999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 72.70000000018626,
+          "maxFrameGapMs": 75.40000000037253
+        }
+      ],
+      "native": [
+        {
+          "matches": 3700,
+          "resultMs": 131.09999999962747,
+          "maxFrameGapMs": 20.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 133.30000000074506,
+          "maxFrameGapMs": 66.8999999994412
+        },
+        {
+          "matches": 3700,
+          "resultMs": 112,
+          "maxFrameGapMs": 23.600000000558794
+        },
+        {
+          "matches": 3700,
+          "resultMs": 98.40000000037253,
+          "maxFrameGapMs": 17.799999999813735
+        },
+        {
+          "matches": 3700,
+          "resultMs": 139.3999999994412,
+          "maxFrameGapMs": 24.90000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 315.70000000018626,
+          "maxFrameGapMs": 102
+        },
+        {
+          "matches": 3700,
+          "resultMs": 187.20000000018626,
+          "maxFrameGapMs": 27.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 405.70000000018626,
+          "maxFrameGapMs": 61
+        },
+        {
+          "matches": 3700,
+          "resultMs": 114.8999999994412,
+          "maxFrameGapMs": 17
+        },
+        {
+          "matches": 3700,
+          "resultMs": 186.69999999925494,
+          "maxFrameGapMs": 29.90000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 179.70000000018626,
+          "maxFrameGapMs": 21.799999999813735
+        },
+        {
+          "matches": 3700,
+          "resultMs": 245.59999999962747,
+          "maxFrameGapMs": 144.09999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 310.20000000018626,
+          "maxFrameGapMs": 43.200000000186265
+        },
+        {
+          "matches": 3700,
+          "resultMs": 132.8999999994412,
+          "maxFrameGapMs": 21.59999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 108.5,
+          "maxFrameGapMs": 26.40000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 103.5,
+          "maxFrameGapMs": 20.899999999441206
+        },
+        {
+          "matches": 3700,
+          "resultMs": 227.40000000037253,
+          "maxFrameGapMs": 64.79999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 45.5,
+          "maxFrameGapMs": 17
+        },
+        {
+          "matches": 3700,
+          "resultMs": 121.20000000018626,
+          "maxFrameGapMs": 19.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 106.70000000018626,
+          "maxFrameGapMs": 21.200000000186265
+        }
+      ],
+      "threadly": [
+        {
+          "matches": 3700,
+          "resultMs": 134.40000000037253,
+          "maxFrameGapMs": 27.100000000558794
+        },
+        {
+          "matches": 3700,
+          "resultMs": 115.40000000037253,
+          "maxFrameGapMs": 21.09999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 134.19999999925494,
+          "maxFrameGapMs": 22.399999999441206
+        },
+        {
+          "matches": 3700,
+          "resultMs": 90.5,
+          "maxFrameGapMs": 18.799999999813735
+        },
+        {
+          "matches": 3700,
+          "resultMs": 186.40000000037253,
+          "maxFrameGapMs": 21.200000000186265
+        },
+        {
+          "matches": 3700,
+          "resultMs": 573.2999999998137,
+          "maxFrameGapMs": 98.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 428.19999999925494,
+          "maxFrameGapMs": 69.90000000037253
+        },
+        {
+          "matches": 3700,
+          "resultMs": 116.90000000037253,
+          "maxFrameGapMs": 17.09999999962747
+        },
+        {
+          "matches": 3700,
+          "resultMs": 280.79999999981374,
+          "maxFrameGapMs": 83.79999999981374
+        },
+        {
+          "matches": 3700,
+          "resultMs": 301.29999999981374,
+          "maxFrameGapMs": 74.20000000018626
+        },
+        {
+          "matches": 3700,
+          "resultMs": 135.1000000005588,
+          "maxFrameGapMs": 32.799999999813735
+        },
+        {
+          "matches": 3700,
+          "resultMs": 253.29999999981374,
+          "maxFrameGapMs": 24.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 191.90000000037253,
+          "maxFrameGapMs": 21.699999999254942
+        },
+        {
+          "matches": 3700,
+          "resultMs": 181.40000000037253,
+          "maxFrameGapMs": 36.10000000055879
+        },
+        {
+          "matches": 3700,
+          "resultMs": 136.6000000005588,
+          "maxFrameGapMs": 19.700000000186265
+        },
+        {
+          "matches": 3700,
+          "resultMs": 221.59999999962747,
+          "maxFrameGapMs": 53.700000000186265
+        },
+        {
+          "matches": 3700,
+          "resultMs": 123,
+          "maxFrameGapMs": 23.799999999813735
+        },
+        {
+          "matches": 3700,
+          "resultMs": 103.3999999994412,
+          "maxFrameGapMs": 18.899999999441206
+        },
+        {
+          "matches": 3700,
+          "resultMs": 184.70000000018626,
+          "maxFrameGapMs": 23.5
+        },
+        {
+          "matches": 3700,
+          "resultMs": 99.5,
+          "maxFrameGapMs": 35.10000000055879
+        }
+      ]
+    }
+  },
+  "notRerun": []
+}
