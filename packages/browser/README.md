@@ -106,8 +106,41 @@ or a replacement for the worker's own global object. Test each integration. The 
 exercise the calling conventions of `gtag`, `ym` and `dataLayer.push` with local code.
 They do not establish compatibility with the production Google Analytics or Yandex Metrica tags.
 
+### Checking vendor scripts
+
+Some SDKs expect the page snippet to define a queue before the SDK loads. Put the queue in a
+worker module and list it first in `scripts`, followed by the corresponding SDK URL. Choose the
+queue for your integration and enable the matching name in `forward`.
+
+```js
+// google-queue.js
+window.gtag = function () {
+  window.dataLayer.push(arguments)
+}
+```
+
+```js
+// metrica-queue.js
+window.ym = function () {
+  window.ym.a ??= []
+  window.ym.a.push(arguments)
+}
+window.ym.l = Date.now()
+```
+
+For an isolated smoke test, serve a reviewed copy of the SDK from the same origin and block
+outgoing requests. Check startup and forwarded calls separately. For example, inspect the
+worker's data layer after `gtag('config', ...)` or the registered counters after
+`ym(id, 'init', { defer: true })`. Queue entries alone do not prove that the SDK processed
+them. Test delivery separately with a test property and the site's actual consent settings.
+
 ### Page APIs
 
+- Read the page clock through `window.performance.now()`, `timeOrigin` and
+  `timing.navigationStart`. Each access makes a synchronous round trip. The window also exposes
+  the worker's own `Date`, `Math`, `isFinite` and `isNaN`.
+- Use `window.setTimeout`, `clearTimeout`, `setInterval` and `clearInterval` inside the worker.
+  Timers accept functions only and stop when the session terminates.
 - Read live `window.location` fields (href, origin, protocol, host, hostname, port, pathname,
   search, hash), `navigator.language`, `navigator.userAgent` and `screen.width` / `screen.height`
   through the supplied window. URLs may contain private data.
@@ -137,8 +170,10 @@ A user handler error rejects its run and leaves the session available.
 
 - One session owns one worker. Input is snapshotted on submission. A concurrent user run rejects
   with `WORKER_BUSY`. A run waits for preceding forwarded calls.
-- `document.title`, `querySelector`, `tagName` and `textContent` read the live page. Missing elements
-  return `null`. Host errors preserve their name and message. A reference keeps the original node
+- `document.title`, `document.documentElement`, `querySelector`, `tagName`, `getAttribute` and
+  `textContent` read the live page. Missing elements and attributes return `null`. The root element
+  shares the same identity and limit as a selector result. Host errors preserve their name and
+  message. A reference keeps the original node
   even if detached. A replacement gets a distinct identity.
 - `allowWrites` defaults to false. Enabling it allows replacing the children of **any** selected
   element via `textContent`. Treat worker code as trusted page code. This is not a security sandbox.

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import {
   createEnvironment,
   executeEnvironment,
@@ -26,6 +26,7 @@ function environment(options: EnvironmentOptions = {}) {
     location: new URL('https://example.test:8443/path?q=1#first'),
     navigator: { language: 'en', userAgent: 'Threadly' },
     screen: { width: 800, height: 600 },
+    performance: { now: () => 10, timeOrigin: 100.5, timing: { navigationStart: 100 } },
     localStorage: storageArea(),
     sessionStorage: storageArea(),
   }
@@ -66,6 +67,56 @@ test('environment properties read the page on each access and do not expose navi
   expect(browser.location.hash).toBe('#next')
   expect(browser.navigator.language).toBe('ru')
   expect(browser.screen.width).toBe(1200)
+})
+
+test('the facade reads the page clock and keeps built-ins local', () => {
+  const { browser, view } = environment()
+
+  expect(browser.performance.timeOrigin).toBe(100.5)
+  expect(browser.performance.timing.navigationStart).toBe(100)
+  expect(browser.performance.now()).toBe(10)
+
+  view.performance.now = () => 20
+
+  expect(browser.performance.now()).toBe(20)
+  expect(browser.Date).toBe(Date)
+  expect(browser.Math).toBe(Math)
+  expect(browser.isFinite).toBe(isFinite)
+  expect(browser.isNaN).toBe(isNaN)
+})
+
+test('worker timers forward callback arguments and support cancellation without page access', () => {
+  vi.useFakeTimers()
+
+  try {
+    const { browser } = environment()
+    const { setTimeout, clearTimeout, setInterval, clearInterval } = browser
+    const calls: string[] = []
+    const record = (label: string, value: number) => calls.push(label + value)
+
+    const cancelled = setTimeout(record, 5, 'cancelled', 0)
+    clearTimeout(cancelled)
+
+    const interval = setInterval(record, 10, 'tick', 1)
+    browser.setTimeout(record, 15, 'once', 2)
+
+    vi.advanceTimersByTime(20)
+    clearInterval(interval)
+    vi.advanceTimersByTime(20)
+
+    expect(calls).toEqual(['tick1', 'once2', 'tick1'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('worker timers reject code strings', () => {
+  const { browser } = environment()
+
+  // @ts-expect-error Only functions are valid timer callbacks.
+  expect(() => browser.setTimeout('run()')).toThrow('Expected a timer callback')
+  // @ts-expect-error Only functions are valid timer callbacks.
+  expect(() => browser.setInterval('run()')).toThrow('Expected a timer callback')
 })
 
 test('storage access and cookies require independent grants before invoking browser APIs', () => {
@@ -138,6 +189,7 @@ test('the environment protocol rejects unsupported fields, storage areas and mal
     {},
     { kind: 'location', property: 'replace' },
     { kind: 'screen', property: 'constructor' },
+    { kind: 'performance', property: 'getEntries' },
     { kind: 'navigator', property: 'credentials' },
     { kind: 'cookie', action: 'write', value: 1 },
     { kind: 'cookie', action: 'clear' },

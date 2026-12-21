@@ -8,6 +8,7 @@ const page = window as typeof window & {
 }
 
 const original: unknown[] = []
+document.documentElement.setAttribute('data-tag', 'local')
 page.dataLayer = original
 sessionStorage.setItem('session', 'local-test')
 

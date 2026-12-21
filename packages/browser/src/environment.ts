@@ -16,6 +16,12 @@ const screenFields = ['width', 'height'] as const
 
 type StorageArea = 'localStorage' | 'sessionStorage'
 
+type WorkerTimer = <Args extends unknown[]>(
+  callback: (...args: Args) => void,
+  delayMs?: number,
+  ...args: Args
+) => number
+
 /** Permissions for access to private page state. Both default to false. @experimental */
 export interface EnvironmentOptions {
   /** Permit reading, changing and clearing both page storage areas. */
@@ -46,7 +52,7 @@ export interface BrowserStorage {
   clear(): void
 }
 
-/** Live page properties exposed to a trusted worker. @experimental */
+/** Live page properties and worker-local timers. @experimental */
 export interface BrowserEnvironment {
   /** Read the page URL, including its query and fragment, without navigation methods. */
   readonly location: Readonly<Record<(typeof locationFields)[number], string>>
@@ -57,11 +63,45 @@ export interface BrowserEnvironment {
   /** Read the host screen dimensions in CSS pixels. */
   readonly screen: Readonly<Record<(typeof screenFields)[number], number>>
 
+  /** Read the page clock, which has a different time origin from the worker. */
+  readonly performance: {
+    /** Milliseconds elapsed since the page time origin. */
+    now(): number
+    /** Milliseconds since the Unix epoch at the page time origin. */
+    readonly timeOrigin: number
+    /** Legacy navigation start timestamp in epoch milliseconds. */
+    readonly timing: { readonly navigationStart: number }
+  }
+
+  /** Worker-local date constructor. */
+  readonly Date: DateConstructor
+
+  /** Worker-local math functions and constants. */
+  readonly Math: Math
+
+  /** Test finiteness using the global function's numeric coercion. */
+  readonly isFinite: typeof isFinite
+
+  /** Test for NaN using the global function's numeric coercion. */
+  readonly isNaN: typeof isNaN
+
   /** Operations on the page's local storage require the storage permission. */
   readonly localStorage: BrowserStorage
 
   /** Operations on this tab's session storage require the storage permission. */
   readonly sessionStorage: BrowserStorage
+
+  /** Schedule a function once in the worker after a delay in milliseconds (default zero). */
+  readonly setTimeout: WorkerTimer
+
+  /** Cancel a pending worker timeout. */
+  clearTimeout(id?: number): void
+
+  /** Repeat a function in the worker at an interval in milliseconds (default zero). */
+  readonly setInterval: WorkerTimer
+
+  /** Cancel a repeating worker timer. */
+  clearInterval(id?: number): void
 }
 
 type StorageOperation = { kind: 'storage'; area: StorageArea } & (
@@ -75,6 +115,7 @@ export type EnvironmentOperation =
   | { kind: 'location'; property: (typeof locationFields)[number] }
   | { kind: 'navigator'; property: (typeof navigatorFields)[number] }
   | { kind: 'screen'; property: (typeof screenFields)[number] }
+  | { kind: 'performance'; property: 'timeOrigin' | 'navigationStart' | 'now' }
   | { kind: 'cookie'; action: 'read' }
   | { kind: 'cookie'; action: 'write'; value: string }
   | StorageOperation
@@ -115,6 +156,12 @@ export function isEnvironmentOperation(input: unknown): input is EnvironmentOper
       return navigatorFields.some((field) => field === operation.property)
     case 'screen':
       return screenFields.some((field) => field === operation.property)
+    case 'performance':
+      return (
+        operation.property === 'timeOrigin' ||
+        operation.property === 'navigationStart' ||
+        operation.property === 'now'
+      )
     case 'cookie':
       return (
         operation.action === 'read' ||
@@ -168,6 +215,14 @@ function createStorage(request: SyncRequest, area: StorageArea): BrowserStorage 
   }
 }
 
+function workerTimer(schedule: WindowOrWorkerGlobalScope['setTimeout']): WorkerTimer {
+  return (callback, delayMs, ...args) => {
+    if (typeof callback !== 'function') throw new TypeError('Expected a timer callback')
+
+    return schedule.call(globalThis, callback, delayMs, ...args)
+  }
+}
+
 export function createEnvironment(request: SyncRequest): BrowserEnvironment {
   return {
     location: liveProperties(
@@ -183,8 +238,30 @@ export function createEnvironment(request: SyncRequest): BrowserEnvironment {
       (property) => request({ kind: 'screen', property }) as number,
     ),
 
+    performance: {
+      now: () => request({ kind: 'performance', property: 'now' }) as number,
+      get timeOrigin() {
+        return request({ kind: 'performance', property: 'timeOrigin' }) as number
+      },
+      timing: {
+        get navigationStart() {
+          return request({ kind: 'performance', property: 'navigationStart' }) as number
+        },
+      },
+    },
+
+    Date,
+    Math,
+    isFinite,
+    isNaN,
+
     localStorage: createStorage(request, 'localStorage'),
     sessionStorage: createStorage(request, 'sessionStorage'),
+
+    setTimeout: workerTimer(globalThis.setTimeout),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    setInterval: workerTimer(globalThis.setInterval),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
   }
 }
 
@@ -231,6 +308,11 @@ export function executeEnvironment(
       return view.navigator[operation.property]
     case 'screen':
       return view.screen[operation.property]
+    case 'performance':
+      if (operation.property === 'now') return view.performance.now()
+      if (operation.property === 'timeOrigin') return view.performance.timeOrigin
+
+      return view.performance.timing.navigationStart
 
     case 'storage':
       if (options.storage !== true) throw new Error('Browser storage is disabled')

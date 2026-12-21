@@ -9,6 +9,8 @@ export const requestType = 'threadly.browser.dom@1'
 // The host dispatches a closed set of operations. Never follow arbitrary property paths.
 export type DomOperation =
   | { kind: 'get'; property: 'title' }
+  | { kind: 'get'; property: 'documentElement' }
+  | { kind: 'call'; method: 'getAttribute'; id: number; name: string }
   | { kind: 'call'; method: 'querySelector'; selector: string }
   | { kind: 'get'; property: 'tagName' | 'textContent'; id: number }
   | { kind: 'set'; property: 'textContent'; id: number; value: string }
@@ -17,42 +19,49 @@ export type Operation = DomOperation | EnvironmentOperation | EventOperation
 export type Value = string | number | null
 export type SyncRequest = (operation: Operation) => Value
 
+function hasElementId(input: object): input is { id: number } {
+  return (
+    'id' in input && typeof input.id === 'number' && input.id >= 0 && Number.isSafeInteger(input.id)
+  )
+}
+
+function isDomCall(input: object): boolean {
+  if (!('method' in input)) return false
+
+  switch (input.method) {
+    case 'querySelector':
+      return 'selector' in input && typeof input.selector === 'string'
+    case 'getAttribute':
+      return hasElementId(input) && 'name' in input && typeof input.name === 'string'
+    default:
+      return false
+  }
+}
+
 export function isOperation(input: unknown): input is Operation {
   if (!input || typeof input !== 'object' || !('kind' in input)) return false
 
-  if (input.kind === 'event') return isEventOperation(input)
+  switch (input.kind) {
+    case 'event':
+      return isEventOperation(input)
+    case 'call':
+      return isDomCall(input)
+    case 'get':
+      if (!('property' in input)) return false
+      if (input.property === 'title' || input.property === 'documentElement') return true
 
-  if (input.kind !== 'call' && input.kind !== 'get' && input.kind !== 'set') {
-    return isEnvironmentOperation(input)
+      return (
+        hasElementId(input) && (input.property === 'tagName' || input.property === 'textContent')
+      )
+    case 'set':
+      return (
+        hasElementId(input) &&
+        'property' in input &&
+        input.property === 'textContent' &&
+        'value' in input &&
+        typeof input.value === 'string'
+      )
+    default:
+      return isEnvironmentOperation(input)
   }
-
-  if (input.kind === 'call') {
-    return (
-      'method' in input &&
-      input.method === 'querySelector' &&
-      'selector' in input &&
-      typeof input.selector === 'string'
-    )
-  }
-
-  if (!('property' in input)) return false
-  if (input.kind === 'get' && input.property === 'title') return true
-
-  if (
-    !('id' in input) ||
-    typeof input.id !== 'number' ||
-    input.id < 0 ||
-    !Number.isSafeInteger(input.id)
-  ) {
-    return false
-  }
-
-  if (input.kind === 'get') return input.property === 'tagName' || input.property === 'textContent'
-
-  return (
-    input.kind === 'set' &&
-    input.property === 'textContent' &&
-    'value' in input &&
-    typeof input.value === 'string'
-  )
 }

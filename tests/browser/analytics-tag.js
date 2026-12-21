@@ -2,6 +2,21 @@ const { window, document } = globalThis
 
 if (window.document !== document) throw new Error('Unexpected document')
 
+const root = document.documentElement
+if (root !== document.querySelector('html')) throw new Error('Unstable root element')
+if (root.getAttribute('data-tag') !== 'local') throw new Error('Missing tag attribute')
+if (root.getAttribute('data-missing') !== null) throw new Error('Unexpected attribute')
+
+if (!window.isFinite(window.performance.now())) throw new Error('Missing page clock')
+if (window.performance.timing.navigationStart <= 0) throw new Error('Missing navigation start')
+
+await new Promise((resolve) => {
+  const id = window.setInterval(() => {
+    window.clearInterval(id)
+    window.setTimeout(resolve, 0)
+  }, 0)
+})
+
 window.ym = (...args) => window.dataLayer.push(['ym', ...args])
 window.gtag = (...args) => window.dataLayer.push(['gtag', ...args])
 
