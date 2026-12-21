@@ -32,10 +32,10 @@ export function taskSignal(): AbortSignal {
 type Factory = (...captures: never[]) => Callable
 
 async function invoke(factory: Factory, input: unknown) {
-  const { captures, args } = decodeCall(input)
+  const { values, captures, args } = decodeCall(input)
   const handler = Reflect.apply(factory, undefined, captures)
   const result = await Reflect.apply(handler, undefined, args)
-  return packResult(result, [...captures, ...args])
+  return packResult(result, values)
 }
 
 /**

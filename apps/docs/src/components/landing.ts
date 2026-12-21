@@ -35,14 +35,14 @@ export const landing = {
     results: [
       {
         title: 'HTTP preview',
-        value: '2.9 ms',
-        detail: 'The same request took 320.6 ms when the main thread also handled the build.',
+        value: '37.4 ms',
+        detail: 'The same request took 2,124.5 ms when the main thread also handled the build.',
       },
       {
         title: 'Full build',
-        value: '133.9 ms',
+        value: '915.6 ms',
         detail:
-          'Four workers highlighted the source files in parallel. The main thread alone took 317.8 ms.',
+          'Four workers highlighted the source files in parallel. The main thread alone took 2,066.5 ms.',
       },
       {
         title: 'Threadly integration',
@@ -51,7 +51,7 @@ export const landing = {
           'The build adapter grew from 4 lines to 8. The renderer stayed the same. The native worker version used 29 lines in two files.',
       },
     ],
-    svg: 'In a separate test, optimizing 271 SVG flags took 533.6 ms with Threadly and 1,366.1 ms on the main thread (four-run medians).',
+    svg: 'In a separate test, optimizing 271 SVG flags took 6,400.3 ms with Threadly and 6,910.3 ms on the main thread (four-run medians).',
     reference: 'API reference',
     explanation:
       'Try a search across one million generated orders. Only the query and summary travel between threads.',
@@ -92,15 +92,15 @@ export const landing = {
     results: [
       {
         title: 'Предпросмотр по HTTP',
-        value: '2,9 мс',
+        value: '37,4 мс',
         detail:
-          'Когда основной поток выполнял и сборку, и предпросмотр, тот же запрос занял 320,6 мс.',
+          'Когда основной поток выполнял и сборку, и предпросмотр, тот же запрос занял 2 124,5 мс.',
       },
       {
         title: 'Вся сборка',
-        value: '133,9 мс',
+        value: '915,6 мс',
         detail:
-          'Четыре воркера параллельно подсвечивали исходный код. В одном потоке сборка заняла 317,8 мс.',
+          'Четыре воркера параллельно подсвечивали исходный код. В одном потоке сборка заняла 2 066,5 мс.',
       },
       {
         title: 'Подключение Threadly',
@@ -109,7 +109,7 @@ export const landing = {
           'Код запуска вырос с 4 до 8 строк. Рендерер остался прежним. Для нативных воркеров понадобилось 29 строк в двух файлах.',
       },
     ],
-    svg: 'В отдельном тесте оптимизация 271 флага SVG заняла 533,6 мс с Threadly и 1 366,1 мс в основном потоке. Это медианы четырёх запусков.',
+    svg: 'В отдельном тесте оптимизация 271 флага SVG заняла 6 400,3 мс с Threadly и 6 910,3 мс в основном потоке. Это медианы четырёх запусков.',
     reference: 'Справочник API',
     explanation:
       'Попробуйте поиск по миллиону сгенерированных заказов. Между потоками передаются только запрос и сводка.',

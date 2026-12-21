@@ -21,10 +21,13 @@ type Value =
   | { fixed: FixedDescriptor }
   | { json: JsonDescriptor }
 
-function checkData(value: unknown, seen: Set<object>) {
+function checkData(value: unknown, seen: Set<object>, checkHandle = true) {
   if (typeof value !== 'object' || value === null || seen.has(value)) return
   seen.add(value)
-  if (describe(value) || describeMutex(value) || describeFixed(value) || describeJson(value)) {
+  if (
+    checkHandle &&
+    (describe(value) || describeMutex(value) || describeFixed(value) || describeJson(value))
+  ) {
     throw new TypeError('Pass shared handles as direct arguments')
   }
   if (ArrayBuffer.isView(value)) return
@@ -37,10 +40,10 @@ function checkData(value: unknown, seen: Set<object>) {
   } else if (value instanceof Set) {
     Set.prototype.forEach.call(value, (item: unknown) => checkData(item, seen))
   } else {
-    const keys = new Set(Object.keys(value))
+    const keys = Object.keys(value)
     if (value instanceof Error) {
       for (const key of ['cause', 'errors']) {
-        if (Object.hasOwn(value, key)) keys.add(key)
+        if (Object.hasOwn(value, key) && !keys.includes(key)) keys.push(key)
       }
     }
     for (const key of keys) {
@@ -52,6 +55,7 @@ function checkData(value: unknown, seen: Set<object>) {
 }
 
 function packValue(value: unknown, seen: Set<object>): Value {
+  if (typeof value !== 'object' || value === null) return { copy: value }
   const record = describe(value)
   if (record) return { record }
   const fixed = describeFixed(value)
@@ -60,7 +64,8 @@ function packValue(value: unknown, seen: Set<object>): Value {
   if (json) return { json }
   const mutex = describeMutex(value)
   if (mutex) return { mutex }
-  checkData(value, seen)
+  // The direct argument has already been checked for all handle types.
+  checkData(value, seen, false)
   return { copy: value }
 }
 
@@ -85,18 +90,20 @@ export function unpack(values: unknown): unknown[] {
   if (!Array.isArray(values)) throw new TypeError('Expected encoded task arguments')
 
   // Buffer identity is meaningful within this decoded graph.
-  const restoreRecord = createRestorer()
-  const handles = new Map<unknown, { tag: string; handle: object }>()
-  const buffers = new Map<SharedArrayBuffer, object>()
+  let restoreRecord: ReturnType<typeof createRestorer> | undefined
+  let handles: Map<unknown, { tag: string; handle: object }> | undefined
+  let buffers: Map<SharedArrayBuffer, object> | undefined
 
   return Array.from(values, (value: unknown) => {
     const [tag, data] = envelope(value)
-    if (tag === 'record') return restoreRecord(data as Descriptor)
+    if (tag === 'record') return (restoreRecord ??= createRestorer())(data as Descriptor)
     if (tag === 'copy') return data
     if (tag !== 'json' && tag !== 'fixed' && tag !== 'mutex') {
       throw new TypeError('Unknown task argument encoding')
     }
 
+    handles ??= new Map()
+    buffers ??= new Map()
     const cached = handles.get(data)
     if (cached?.tag === tag) return cached.handle
 
@@ -133,6 +140,7 @@ export function packResult(
 export function unpackResult(result: unknown, inputs: readonly Value[]): unknown {
   if (!Array.isArray(result) || result.length !== 1) throw new TypeError('Expected one task result')
   const [tag, data] = envelope(result[0])
+  if (tag === 'copy') return data
   if (tag !== 'input') return unpack(result)[0]
 
   const input =
@@ -167,5 +175,5 @@ export function decodeCall(input: unknown) {
 
   // Decode before splitting so references to the same handle stay aliased.
   const values = unpack(encoded)
-  return { captures: values.slice(0, captureCount), args: values.slice(captureCount) }
+  return { values, captures: values.slice(0, captureCount), args: values.slice(captureCount) }
 }
