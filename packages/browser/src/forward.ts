@@ -143,7 +143,8 @@ export function installForwarding(
     try {
       cleanup()
     } catch (rollback) {
-      throw new AggregateError([error, rollback], 'Browser hook installation failed')
+      const message = 'Browser hook installation failed'
+      throw new AggregateError([error, rollback], message, { cause: rollback })
     }
 
     throw error

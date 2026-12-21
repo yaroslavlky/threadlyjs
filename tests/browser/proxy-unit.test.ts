@@ -404,6 +404,7 @@ test('retired temporary references are batched only on the next session request'
     const window = createProxyWindow(request, workerEvents(request)) as typeof host
     const body = window.document.body
     const dataset = body.dataset
+    expect(dataset.status).toBe(host.document.body.dataset.status)
     finalize(3)
     expect(body.dataset === dataset).toBe(true)
 
