@@ -73,6 +73,7 @@ test('proxy operations reject malformed frames, invalid references and excessive
 
   for (const changes of [
     { action: 'construct' },
+    { action: 'instance', key: 'Function' },
     { action: 'set' },
     { key: null },
     { args: 'div' },

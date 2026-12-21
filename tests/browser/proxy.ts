@@ -35,7 +35,25 @@ const render = thread(() => {
   const visited: string[] = []
   buttons.forEach((item, index) => visited.push(index + '-' + item.id))
 
+  const pixel = new window.Image(2, 3)
+  const beacon = window.navigator.sendBeacon('/threadly-beacon', 'local-event')
+
   const result = {
+    beacon,
+    image: {
+      width: pixel.width,
+      height: pixel.height,
+      matches: pixel instanceof window.Image && pixel instanceof window.HTMLImageElement,
+      detached: !pixel.isConnected,
+    },
+    types: [
+      document instanceof window.Document,
+      button instanceof window.Node,
+      button instanceof window.Element,
+      button instanceof window.HTMLElement,
+      button instanceof window.HTMLImageElement,
+      {} instanceof window.Node,
+    ],
     hasMethods: 'createElement' in document && 'appendChild' in button,
     sameNode: appended === button && buttons[2] === button && root.lastElementChild === button,
     sameDocument:
@@ -67,6 +85,11 @@ const inspect = thread((handle: Handle) => {
     } catch {
       return true
     }
+  }
+
+  if (typeof view.Image !== 'undefined') throw new Error('Image requires a write grant')
+  if (!denied(() => view.navigator.sendBeacon('/threadly-beacon', 'denied'))) {
+    throw new Error('Beacon requires a write grant')
   }
 
   const write = denied(() => {

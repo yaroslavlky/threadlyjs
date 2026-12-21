@@ -1,5 +1,6 @@
 import type { BrowserWindow } from './dom.js'
 import type { ForwardName } from './forward.js'
+import { domInterfaces } from './proxy/protocol.js'
 
 // Snapshot canonical URLs before starting a worker or installing page hooks.
 export function scriptUrls(sources: readonly URL[], page: URL): string[] {
@@ -38,6 +39,13 @@ export async function loadScripts(window: BrowserWindow, urls: string[]): Promis
     window: { value: window },
     document: { value: window.document },
   })
+
+  for (const key of [...domInterfaces, 'Image']) {
+    if (key in globalThis) continue
+
+    const value: unknown = Reflect.get(window, key)
+    if (value !== undefined) Object.defineProperty(globalThis, key, { value })
+  }
 
   for (const url of urls) {
     await import(/* @vite-ignore */ url)

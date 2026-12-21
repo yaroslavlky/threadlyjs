@@ -1,6 +1,10 @@
-const { window, document, self } = globalThis
+const { window, document, self, Node, Document } = globalThis
 
 if (window.document !== document) throw new Error('Unexpected document')
+if (!(document instanceof Document) || !(document.body instanceof Node)) {
+  throw new Error('Missing SDK document interfaces')
+}
+
 if (document.currentScript !== null) throw new Error('Unexpected current script in a module')
 
 // Keep listening after the handshake so any leaked RPC or event frame changes the call log.

@@ -5,6 +5,7 @@ import {
   depthLimit,
   plain,
   documentId,
+  domInterfaces,
   windowId,
   type Argument,
   type ProxyOperation,
@@ -82,6 +83,8 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
     Number,
     Boolean,
     RegExp,
+    URL,
+    URLSearchParams,
     JSON,
     Promise,
     Map,
@@ -95,6 +98,39 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
     dataLayer: [],
     gtag: undefined,
     ym: undefined,
+  })
+
+  // Match actual page interfaces without forwarding constructors or sharing prototypes.
+  function matches(value: unknown, key: string) {
+    if (!value || typeof value !== 'object') return false
+
+    const id = ids.get(value)
+    return id !== undefined && request({ kind: 'proxy', action: 'instance', id, key }) === true
+  }
+
+  for (const key of domInterfaces) {
+    globals[key] = class {
+      constructor() {
+        throw new TypeError('Illegal constructor')
+      }
+
+      static [Symbol.hasInstance](value: unknown) {
+        return matches(value, key)
+      }
+    }
+  }
+
+  function Image(width?: number, height?: number) {
+    if (!new.target) throw new TypeError('Image requires new')
+
+    const image = (window as Window).document.createElement('img')
+    if (width !== undefined) image.width = width
+    if (height !== undefined) image.height = height
+    return image
+  }
+
+  Object.defineProperty(Image, Symbol.hasInstance, {
+    value: (value: unknown) => matches(value, 'HTMLImageElement'),
   })
 
   function encode(input: unknown): Argument {
@@ -218,6 +254,11 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
 
         const value = request({ kind: 'proxy', action: 'get', id, key })
         if (value && typeof value === 'object' && 'kind' in value && value.kind === 'method') {
+          if (id === windowId && key === 'Image') {
+            globals.Image = Image
+            return Image
+          }
+
           // Keep callbacks and iterators in this worker. Indexed reads go through the same registry.
           if (iterable && ['forEach', 'keys', 'values', 'entries'].includes(key)) {
             const iterate = Reflect.get(Array.prototype, key)

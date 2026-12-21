@@ -37,6 +37,12 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
 
+        const beacons: (string | null)[] = []
+        await page.route('**/threadly-beacon', async (route) => {
+          beacons.push(route.request().postData())
+          await route.fulfill({ status: 204 })
+        })
+
         await page.goto(server.resolvedUrls!.local[0] + 'tests/browser/proxy.html')
         const output = page.locator('output')
         await expect
@@ -46,6 +52,9 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         expect(errors).toEqual([])
         expect(JSON.parse((await output.textContent())!)).toEqual({
           rendered: {
+            beacon: true,
+            image: { width: 2, height: 3, matches: true, detached: true },
+            types: [true, true, true, true, false, false],
             hasMethods: true,
             sameNode: true,
             sameDocument: true,
@@ -61,6 +70,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           disabled: { blocked: true, count: 0 },
         })
 
+        await expect.poll(() => beacons).toEqual(['local-event'])
         expect(await page.locator('button').allTextContents()).toEqual([
           'Second',
           'Created in a worker',

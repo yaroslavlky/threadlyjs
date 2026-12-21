@@ -3,6 +3,8 @@ export const documentId = 1
 export const argumentBudget = 4096
 export const depthLimit = 32
 
+export const domInterfaces = ['Node', 'Element', 'HTMLElement', 'HTMLImageElement', 'Document']
+
 export type Rect = [x: number, y: number, width: number, height: number]
 
 type Primitive = string | number | boolean | null
@@ -28,6 +30,7 @@ export type ProxyResult =
 
 export type ProxyOperation = { kind: 'proxy'; id: number } & (
   | { action: 'keys' }
+  | { action: 'instance'; key: string }
   | { action: 'release'; ids: readonly number[] }
   | { action: 'get'; key: string }
   | { action: 'has'; key: string }
@@ -84,6 +87,8 @@ export function isProxyOperation(input: object): input is ProxyOperation {
   }
 
   switch (input.action) {
+    case 'instance':
+      return domInterfaces.includes(input.key)
     case 'get':
     case 'has':
     case 'own':

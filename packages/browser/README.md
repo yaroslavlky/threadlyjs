@@ -103,6 +103,13 @@ method again after a layout change to get fresh measurements.
 - The default read grant permits property reads and [known query methods](src/proxy/access.ts).
   Enable `allowWrites` for element creation, attribute and style updates, and tree mutations.
   This permission is broad. Only run code that you trust with page access.
+- Use `instanceof` with `window.Node`, `window.Document`, `window.Element`, `window.HTMLElement`
+  or `window.HTMLImageElement` to check a live reference from the same view. These checks do
+  not emulate full prototypes or static fields. With writes enabled, `new window.Image(w, h)`
+  creates a detached page image. The module loader also exposes these names as worker globals
+  when absent. A page call such as `window.navigator.sendBeacon('/collect', 'event')` requires
+  writes and a supported payload. It uses the page's network policy. A true result indicates
+  queuing only.
 - The proxy supports synchronous DOM operations. It cannot reproduce the full browser runtime.
   Remote constructors, arbitrary callbacks, cross-frame traversal, script creation, HTML
   injection through `innerHTML` and promises from page methods are unsupported. An async method

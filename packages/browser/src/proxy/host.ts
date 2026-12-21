@@ -2,6 +2,7 @@ import type { EnvironmentOptions } from '../environment.js'
 import { checkCall, checkKey, checkWrite, visibleWindowKey } from './access.js'
 import {
   documentId,
+  domInterfaces,
   windowId,
   type Argument,
   type ProxyOperation,
@@ -128,6 +129,22 @@ export function createProxyRegistry(
 
     const { key } = operation
     checkKey(key)
+
+    if (operation.action === 'instance') {
+      if (!view || !domInterfaces.includes(key)) throw new TypeError('Unknown DOM interface')
+
+      const type: unknown = Reflect.get(view, key)
+      return typeof type === 'function' && target instanceof type
+    }
+
+    // Only expose the Image constructor when its underlying element can be created.
+    if (target === view && key === 'Image') {
+      if (operation.action === 'get') {
+        return permissions.allowWrites ? { kind: 'method' } : { kind: 'undefined' }
+      }
+
+      if (operation.action === 'has' || operation.action === 'own') return permissions.allowWrites
+    }
 
     if (view && target === view && !visibleWindowKey(view, key)) {
       if (operation.action === 'get') return { kind: 'undefined' }
