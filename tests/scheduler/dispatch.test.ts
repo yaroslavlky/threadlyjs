@@ -155,3 +155,72 @@ test('startup timeouts are configurable and separate from task deadlines', async
     await patient.close()
   }
 })
+
+test('dedicated submissions cannot share a pipelined worker in either direction', async () => {
+  const pool = new Scheduler(createTransport, 1, { pipeline: true })
+  const state = new Int32Array(new SharedArrayBuffer(8))
+
+  try {
+    const id = await pool.run(source, 'id', null)
+    const first = pool.run(source, 'wait', 10)
+    const isolated = pool.run(source, 'crashAfterWrite', state.buffer, {
+      isolation: 'dedicated',
+    })
+
+    expect(pool.stats()).toMatchObject({ active: 1, queued: 1 })
+    expect(await first).toBe(id)
+
+    await expect.poll(() => Atomics.load(state, 0)).toBe(1)
+    const next = pool.run(source, 'id', null)
+    expect(pool.stats()).toMatchObject({ active: 1, queued: 1 })
+
+    Atomics.store(state, 1, 1)
+    Atomics.notify(state, 1)
+
+    await expect(isolated).rejects.toMatchObject({ code: 'WORKER_FAILED' })
+    expect(await next).not.toBe(id)
+  } finally {
+    await pool.close(0)
+  }
+})
+
+test('dedicated calls release capacity on abort and timeout', async () => {
+  const pool = new Scheduler(createTransport, 1)
+  const controller = new AbortController()
+  const state = new Int32Array(new SharedArrayBuffer(4))
+
+  try {
+    const call = pool.run(source, 'cooperative', state.buffer, {
+      isolation: 'dedicated',
+      signal: controller.signal,
+    })
+
+    await expect.poll(() => Atomics.load(state, 0)).toBe(1)
+    controller.abort('stop')
+    await expect(call).rejects.toBe('stop')
+
+    const timed = pool.run(source, 'block', null, { isolation: 'dedicated', timeoutMs: 100 })
+    await expect(timed).rejects.toMatchObject({ name: 'TimeoutError' })
+    await expect(pool.run(source, 'id', null)).resolves.toBeTypeOf('number')
+  } finally {
+    await pool.close()
+  }
+})
+
+test('unknown isolation fails before ownership transfer', async () => {
+  const pool = new Scheduler(createTransport, 1)
+  const bytes = new ArrayBuffer(4)
+
+  try {
+    const call = pool.run(source, 'echo', bytes, {
+      // @ts-expect-error Validate untyped callers too.
+      isolation: 'unknown',
+      transfer: [bytes],
+    })
+
+    await expect(call).rejects.toThrow('Invalid task isolation')
+    expect(bytes.byteLength).toBe(4)
+  } finally {
+    await pool.close()
+  }
+})

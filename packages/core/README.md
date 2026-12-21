@@ -23,6 +23,7 @@ const workers = pool({ size: 2, maxQueue: 8 })
 try {
   console.log(await thread(add)(1, 2))
   console.log(await workers.run(add, [3, 4], { timeoutMs: 500 }))
+  console.log(await workers.run(add, [5, 6], { isolation: 'dedicated' }))
 } finally {
   await Promise.all([workers.close(), shutdown()])
 }
@@ -32,6 +33,7 @@ Inline `thread(fn)` and `actor(Class, ...args)` need the [compiler](https://gith
 
 - Ordinary arguments use structured clone. Pass [shared records and locks](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory) directly. Nested handles are rejected. Aliases in one message use the same local view. Independently cloned descriptors can have different buffer identities and cannot safely be merged by ID alone.
 - Use `task.run(args, { transfer, signal, timeoutMs })` with the default pool. To set your own concurrency limit, use `workers.run(task, args, options)` with a task from `thread()` or a registered entry. Both paths preserve the task's captures. Read `taskSignal()` inside a worker task to cooperate with cancellation.
+- Use `task.run(args, { isolation: 'dedicated' })` for fresh module state and worker globals. The same option works with `workers.run` and `workers.batch`. Calls in one batch share a single worker. Dedicated submissions use normal pool capacity and skip pipelining. They still have access to explicitly shared memory and the worker's native APIs.
 - Set `pool({ startupTimeoutMs: 30_000 })` for worker modules with slow initialization; it does not extend task deadlines. Inspect `workers.stats()` for active jobs, queued jobs, open workers and retiring slots. Catch `ThreadlyError` and check its `code` to distinguish `QUEUE_FULL` from `POOL_CLOSED`. See [scheduling](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler).
 - `parallel(items, task, { concurrency, signal })` preserves order. Admission stops on abort or failure and active calls drain. The default concurrency is three.
 - Experimental `channel(capacity)` and `barrier(parties)` coordinate promises within **one isolate**. Channels apply FIFO backpressure. Zero capacity pairs a sender with a receiver. Closing rejects pending sends and allows buffered values to drain. Aborting a barrier waiter breaks that generation. Neither handle crosses a worker boundary.

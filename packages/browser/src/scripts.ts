@@ -33,7 +33,7 @@ export async function loadScripts(window: BrowserWindow, urls: string[]): Promis
     throw new Error('Cannot replace existing browser globals')
   }
 
-  // This dedicated worker owns the facade until termination, including a failed startup.
+  // This dedicated worker owns the proxy until termination, including a failed startup.
   Object.defineProperties(globalThis, {
     window: { value: window },
     document: { value: window.document },

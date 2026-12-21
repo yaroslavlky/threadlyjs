@@ -1,6 +1,17 @@
-const { window, document } = globalThis
+const { window, document, self } = globalThis
 
 if (window.document !== document) throw new Error('Unexpected document')
+if (document.currentScript !== null) throw new Error('Unexpected current script in a module')
+
+// Keep listening after the handshake so any leaked RPC or event frame changes the call log.
+await new Promise((resolve) => {
+  self.addEventListener('message', ({ data }) => {
+    if (data === 'host:hello') resolve()
+    else window.dataLayer.push(['unexpected message'])
+  })
+
+  self.postMessage('sdk:ready')
+})
 
 if (window.self !== window || window.top !== window || window.parent !== window) {
   throw new Error('Expected an isolated browsing context')
@@ -42,6 +53,8 @@ await new Promise((resolve) => {
 window.ym = (...args) => window.dataLayer.push(['ym', ...args])
 window.gtag = (...args) => {
   if (args[1] === 'close') {
+    self.postMessage('sdk:close')
+
     const current = Array.from(document.scripts)
     if (scripts.at(-1) !== marker || current.includes(marker) || current[0] !== scripts[0]) {
       throw new Error('Expected a fresh script snapshot after removal')

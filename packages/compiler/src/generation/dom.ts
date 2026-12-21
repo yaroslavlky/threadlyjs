@@ -1,5 +1,5 @@
 import * as t from '@babel/types'
-import type { DomName } from '../analysis/dom.js'
+import type { DomName } from '../analysis/captures.js'
 import type { CompileOptions } from '../compile.js'
 import type { Extraction } from '../extraction/extract.js'
 
@@ -15,9 +15,7 @@ export function domPermissions(options: Options): NonNullable<Options> {
   // Validate exactly the snapshot that will be emitted into the host bundle.
   const permissions = { ...options }
   for (const [key, value] of Object.entries(permissions)) {
-    if (key === 'mode') {
-      if (value !== 'proxy' && value !== 'facade') throw new TypeError('Invalid dom.mode')
-    } else if (key === 'maxElements') {
+    if (key === 'maxElements') {
       if (
         typeof value !== 'number' ||
         !Number.isInteger(value) ||

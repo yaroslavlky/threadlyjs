@@ -19,16 +19,28 @@ document.documentElement.setAttribute('data-tag', 'local')
 page.dataLayer = original
 sessionStorage.setItem('session', 'local-test')
 
-const session = browserWorker<string, unknown>(
-  () => new Worker(new URL('./analytics-worker.ts', import.meta.url), { type: 'module' }),
-  {
-    storage: true,
-    cookies: true,
-    events: true,
-    scripts: [tagUrl],
-    forward: ['ym', 'gtag', 'dataLayer.push'],
-  },
-)
+const messages: string[] = []
+const closed = Promise.withResolvers<void>()
+
+function source() {
+  const worker = new Worker(new URL('./analytics-worker.ts', import.meta.url), { type: 'module' })
+
+  worker.addEventListener('message', ({ data }) => {
+    if (typeof data === 'string') messages.push(data)
+    if (data === 'sdk:ready') worker.postMessage('host:hello')
+    if (data === 'sdk:close') closed.resolve()
+  })
+
+  return worker
+}
+
+const session = browserWorker<string, unknown>(source, {
+  storage: true,
+  cookies: true,
+  events: true,
+  scripts: [tagUrl],
+  forward: ['ym', 'gtag', 'dataLayer.push'],
+})
 
 async function exercise() {
   try {
@@ -47,8 +59,9 @@ async function exercise() {
     page.gtag('event', 'close')
 
     const final = await session.run('calls')
+    await closed.promise
 
-    return { initial, environment, final }
+    return { initial, environment, final, messages }
   } finally {
     await session.dispose()
   }

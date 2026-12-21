@@ -2,22 +2,32 @@ import type { Transport } from '@threadlyjs/scheduler'
 import type { SyncRequest, Value } from './protocol.js'
 
 const eventFrame = 'threadly.browser.event@1'
-const pageTypes = ['click', 'visibilitychange', 'load', 'pagehide'] as const
-const types = [...pageTypes, 'input', 'change', 'keydown', 'scroll'] as const
+const eventAck = 'threadly.browser.event.ack@1'
+const types = [
+  'click',
+  'visibilitychange',
+  'load',
+  'pagehide',
+  'input',
+  'change',
+  'keydown',
+  'scroll',
+] as const
+const maxInFlight = 64
 const maxListeners = 64
 const maxSubscriptions = 64
 
 type Target = 'window' | 'document' | number
 type Listener = (event: BrowserEvent) => void
 
-/** Input, change, keydown and scroll require a proxy session. @experimental */
+/** Passive page event types supported by a dedicated session. @experimental */
 export type BrowserEventType = (typeof types)[number]
 
 /** A read-only snapshot delivered asynchronously, without DOM references. @experimental */
 export interface BrowserEvent {
   /** Event name from the subscription. */
   readonly type: BrowserEventType
-  /** The subscribed page object or session-local numeric element ID in proxy mode. */
+  /** The subscribed page object or session-local numeric element ID. */
   readonly currentTarget: Target
   /** Original timestamp in milliseconds on the page's clock. */
   readonly timeStamp: number
@@ -41,8 +51,9 @@ export interface BrowserEvent {
 export interface BrowserEvents {
   /**
    * Register once per callback for future events. Up to 64 listeners per target and event type.
-   * A session supports up to 64 target and type pairs. Each new callback synchronously
-   * registers with the page. A thrown error propagates after the remaining listeners run.
+   * A session supports 64 target and type pairs and 64 frames awaiting dispatch.
+   * During overload only the latest scroll per target is retained. Other new events are dropped.
+   * A thrown error propagates after the remaining listeners run.
    */
   addEventListener(type: BrowserEventType, listener: Listener): void
 
@@ -110,12 +121,97 @@ function snapshot(page: Document, { type, target }: EventOperation, event: Event
   return base
 }
 
+// Delivery receipts are independent of listener registration IDs. A callback can be removed
+// and re-added while a previous event for the same target is still travelling to the worker.
+function eventQueue(port: Transport) {
+  const inFlight = new Map<number, string>()
+  const scrolling = new Set<string>()
+  const latest = new Map<string, { id: number; event: BrowserEvent }>()
+  let sequence = 0
+
+  function send(key: string, id: number, event: BrowserEvent) {
+    const full = inFlight.size >= maxInFlight
+
+    if (event.type === 'scroll' && (full || scrolling.has(key))) {
+      latest.set(key, { id, event })
+      return
+    }
+
+    if (full) return
+
+    const frame = ++sequence
+    inFlight.set(frame, key)
+    if (event.type === 'scroll') scrolling.add(key)
+
+    try {
+      port.post({ type: eventFrame, frame, id, event })
+    } catch (error) {
+      inFlight.delete(frame)
+      scrolling.delete(key)
+      throw error
+    }
+  }
+
+  function acknowledge(frame: number) {
+    const key = inFlight.get(frame)
+    if (!key) return
+
+    inFlight.delete(frame)
+    scrolling.delete(key)
+
+    for (const [target, pending] of latest) {
+      if (scrolling.has(target)) continue
+
+      latest.delete(target)
+      send(target, pending.id, pending.event)
+      break
+    }
+  }
+
+  function wrap(transport: Transport): Transport {
+    return {
+      ...transport,
+      listen(onMessage, onFailure) {
+        return transport.listen((message) => {
+          if (
+            !message ||
+            typeof message !== 'object' ||
+            !('type' in message) ||
+            message.type !== eventAck
+          ) {
+            return onMessage(message)
+          }
+
+          if (!('frame' in message) || !isRegistrationId(message.frame)) {
+            return onFailure(new Error('Invalid browser event receipt'))
+          }
+
+          try {
+            acknowledge(message.frame)
+          } catch (error) {
+            onFailure(error as Error)
+          }
+        }, onFailure)
+      },
+    }
+  }
+
+  function clear() {
+    latest.clear()
+    scrolling.clear()
+    inFlight.clear()
+  }
+
+  return { send, wrap, clear, remove: (key: string) => latest.delete(key) }
+}
+
 export function hostEvents(
   page: Document,
   port: Transport,
   enabled: boolean,
   resolve?: (id: number) => EventTarget,
 ) {
+  const queue = eventQueue(port)
   const subscriptions = new Map<string, { id: number; stop: () => void }>()
   let sequence = 0
   let closed = false
@@ -135,16 +231,13 @@ export function hostEvents(
     if (!isEventOperation(operation)) throw new TypeError('Invalid event operation')
 
     const { target, type } = operation
-    if (!resolve && (typeof target === 'number' || !pageTypes.some((name) => name === type))) {
-      throw new TypeError('Event subscription requires a proxy session')
-    }
-
     const key = target + ':' + type
     const current = subscriptions.get(key)
 
     if (operation.action === 'remove') {
       current?.stop()
       subscriptions.delete(key)
+      queue.remove(key)
       return null
     }
 
@@ -158,7 +251,9 @@ export function hostEvents(
 
     const source = eventSource(target)
     const forward = (event: Event) => {
-      port.post({ type: eventFrame, id: subscription.id, event: snapshot(page, operation, event) })
+      if (closed || subscriptions.get(key) !== subscription) return
+
+      queue.send(key, subscription.id, snapshot(page, operation, event))
     }
     const subscription = {
       id: ++sequence,
@@ -172,12 +267,25 @@ export function hostEvents(
   }
 
   function clear() {
+    if (closed) return
+
     closed = true
-    for (const subscription of subscriptions.values()) subscription.stop()
+    queue.clear()
+    const errors: unknown[] = []
+
+    for (const subscription of subscriptions.values()) {
+      try {
+        subscription.stop()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+
     subscriptions.clear()
+    if (errors.length) throw new AggregateError(errors, 'Browser event cleanup failed')
   }
 
-  return { execute, clear }
+  return { execute, clear, wrap: queue.wrap }
 }
 
 function isSnapshot(input: unknown): input is BrowserEvent {
@@ -279,13 +387,18 @@ export function workerEvents(request: SyncRequest) {
           if (
             !('id' in message) ||
             !isRegistrationId(message.id) ||
+            ('frame' in message && !isRegistrationId(message.frame)) ||
             !('event' in message) ||
             !isSnapshot(message.event)
           ) {
             return onFailure(new Error('Invalid browser event frame'))
           }
 
-          dispatch(message.id, message.event)
+          try {
+            dispatch(message.id, message.event)
+          } finally {
+            if ('frame' in message) port.post({ type: eventAck, frame: message.frame })
+          }
         }, onFailure)
       },
     }

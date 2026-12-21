@@ -10,10 +10,23 @@ const render = thread(() => {
   button.classList.add('primary', 'active')
   button.dataset.source = 'thread'
   button.style.display = 'block'
+  button.style.boxSizing = 'border-box'
+  button.style.width = '160px'
+  button.style.height = '48px'
   button.setAttribute('aria-pressed', 'true')
 
   const appended = root.appendChild(button)
   button.focus({ preventScroll: true })
+
+  // Read past the default 1,024-object budget and keep the first snapshot across a resize.
+  const initial = button.getBoundingClientRect()
+  button.style.width = '180px'
+
+  let matches = 0
+  for (let index = 0; index < 1100; index++) {
+    const rect = button.getBoundingClientRect()
+    if (rect.width === 180 && rect.height === 48) matches++
+  }
 
   const buttons = document.querySelectorAll('main button')
   const iterated: string[] = []
@@ -30,7 +43,7 @@ const render = thread(() => {
       window.document === document &&
       document.defaultView === window,
     display: window.getComputedStyle(button).display,
-    visible: button.getBoundingClientRect().width > 0,
+    layout: { matches, width: initial.width, json: initial.toJSON().width },
     iterated,
     visited,
   }
@@ -68,34 +81,10 @@ const inspect = thread((handle: Handle) => {
 
 const title = thread((handle: Handle) => getDom(handle).document.title)
 
-async function exerciseFacade() {
-  const bridge = createDomBridge({ mode: 'facade' })
-  type FacadeHandle = typeof bridge.handle
-
-  const read = thread((handle: FacadeHandle) => {
-    const view = getDom(handle)
-    const button = view.document.querySelector('#created')!
-
-    return {
-      sameNode: view.document.getElementById('created') === button,
-      text: button.textContent,
-      pressed: button.getAttribute('aria-pressed'),
-      canCreate: 'createElement' in view.document,
-      canAppend: 'appendChild' in button,
-    }
-  })
-
-  try {
-    return await read(bridge.handle)
-  } finally {
-    bridge.dispose()
-  }
-}
-
 const source = () => new Worker(new URL('./proxy-worker.ts', import.meta.url), { type: 'module' })
 
 async function exerciseEvents() {
-  const enabled = browserWorker<string, number>(source, { mode: 'proxy', events: true })
+  const enabled = browserWorker<string, number>(source, { events: true })
   const button = document.querySelector<HTMLButtonElement>('#created')!
 
   try {
@@ -119,7 +108,7 @@ async function exerciseEvents() {
 }
 
 async function eventsDisabled() {
-  const session = browserWorker<string, number>(source, { mode: 'proxy' })
+  const session = browserWorker<string, number>(source)
 
   try {
     const blocked = await session.run('add').then(
@@ -147,11 +136,10 @@ async function exercise() {
       () => true,
     )
 
-    const facade = await exerciseFacade()
     const events = await exerciseEvents()
     const disabled = await eventsDisabled()
 
-    return { rendered, restricted, before, revoked, facade, events, disabled }
+    return { rendered, restricted, before, revoked, events, disabled }
   } finally {
     reader.dispose()
     await shutdown()

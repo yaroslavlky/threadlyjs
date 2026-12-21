@@ -6,11 +6,21 @@ import {
   type Argument,
   type ProxyOperation,
   type ProxyResult,
+  type Rect,
 } from './protocol.js'
 
 type Permissions = EnvironmentOptions & { allowWrites: boolean }
 
-export function createProxyRegistry(page: Document, permissions: Permissions, limit: number) {
+function snapshot({ x, y, width, height }: DOMRect): Rect {
+  return [x, y, width, height]
+}
+
+export function createProxyRegistry(
+  page: Document,
+  permissions: Permissions,
+  limit: number,
+  dedicated = false,
+) {
   const view = page.defaultView
   if (!view) throw new Error('Browser document has no window')
 
@@ -18,11 +28,17 @@ export function createProxyRegistry(page: Document, permissions: Permissions, li
     [view, windowId],
     [page, documentId],
   ])
-  const objects: object[] = [view, page]
+  const objects = new Map<number, object>([
+    [windowId, view],
+    [documentId, page],
+  ])
+
+  // Never reuse an ID. A late release cannot invalidate a replacement.
+  let nextId = documentId + 1
   const stores = new WeakSet<object>()
 
   function lookup(id: number) {
-    const target = objects[id]
+    const target = objects.get(id)
     if (!target) throw new RangeError('Unknown browser object')
 
     return target
@@ -60,10 +76,10 @@ export function createProxyRegistry(page: Document, permissions: Permissions, li
 
     let id = ids.get(value)
     if (id === undefined) {
-      if (objects.length - 2 >= limit) throw new RangeError('Browser object limit exceeded')
+      if (objects.size - 2 >= limit) throw new RangeError('Browser object limit exceeded')
 
-      id = objects.length
-      objects.push(value)
+      id = nextId++
+      objects.set(id, value)
       ids.set(value, id)
     }
 
@@ -87,6 +103,22 @@ export function createProxyRegistry(page: Document, permissions: Permissions, li
 
   function execute(operation: ProxyOperation): ProxyResult {
     const target = lookup(operation.id)
+
+    if (operation.action === 'release') {
+      // An explicit grant can have multiple independent workers holding the same ID.
+      if (!dedicated) throw new TypeError('Cannot release shared browser references')
+
+      for (const id of operation.ids) {
+        const value = objects.get(id)
+        if (!value || id <= documentId || value instanceof EventTarget) continue
+
+        objects.delete(id)
+        ids.delete(value)
+      }
+
+      return null
+    }
+
     if (operation.action === 'keys') {
       const keys = Object.keys(target)
       if (!view || target !== view) return { kind: 'keys', keys }
@@ -136,7 +168,18 @@ export function createProxyRegistry(page: Document, permissions: Permissions, li
       const method: unknown = Reflect.get(target, key)
       if (typeof method !== 'function') throw new TypeError('Expected a browser method')
 
-      return encode(Reflect.apply(method, target, args))
+      const result: unknown = Reflect.apply(method, target, args)
+
+      // Layout queries return snapshots. Do not retain a new object for each measurement.
+      if (key === 'getBoundingClientRect' && result instanceof DOMRect) {
+        return { kind: 'rect', rect: snapshot(result) }
+      }
+
+      if (key === 'getClientRects' && result instanceof DOMRectList) {
+        return { kind: 'rects', rects: Array.from(result, snapshot) }
+      }
+
+      return encode(result)
     }
 
     checkWrite(key, writes || (target === page && key === 'cookie'))
@@ -150,7 +193,7 @@ export function createProxyRegistry(page: Document, permissions: Permissions, li
     execute,
     resolveTarget,
     clear() {
-      objects.length = 0
+      objects.clear()
     },
   }
 }

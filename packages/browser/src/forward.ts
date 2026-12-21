@@ -33,8 +33,10 @@ function replace(target: object, key: string, value: unknown): Restore {
     // A tag manager may have taken ownership since installation.
     if (Object.getOwnPropertyDescriptor(target, key)?.value !== value) return
 
-    if (prior) Reflect.defineProperty(target, key, prior)
-    else Reflect.deleteProperty(target, key)
+    const restored = prior
+      ? Reflect.defineProperty(target, key, prior)
+      : Reflect.deleteProperty(target, key)
+    if (!restored) throw new TypeError('Cannot restore page hook ' + key)
   }
 }
 
@@ -100,8 +102,18 @@ export function installForwarding(
     if (!dispatch) return
     dispatch = undefined
 
-    for (const restore of restores.reverse()) restore()
+    const errors: unknown[] = []
+
+    for (const restore of restores.reverse()) {
+      try {
+        restore()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+
     restores.length = 0
+    if (errors.length) throw new AggregateError(errors, 'Browser hook cleanup failed')
   }
 
   try {
@@ -128,7 +140,12 @@ export function installForwarding(
       restores.push(replace(page, name, hook))
     }
   } catch (error) {
-    cleanup()
+    try {
+      cleanup()
+    } catch (rollback) {
+      throw new AggregateError([error, rollback], 'Browser hook installation failed')
+    }
+
     throw error
   }
 

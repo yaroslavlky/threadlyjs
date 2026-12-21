@@ -1,13 +1,9 @@
-import {
-  capabilities,
-  createTransport,
-  parentTransport,
-  type WorkerSource,
-} from '@threadlyjs/runtime'
-import { serve } from '@threadlyjs/scheduler'
+import { capabilities, type WorkerSource } from '@threadlyjs/runtime'
+import { serve, type Transport } from '@threadlyjs/scheduler'
 import { atomicsRequest, withDom } from './atomics.js'
 import { createPage, positiveInteger, type DomOptions, type ProxyWindow } from './bridge.js'
-import { createWindow, type BrowserWindow } from './dom.js'
+import { acceptChannel, openChannel } from './channel.js'
+import type { BrowserWindow } from './dom.js'
 import { hostEvents, workerEvents } from './events.js'
 import type { ForwardName } from './forward.js'
 import { forwardKey, setupKey, taskKey } from './protocol.js'
@@ -57,24 +53,24 @@ export function browserWorker<Input = void, Output = unknown>(
   source: WorkerSource,
   options: BrowserOptions = {},
 ): BrowserSession<Input, Output> {
-  const page = createPage(options)
+  const page = createPage(options, true)
   const timeoutMs = positiveInteger(options.timeoutMs ?? 10_000, 'timeoutMs')
   const scripts = scriptUrls(options.scripts ?? [], new URL(document.URL))
   const forward = options.forward ?? []
   const enabled = options.events === true
 
-  const transport = createTransport(source)
+  const transport = openChannel(source)
   const events = hostEvents(document, transport, enabled, page.resolveTarget)
-  const port = withDom(transport, (operation) =>
+  const port = withDom(events.wrap(transport), (operation) =>
     operation.kind === 'event' ? events.execute(operation) : page.execute(operation),
   )
 
   function cleanup() {
-    events.clear()
     page.clear()
+    events.clear()
   }
 
-  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs, page.mode)
+  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs)
 }
 
 /**
@@ -86,15 +82,6 @@ export function browserWorker<Input = void, Output = unknown>(
  */
 export function serveBrowser<Input = void, Output = unknown>(
   handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
-  options?: { mode?: 'proxy' },
-): void
-export function serveBrowser<Input = void, Output = unknown>(
-  handler: (window: BrowserWindow, input: Input) => Output | PromiseLike<Output>,
-  options: { mode: 'facade' },
-): void
-export function serveBrowser<Input = void, Output = unknown>(
-  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
-  options?: Pick<DomOptions, 'mode'>,
 ): void {
   if (
     !globalThis.crossOriginIsolated ||
@@ -104,21 +91,20 @@ export function serveBrowser<Input = void, Output = unknown>(
     throw new Error('serveBrowser requires a cross-origin isolated worker')
   }
 
-  const port = parentTransport()
+  acceptChannel((port) => startSession(port, handler))
+}
+
+function startSession<Input, Output>(
+  port: Transport,
+  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
+) {
   const request = atomicsRequest(port, 5000)
   const events = workerEvents(request)
-  let window: BrowserWindow
+  const window = createProxyWindow(request, events) as ProxyWindow & BrowserWindow
 
   serve(events.wrap(port), {
     [setupKey]: (input) => {
-      const { mode, scripts } = input as { mode: DomOptions['mode']; scripts: string[] }
-      if (options?.mode && options.mode !== mode) throw new Error('Browser mode mismatch')
-
-      window =
-        mode === 'facade'
-          ? createWindow(request, events)
-          : (createProxyWindow(request, events) as BrowserWindow)
-
+      const { scripts } = input as { scripts: string[] }
       return loadScripts(window, scripts)
     },
     [forwardKey]: async (input) => {
@@ -126,6 +112,6 @@ export function serveBrowser<Input = void, Output = unknown>(
 
       await forwardCall(window, name, args)
     },
-    [taskKey]: (input) => handler(window as ProxyWindow & BrowserWindow, input as Input),
+    [taskKey]: (input) => handler(window, input as Input),
   })
 }

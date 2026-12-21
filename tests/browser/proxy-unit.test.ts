@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { atomicsRequest, respond } from '../../packages/browser/src/atomics.js'
-import { isOperation } from '../../packages/browser/src/protocol.js'
+import { workerEvents } from '../../packages/browser/src/events.js'
+import { isOperation, type SyncRequest } from '../../packages/browser/src/protocol.js'
 import { createProxyRegistry } from '../../packages/browser/src/proxy/host.js'
 import { createProxyWindow } from '../../packages/browser/src/proxy/worker.js'
 
@@ -19,6 +20,8 @@ function setup(permissions: Permissions = { allowWrites: false }, limit = 32) {
     setAttribute: vi.fn(),
     appendChild: vi.fn(),
     scrollIntoView: vi.fn(),
+    getBoundingClientRect: () => new DOMRect(2, 4, 6, 8),
+    getClientRects: vi.fn<() => DOMRectList>(),
     contains(other: unknown) {
       return this === other
     },
@@ -279,4 +282,139 @@ test('repeated window paths reuse references while reading live values', () => {
   host.location.href = 'https://example.test/next'
   expect(window.location.href).toBe('https://example.test/next')
   expect(execute).toHaveBeenCalledTimes(3)
+})
+
+test('layout snapshots do not consume object IDs or cache stale measurements', () => {
+  class Rect {
+    constructor(
+      readonly x: number,
+      readonly y: number,
+      readonly width: number,
+      readonly height: number,
+    ) {}
+  }
+
+  class RectList extends Array<Rect> {}
+
+  vi.stubGlobal('DOMRect', Rect)
+  vi.stubGlobal('DOMRectList', RectList)
+
+  try {
+    const { document, page, registry } = setup({ allowWrites: false }, 1)
+    const body = document.body
+    const before = body.getBoundingClientRect()
+
+    const measure = registry.execute({
+      kind: 'proxy',
+      action: 'get',
+      id: 1,
+      key: 'body',
+    })
+    if (!measure || typeof measure !== 'object' || measure.kind !== 'ref') {
+      throw new Error('Missing element')
+    }
+
+    // Stress the page registry without spending the test budget on 100,000 round trips.
+    for (let i = 0; i < 100_000; i++) {
+      registry.execute({
+        kind: 'proxy',
+        action: 'call',
+        id: measure.id,
+        key: 'getBoundingClientRect',
+        args: [],
+      })
+    }
+
+    const layout = new DOMRect(1, 2, 3, 4)
+    page.body.getBoundingClientRect = () => layout
+    page.body.getClientRects.mockReturnValue(new RectList(layout) as unknown as DOMRectList)
+
+    expect(before.width).toBe(6)
+    expect(body.getBoundingClientRect().width).toBe(3)
+
+    const list = body.getClientRects()
+    expect(list.item(0)).toBe(list[0])
+    expect(list.item(0)).not.toBe(layout)
+    expect(list.item(1)).toBeNull()
+    expect(Array.from(list, (item) => item.height)).toEqual([4])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('only dedicated sessions can retire temporary references and IDs are never reused', () => {
+  const { page, registry } = setup()
+  const release = { kind: 'proxy', id: 0, action: 'release', ids: [2, 3] } as const
+  expect(isOperation(release)).toBe(true)
+  expect(isOperation({ ...release, id: 1 })).toBe(false)
+
+  for (const ids of [[0], [1], [-1], [1.5], ['2'], Array(4097).fill(2)]) {
+    expect(isOperation({ ...release, ids })).toBe(false)
+  }
+
+  expect(() => registry.execute(release)).toThrow(/shared/i)
+
+  const session = createProxyRegistry(page as unknown as Document, { allowWrites: false }, 2, true)
+  const body = { kind: 'proxy', action: 'get', id: 1, key: 'body' } as const
+  const dataset = { ...body, id: 2, key: 'dataset' }
+
+  expect(session.execute(body)).toMatchObject({ id: 2 })
+  expect(session.execute(dataset)).toMatchObject({ id: 3 })
+  session.execute(release)
+  expect(session.resolveTarget(2)).toBe(page.body)
+  expect(() => session.execute({ ...body, id: 3, key: 'status' })).toThrow(/unknown/i)
+  expect(session.execute(dataset)).toMatchObject({ id: 4 })
+
+  session.execute(release)
+  expect(session.execute(dataset)).toMatchObject({ id: 4 })
+})
+
+test('retired temporary references are batched only on the next session request', () => {
+  const { host, page } = setup()
+  const registry = createProxyRegistry(page as unknown as Document, { allowWrites: false }, 2, true)
+  const request: SyncRequest = (operation) => {
+    if (operation.kind !== 'proxy') throw new TypeError('Expected proxy operation')
+
+    return registry.execute(operation)
+  }
+
+  // Model collection deterministically. A finalizer can also run after a proxy is recreated.
+  let collected = false
+  let finalize!: (id: number) => void
+  class Registry {
+    constructor(callback: (id: number) => void) {
+      finalize = callback
+    }
+
+    register() {}
+  }
+
+  class Reference {
+    constructor(readonly value: object) {}
+
+    deref() {
+      return collected ? undefined : this.value
+    }
+  }
+
+  vi.stubGlobal('FinalizationRegistry', Registry)
+  vi.stubGlobal('WeakRef', Reference)
+
+  try {
+    const window = createProxyWindow(request, workerEvents(request)) as typeof host
+    const body = window.document.body
+    const dataset = body.dataset
+    finalize(3)
+    expect(body.dataset === dataset).toBe(true)
+
+    collected = true
+    finalize(3)
+    expect(() => registry.execute({ kind: 'proxy', id: 3, action: 'keys' })).not.toThrow()
+
+    collected = false
+    expect(window.document.querySelectorAll()[0] === body).toBe(true)
+    expect(() => registry.execute({ kind: 'proxy', id: 3, action: 'keys' })).toThrow(/unknown/i)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

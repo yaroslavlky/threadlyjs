@@ -37,6 +37,7 @@ Set `pipeline: true` to send one additional same-module call ahead when all work
 
 Pass a [thread()](../thread/) task or an [entry()](../entry/) reference to `workers.run(task, args, options)`. This call uses only the chosen pool. Use `task.run(args, options)` for the same controls on the default pool.
 
+- `isolation: 'dedicated'` starts a fresh worker for one `run` or an entire `batch`. The pool retires it after the job. The worker counts toward the pool size and skips pipelining. By default the pool reuses workers.
 - `timeoutMs` sets a deadline from submission, including the snapshot and queue time. By default there is no deadline.
 - `signal` accepts an `AbortSignal`. A running task can read [taskSignal()](../task-signal/) to cooperate with cancellation.
 - `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled.
@@ -129,6 +130,7 @@ interface PoolOptions {
 }
 
 interface RunOptions {
+  isolation?: 'dedicated'
   signal?: AbortSignal
   timeoutMs?: number
   transfer?: ArrayBuffer[]

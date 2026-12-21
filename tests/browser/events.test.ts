@@ -14,6 +14,7 @@ function setup(enabled = true, resolve?: (id: number) => EventTarget) {
   const tasks: unknown[] = []
   const errors: Error[] = []
   let receive: (message: unknown) => void
+  let acknowledge!: (message: unknown) => void
 
   const port: Transport = {
     post(message) {
@@ -35,12 +36,21 @@ function setup(enabled = true, resolve?: (id: number) => EventTarget) {
     return host.execute(operation)
   })
 
-  worker.wrap(port).listen(
-    (message) => tasks.push(message),
-    (error) => errors.push(error),
-  )
+  const failed = (error: Error) => errors.push(error)
+  const task = (message: unknown) => tasks.push(message)
+  const incoming = {
+    ...port,
+    listen(callback: (message: unknown) => void) {
+      acknowledge = callback
+      return () => {}
+    },
+  }
 
-  return { view, page, host, worker, frames, tasks, errors, deliver: () => receive(frames.shift()) }
+  host.wrap(incoming).listen(task, failed)
+  worker.wrap({ ...port, post: acknowledge }).listen(task, failed)
+
+  const deliver = () => receive(frames.shift())
+  return { view, page, host, worker, frames, tasks, errors, deliver, acknowledge }
 }
 
 test('host requires explicit permission and an allowlisted action, target and type', () => {
@@ -58,7 +68,7 @@ test('host requires explicit permission and an allowlisted action, target and ty
   expect(isEventOperation({ ...operation, action: 'dispatch' })).toBe(false)
 })
 
-test('element subscriptions require proxy mode, a valid reference and explicit permission', () => {
+test('element subscriptions require a valid reference and explicit permission', () => {
   const { worker } = setup()
   const operation = { kind: 'event', action: 'add', type: 'click' }
 
@@ -67,8 +77,8 @@ test('element subscriptions require proxy mode, a valid reference and explicit p
   }
 
   expect(() => worker.forTarget(1)).toThrow('Invalid event target')
-  expect(() => worker.forTarget(2).addEventListener('click', vi.fn())).toThrow('proxy')
-  expect(() => worker.window.addEventListener('keydown', vi.fn())).toThrow('proxy')
+  expect(() => worker.forTarget(2).addEventListener('click', vi.fn())).toThrow('Missing')
+  expect(() => worker.window.addEventListener('keydown', vi.fn())).not.toThrow()
 
   const resolve = vi.fn(() => {
     throw new RangeError('Unknown reference')
@@ -342,8 +352,92 @@ test('bounded listener sets ignore duplicates and free capacity on removal', () 
   expect(() => worker.window.addEventListener('pagehide', () => {})).not.toThrow()
 })
 
+test('a burst is bounded and even a throwing listener returns its delivery credit', () => {
+  const { worker, view, frames, deliver, acknowledge } = setup()
+  const callback = vi.fn().mockImplementationOnce(() => {
+    throw new Error('Listener failed')
+  })
+  worker.window.addEventListener('click', callback)
+
+  for (let i = 0; i < 100; i++) view.dispatchEvent(new Event('click'))
+  expect(frames).toHaveLength(64)
+
+  expect(deliver).toThrow('Listener failed')
+  acknowledge({ type: 'threadly.browser.event.ack@1', frame: 1 })
+  view.dispatchEvent(new Event('click'))
+  view.dispatchEvent(new Event('click'))
+
+  expect(frames).toHaveLength(64)
+  while (frames.length) deliver()
+
+  expect(callback).toHaveBeenCalledTimes(65)
+})
+
+test('coalesces scroll per target and drops deferred events on removal and disposal', () => {
+  const { worker, view, page, frames, deliver, host } = setup()
+  const seen: number[] = []
+  const listener = (event: BrowserEvent) => seen.push(event.timeStamp)
+  worker.window.addEventListener('scroll', listener)
+  worker.document.addEventListener('scroll', listener)
+
+  for (const timeStamp of [1, 2, 3]) {
+    const event = Object.defineProperty(new Event('scroll'), 'timeStamp', { value: timeStamp })
+    view.dispatchEvent(event)
+    page.dispatchEvent(event)
+  }
+
+  expect(frames).toHaveLength(2)
+  worker.document.removeEventListener('scroll', listener)
+  deliver()
+  deliver()
+  deliver()
+
+  expect(seen).toEqual([1, 3])
+  expect(frames).toHaveLength(0)
+
+  view.dispatchEvent(new Event('scroll'))
+  view.dispatchEvent(new Event('scroll'))
+  host.clear()
+  deliver()
+  expect(frames).toHaveLength(0)
+})
+
+test('a scroll queued behind a full channel drains when a different target acknowledges', () => {
+  const { worker, view, page, frames, deliver } = setup()
+  const callback = vi.fn()
+  worker.window.addEventListener('click', vi.fn())
+  worker.document.addEventListener('scroll', callback)
+
+  for (let i = 0; i < 64; i++) view.dispatchEvent(new Event('click'))
+  page.dispatchEvent(new Event('scroll'))
+  page.dispatchEvent(new Event('scroll'))
+  expect(frames).toHaveLength(64)
+
+  while (frames.length) deliver()
+  expect(callback).toHaveBeenCalledOnce()
+})
+
+test('cleanup attempts every unsubscribe and silences a listener that failed to detach', () => {
+  const { worker, view, page, frames, host } = setup()
+  worker.window.addEventListener('click', vi.fn())
+  worker.document.addEventListener('scroll', vi.fn())
+
+  vi.spyOn(view, 'removeEventListener').mockImplementation(() => {
+    throw new Error('Cannot detach')
+  })
+  const removed = vi.spyOn(page, 'removeEventListener')
+
+  expect(host.clear).toThrow(AggregateError)
+  host.clear()
+  view.dispatchEvent(new Event('click'))
+  page.dispatchEvent(new Event('scroll'))
+
+  expect(removed).toHaveBeenCalledOnce()
+  expect(frames).toHaveLength(0)
+})
+
 test('event frames are independent of scheduler messages', () => {
-  const { tasks, errors, frames, deliver, worker, view } = setup()
+  const { tasks, errors, frames, deliver, worker, view, acknowledge } = setup()
   const task = { type: 'run', key: 'example' }
 
   frames.push(task)
@@ -363,4 +457,9 @@ test('event frames are independent of scheduler messages', () => {
   expect(tasks).toEqual([task])
   expect(errors).toHaveLength(2)
   expect(errors[0]?.message).toContain('Invalid browser event frame')
+
+  acknowledge({ type: 'threadly.browser.event.ack@1', frame: -1 })
+  acknowledge(task)
+  expect(errors[2]?.message).toContain('Invalid browser event receipt')
+  expect(tasks).toEqual([task, task])
 })

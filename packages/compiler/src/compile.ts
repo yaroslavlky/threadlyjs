@@ -1,6 +1,5 @@
 import babelGenerate from '@babel/generator'
 import { REACT, THREADLY } from './analysis/bindings.js'
-import type { DomMode } from './analysis/dom.js'
 import { assertWorkerImports } from './analysis/imports.js'
 import { extractEntries } from './extraction/extract.js'
 import { domPermissions } from './generation/dom.js'
@@ -52,9 +51,7 @@ export interface CompileOptions {
   dom?:
     | boolean
     | {
-        /** Use the dynamic proxy by default or check static members against the limited facade. */
-        mode?: DomMode
-        /** Permit DOM writes within the selected mode. Defaults to false. */
+        /** Permit DOM writes and mutating methods for trusted tasks. Defaults to false. */
         allowWrites?: boolean
         /** Allow reading and writing script-visible cookies. Defaults to false. */
         cookies?: boolean
@@ -91,8 +88,7 @@ export function compile(
 
   const ast = parseModule(source, filename)
   const dom = domPermissions(options.dom)
-  const mode = typeof dom === 'object' ? dom.mode : undefined
-  const entries = extractEntries(ast, source, filename, dom && (mode ?? 'proxy'))
+  const entries = extractEntries(ast, source, filename, Boolean(dom))
   if (!entries) return null
 
   assertWorkerImports(filename, entries.imports.keys())

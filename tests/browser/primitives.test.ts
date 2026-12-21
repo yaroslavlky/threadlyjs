@@ -45,6 +45,8 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
 
         expect(errors).toEqual([])
         expect(JSON.parse((await output.textContent())!)).toEqual({
+          isolated: 'Expected the same worker',
+          fresh: 'isolated: Shared text',
           automatic: {
             direct: 'direct: Initial text',
             concurrent: ['a: Initial text', 'b: Initial text'],

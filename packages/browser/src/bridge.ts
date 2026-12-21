@@ -1,12 +1,7 @@
 import { capabilities, parentTransport, registerWorkerService } from '@threadlyjs/runtime'
 import { atomicsRequest, respond } from './atomics.js'
-import { createDocument, createRegistry, type DomDocument } from './dom.js'
-import {
-  createEnvironment,
-  executeEnvironment,
-  type BrowserEnvironment,
-  type EnvironmentOptions,
-} from './environment.js'
+import type { DomDocument } from './dom.js'
+import type { BrowserEnvironment, EnvironmentOptions } from './environment.js'
 import { createProxyRegistry } from './proxy/host.js'
 import { createProxyWindow } from './proxy/worker.js'
 import type { SyncRequest } from './protocol.js'
@@ -17,9 +12,6 @@ let registered = false
 
 /** Host permissions and resource limits for one DOM bridge. @experimental */
 export interface DomOptions extends EnvironmentOptions {
-  /** Dynamic access by default. Select facade for the small fixed API. */
-  mode?: 'proxy' | 'facade'
-
   /** Allow DOM writes and mutating methods for trusted code. Defaults to false. */
   allowWrites?: boolean
 
@@ -28,17 +20,15 @@ export interface DomOptions extends EnvironmentOptions {
 }
 
 /** Cloneable capability. Pass only to trusted tasks and actors. @experimental */
-export interface DomHandle<Mode extends 'proxy' | 'facade' = 'proxy'> {
+export interface DomHandle {
   /** Opaque identifier. Anyone holding a copy can use the grant until disposal. */
   readonly token: string
-  /** Select the worker view. The host independently enforces the original grant. */
-  readonly mode: Mode
 }
 
 /** Host-owned access to a page. No worker is started by the bridge. @experimental */
-export interface DomBridge<Mode extends 'proxy' | 'facade' = 'proxy'> {
+export interface DomBridge {
   /** Pass this value to a task or actor, keeping the bridge itself on the page. */
-  readonly handle: DomHandle<Mode>
+  readonly handle: DomHandle
 
   /** Revoke all copies and release retained elements. Safe to repeat. */
   dispose(): void
@@ -62,7 +52,7 @@ export function positiveInteger(value: number, name: string) {
   return value
 }
 
-export function createPage(options: DomOptions) {
+export function createPage(options: DomOptions, dedicated = false) {
   if (
     typeof document === 'undefined' ||
     !globalThis.crossOriginIsolated ||
@@ -73,40 +63,16 @@ export function createPage(options: DomOptions) {
 
   const limit = positiveInteger(options.maxElements ?? 1024, 'maxElements')
   const permissions = { storage: options.storage === true, cookies: options.cookies === true }
-  const mode = options.mode ?? 'proxy'
-  if (mode !== 'proxy' && mode !== 'facade') throw new TypeError('Invalid DOM mode')
-
   const allowWrites = options.allowWrites === true
-
-  if (mode === 'proxy') {
-    const registry = createProxyRegistry(document, { ...permissions, allowWrites }, limit)
-    const execute: SyncRequest = (operation) => {
-      if (operation.kind !== 'proxy') throw new TypeError('Expected a proxy operation')
-
-      return registry.execute(operation)
-    }
-
-    return { mode, execute, clear: registry.clear, resolveTarget: registry.resolveTarget } as const
-  }
-
-  const registry = createRegistry(document, allowWrites, limit)
+  const registry = createProxyRegistry(document, { ...permissions, allowWrites }, limit, dedicated)
 
   const execute: SyncRequest = (operation) => {
-    switch (operation.kind) {
-      case 'proxy':
-        throw new Error('DOM proxy is disabled')
-      case 'event':
-        throw new Error('Events require a dedicated browser session')
-      case 'get':
-      case 'set':
-      case 'call':
-        return registry.execute(operation)
-      default:
-        return executeEnvironment(document, permissions, operation)
-    }
+    if (operation.kind !== 'proxy') throw new TypeError('Expected a proxy operation')
+
+    return registry.execute(operation)
   }
 
-  return { mode, execute, clear: registry.clear, resolveTarget: undefined } as const
+  return { execute, clear: registry.clear, resolveTarget: registry.resolveTarget }
 }
 
 // The router stays available to reject revoked handles without failing the pool's RPC channel.
@@ -136,10 +102,7 @@ function route(message: unknown) {
  * const bridge = createDomBridge()
  * try { await readTitle(bridge.handle) } finally { bridge.dispose() }
  */
-export function createDomBridge(options?: DomOptions & { mode?: 'proxy' }): DomBridge
-export function createDomBridge(options: DomOptions & { mode: 'facade' }): DomBridge<'facade'>
-export function createDomBridge(options: DomOptions): DomBridge<'proxy' | 'facade'>
-export function createDomBridge(options: DomOptions = {}): DomBridge<'proxy' | 'facade'> {
+export function createDomBridge(options: DomOptions = {}): DomBridge {
   const page = createPage(options)
 
   if (!registered) {
@@ -151,7 +114,7 @@ export function createDomBridge(options: DomOptions = {}): DomBridge<'proxy' | '
   pages.set(token, page.execute)
 
   return {
-    handle: Object.freeze({ token, mode: page.mode }),
+    handle: Object.freeze({ token }),
     dispose() {
       pages.delete(token)
       page.clear()
@@ -166,9 +129,7 @@ export function createDomBridge(options: DomOptions = {}): DomBridge<'proxy' | '
  * @example
  * const readTitle = thread((handle: DomHandle) => getDom(handle).document.title)
  */
-export function getDom(handle: DomHandle): ProxyWindow
-export function getDom(handle: DomHandle<'proxy' | 'facade'>): TaskDom
-export function getDom(handle: DomHandle<'proxy' | 'facade'>): TaskDom {
+export function getDom(handle: DomHandle): ProxyWindow {
   if (
     !globalThis.crossOriginIsolated ||
     !capabilities().blocking ||
@@ -182,8 +143,5 @@ export function getDom(handle: DomHandle<'proxy' | 'facade'>): TaskDom {
 
   const request = atomicsRequest(parentTransport(), 5000, { type: service, token })
 
-  if (handle.mode !== 'facade') return createProxyWindow(request) as ProxyWindow
-
-  const environment = createEnvironment(request)
-  return Object.assign(environment, { document: createDocument(request, environment.location) })
+  return createProxyWindow(request) as ProxyWindow
 }

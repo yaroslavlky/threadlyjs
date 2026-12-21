@@ -38,11 +38,14 @@ import { thread } from '@threadlyjs/core'
 
 const read = thread(() => [document.title, window.innerWidth])
 console.log(await read())
+console.log(await read.run([], { isolation: 'dedicated' }))
 ```
 
 The compiler detects free `document` and `window` references in inline tasks. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
 
-DOM access defaults to off. With `dom: true`, the default proxy reads live properties and allows query methods such as `document.querySelectorAll`. Set `dom: { allowWrites: true }` to create elements, edit styles and update the tree. Choose `dom: { mode: 'facade' }` for the limited API with static member checks. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
+The pool can reuse a worker after access ends. Timers, module state and copied data can outlive a call. Use `isolation: 'dedicated'` to start a fresh worker for one submission. A [batch](../pool/) shares one worker across all calls in that submission. Pool limits still apply. Shared memory and changes to the page can outlive the worker.
+
+DOM access defaults to off. With `dom: true`, the proxy reads live properties and allows query methods such as `document.querySelectorAll`. Set `dom: { allowWrites: true }` to create elements, edit styles and update the tree. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
 
 ## Errors and cancellation
 
@@ -54,7 +57,7 @@ Calling `thread(fn)` without the transform throws `TypeError` synchronously. A w
 | -------------------------- | ------------------------------------------------------------ |
 | `task`                     | Inline function with the transform, or a registered entry.   |
 | `task(...args)`            | Run in the default pool and return a promise for the result. |
-| `task.run(args, options?)` | Same pool with optional signal, timeoutMs and transfer.      |
+| `task.run(args, options?)` | Run with [pool options](../pool/#run-options).               |
 | `task.entry`               | Read-only reference to the worker source and key.            |
 
 ## TypeScript

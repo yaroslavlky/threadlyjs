@@ -98,7 +98,12 @@ async function exercise() {
       const revokedTask = await failure(() => workers.run(update, [copy, 'Revoked']))
       const next = await workers.run(update, [reader.handle, null])
 
+      const isolated = await failure(() => workers.run(previous, [], { isolation: 'dedicated' }))
+      const fresh = await inspect.run(['isolated: '], { isolation: 'dedicated' })
+
       return {
+        isolated,
+        fresh,
         automatic: { direct, concurrent, live, blocked, expired, leaked },
         initial,
         titles,

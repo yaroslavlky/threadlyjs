@@ -55,6 +55,7 @@ test('a local analytics module receives startup calls and live events in a worke
       expect(JSON.parse((await output.textContent())!)).toEqual({
         initial,
         environment,
+        messages: ['sdk:ready', 'sdk:close'],
         final: [
           ...initial,
           ['document', 'click', false],

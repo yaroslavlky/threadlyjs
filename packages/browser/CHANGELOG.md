@@ -4,7 +4,9 @@
 
 ### Minor Changes
 
-- Use a dynamic DOM proxy by default for enabled tasks, explicit handles and dedicated sessions. Support nested object references, collections, optional writes and passive element events. Select `mode: 'facade'` for the fixed API.
+- Use a dynamic DOM proxy for inline tasks, explicit handles and dedicated sessions. Support nested object references, collections, layout snapshots, optional writes and passive element events.
+
+- Route dedicated session traffic through a private message port and bound the number of events awaiting delivery.
 
 - Enable automatic, scoped page access for inline thread tasks with the optional dom compiler setting.
 

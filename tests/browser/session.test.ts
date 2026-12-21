@@ -243,3 +243,54 @@ test('disposing during startup drops queued work and clears timers', async () =>
   expect(terminate).toHaveBeenCalledOnce()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+test('setup sends only the script list to the worker', async () => {
+  const setup = vi.fn()
+  const { session } = start({ [setupKey]: setup })
+
+  try {
+    await session.ready
+    expect(setup.mock.calls[0]?.[0]).toEqual({ scripts: [] })
+  } finally {
+    await session.dispose()
+  }
+})
+
+test('disposal terminates once even when page cleanup and hook restoration both fail', async () => {
+  const forward = vi.fn()
+  const { session, cleanup, terminate, page } = start({ [forwardKey]: forward })
+  await session.ready
+
+  Object.defineProperty(page, 'ym', { configurable: false })
+  cleanup.mockImplementation(() => {
+    page.ym(1)
+    throw new Error('Failed to remove a page listener')
+  })
+
+  await expect(session.dispose()).rejects.toMatchObject({
+    errors: [expect.any(Error), expect.any(AggregateError)],
+  })
+  await expect(session.dispose()).rejects.toThrow(AggregateError)
+  await expect(session.run(1)).rejects.toMatchObject({ code: 'WORKER_CLOSED' })
+
+  page.ym(2)
+  expect(forward).not.toHaveBeenCalled()
+  expect(cleanup).toHaveBeenCalledOnce()
+  expect(terminate).toHaveBeenCalledOnce()
+})
+
+test('a failed cleanup never hides the original worker failure', async () => {
+  const { session, page, cleanup, terminate, fail } = start()
+  await session.ready
+  cleanup.mockImplementation(() => {
+    throw new Error('Cleanup failed')
+  })
+
+  fail()
+
+  await expect(session.flush()).rejects.toMatchObject({ code: 'WORKER_FAILED' })
+  await expect(session.dispose()).rejects.toThrow(AggregateError)
+  expect(page).not.toHaveProperty('ym')
+  expect(cleanup).toHaveBeenCalledOnce()
+  expect(terminate).toHaveBeenCalledOnce()
+})

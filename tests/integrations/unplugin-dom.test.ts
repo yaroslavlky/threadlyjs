@@ -22,7 +22,7 @@ const source = `import { thread } from '@threadlyjs/core'
 export const title = thread(() => document.title)
 `
 const proxySource = source.replace('document.title', 'document.querySelectorAll("title").length')
-const options = { dom: { mode: 'proxy', maxElements: 17 } } as const
+const options = { dom: { maxElements: 17 } }
 const external = ['@threadlyjs/core', '@threadlyjs/browser']
 
 async function project(code = source) {
@@ -101,7 +101,6 @@ test.each(['rollup', 'rolldown', 'esbuild', 'webpack', 'rspack'] as const)(
       const worker = code.find((chunk) => chunk.includes('getDom'))
 
       expect(host).toMatch(/maxElements["']?\s*:\s*17/)
-      expect(host).toMatch(/mode["']?\s*:\s*["']proxy["']/)
       expect(worker).toContain('document.querySelectorAll')
       expect(worker).not.toBe(host)
     } finally {

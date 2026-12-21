@@ -1,47 +1,46 @@
 import type { Transport } from '@threadlyjs/scheduler'
 import { expect, test } from 'vitest'
 import { atomicsRequest, withDom } from '../../packages/browser/src/atomics.js'
-import { createDocument, createRegistry } from '../../packages/browser/src/dom.js'
 import { isOperation, requestType } from '../../packages/browser/src/protocol.js'
+import { createProxyRegistry } from '../../packages/browser/src/proxy/host.js'
+import { createProxyWindow } from '../../packages/browser/src/proxy/worker.js'
 
-test('the protocol rejects arbitrary property access, calls and invalid references', () => {
+function open(page: object, allowWrites = false, limit = 32) {
+  const view = { document: page }
+  Object.assign(page, { defaultView: view })
+  const registry = createProxyRegistry(page as Document, { allowWrites }, limit)
+
+  const window = createProxyWindow((operation) => {
+    if (!isOperation(operation) || operation.kind !== 'proxy') throw new Error('Invalid read')
+
+    return registry.execute(operation)
+  }) as Window
+
+  return window.document
+}
+
+test('the protocol accepts only proxy and event operations', () => {
   for (const operation of [
     null,
-    { kind: 'get', property: 'cookie' },
-    { kind: 'get', property: 'hidden' },
-    { kind: 'set', property: 'title', value: 42 },
-    { kind: 'set', property: 'body', id: 0, value: '' },
-    { kind: 'set', property: 'scripts', id: 0, value: '' },
-    { kind: 'get', property: 'constructor', id: 0 },
-    { kind: 'call', method: 'getAttribute', id: -1, name: 'lang' },
-    { kind: 'call', method: 'getAttribute', id: 0, name: {} },
-    { kind: 'call', method: 'getElementById', id: 0 },
-    { kind: 'call', method: 'getElementById', elementId: 1 },
-    { kind: 'call', method: 'setAttribute', id: 0, name: 'lang' },
-    { kind: 'call', method: 'write', selector: 'p' },
-    { kind: 'get', property: 'textContent', id: -1 },
-    { kind: 'get', property: 'tagName', id: 1.1 },
-    { kind: 'set', property: 'textContent', id: 0, value: {} },
+    { kind: 'get', property: 'title' },
+    { kind: 'set', property: 'title', value: 'Changed' },
+    { kind: 'call', method: 'querySelector', selector: 'div' },
   ]) {
     expect(isOperation(operation)).toBe(false)
   }
 })
 
-test('document state is live and hidden uses the visibility state on the wire', () => {
+test('document properties reflect changes to page state', () => {
   const page = {
     URL: 'https://example.org/',
     readyState: 'loading',
     visibilityState: 'visible',
+    hidden: false,
   }
-  const registry = createRegistry(page as Document, false, 1)
-  const document = createDocument((operation) => {
-    if (!isOperation(operation) || operation.kind !== 'get') throw new Error('Invalid read')
-
-    return registry.execute(operation)
-  })
+  const document = open(page)
 
   expect(document.URL).toBe(page.URL)
-  expect(Reflect.set(document, 'location', '/other')).toBe(false)
+  expect(() => Reflect.set(document, 'location', '/other')).toThrow()
   expect(document.readyState).toBe('loading')
   expect(document.visibilityState).toBe('visible')
   expect(document.hidden).toBe(false)
@@ -49,6 +48,7 @@ test('document state is live and hidden uses the visibility state on the wire', 
   page.URL += '#next'
   page.readyState = 'complete'
   page.visibilityState = 'hidden'
+  page.hidden = true
 
   expect(document.URL).toBe(page.URL)
   expect(document.readyState).toBe('complete')
@@ -62,55 +62,44 @@ test('head, body and ID lookups share a limit and missing nodes consume no slots
     body: null as object | null,
     getElementById: (id: string) => (id === 'main' ? page.body : null),
   }
-  const registry = createRegistry(page as unknown as Document, false, 1)
-  const head = { kind: 'get', property: 'head' } as const
-  const body = { kind: 'get', property: 'body' } as const
-  const byId = { kind: 'call', method: 'getElementById', elementId: 'main' } as const
-
-  for (const operation of [head, body, byId]) {
-    expect(isOperation(operation)).toBe(true)
-    expect(registry.execute(operation)).toBeNull()
-  }
+  const document = open(page, false, 1)
+  expect(document.head).toBeNull()
+  expect(document.body).toBeNull()
+  expect(document.getElementById('main')).toBeNull()
 
   page.head = {}
   page.body = {}
 
-  expect(registry.execute(byId)).toBe(0)
-  expect(registry.execute(body)).toBe(0)
-  expect(() => registry.execute(head)).toThrow('Browser element limit exceeded')
+  expect(document.getElementById('main') === document.body).toBe(true)
+  expect(() => document.head).toThrow(RangeError)
 
   page.body = {}
-  expect(() => registry.execute(byId)).toThrow('Browser element limit exceeded')
+  expect(() => document.getElementById('main')).toThrow(RangeError)
 })
 
-test('script snapshots share element identities and retain no partial result at the limit', () => {
-  const first = {}
+test('a live script collection resolves items on demand and preserves element identity', () => {
   const second = {}
-  const scripts = [first, second]
-  const page = { scripts, documentElement: {}, querySelector: () => second } as unknown as Document
-  const registry = createRegistry(page, false, 2)
-  const read = { kind: 'get', property: 'scripts' } as const
+  const scripts = [{}, second]
+  const document = open({ scripts, querySelector: () => second }, false, 2)
+  const collection = document.scripts
 
-  expect(isOperation(read)).toBe(true)
-  expect(registry.execute({ kind: 'get', property: 'documentElement' })).toBe(0)
-  expect(() => registry.execute(read)).toThrow('Browser element limit exceeded')
-
-  expect(registry.execute({ kind: 'call', method: 'querySelector', selector: '#second' })).toBe(1)
+  expect(collection[1] === document.querySelector('#second')).toBe(true)
+  expect(() => collection[0]).toThrow(RangeError)
 
   scripts.shift()
-  expect(registry.execute(read)).toEqual([1])
+  expect(collection[0] === document.querySelector('#second')).toBe(true)
 
   scripts.pop()
-  expect(registry.execute(read)).toEqual([])
+  expect(collection.length).toBe(0)
 })
 
-test('an oversized script reply consumes no registry slots', () => {
+test('a large collection only consumes a slot for each accessed item', () => {
   const scripts = Array.from({ length: 16000 }, () => ({}))
-  const page = { scripts, documentElement: {} } as unknown as Document
-  const registry = createRegistry(page, false, scripts.length)
+  const document = open({ scripts }, false, 2)
 
-  expect(() => registry.execute({ kind: 'get', property: 'scripts' })).toThrow('64 KiB')
-  expect(registry.execute({ kind: 'get', property: 'documentElement' })).toBe(0)
+  expect(document.scripts.length).toBe(16000)
+  expect(typeof document.scripts[15999]).toBe('object')
+  expect(() => document.scripts[0]).toThrow(RangeError)
 })
 
 test('a late operation after timeout cannot overwrite the next reply', () => {
@@ -136,7 +125,7 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
   }
 
   const host = withDom(port, (operation) => {
-    executed.push(operation.kind)
+    executed.push(operation.action)
     return 'current'
   })
   host.listen(
@@ -148,10 +137,9 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
 
   const request = atomicsRequest(port, 1)
 
-  expect(() => request({ kind: 'set', property: 'textContent', id: 0, value: 'old' })).toThrow(
-    'timed out',
-  )
-  expect(request({ kind: 'get', property: 'title' })).toBe('current')
+  const write = { kind: 'proxy', action: 'set', key: 'title', id: 1, value: 'old' } as const
+  expect(() => request(write)).toThrow('timed out')
+  expect(request({ kind: 'proxy', action: 'get', key: 'title', id: 1 })).toBe('current')
   expect(executed).toEqual(['get'])
 })
 
@@ -179,16 +167,15 @@ test('the transport passes task frames through and rejects malformed buffers', (
 })
 
 test('title writes require the host grant and share live state with other readers', () => {
-  const page = { title: 'Initial' } as Document
-  const writer = createRegistry(page, true, 1)
-  const reader = createRegistry(page, false, 1)
-  const update = { kind: 'set', property: 'title', value: 'Updated' } as const
+  const page = { title: 'Initial' }
+  const writer = open(page, true)
+  const reader = open(page)
 
-  expect(isOperation(update)).toBe(true)
-  expect(() => reader.execute(update)).toThrow('Browser writes are disabled')
+  expect(() => {
+    reader.title = 'Denied'
+  }).toThrow('Browser writes are disabled')
   expect(page.title).toBe('Initial')
 
-  writer.execute(update)
-
-  expect(reader.execute({ kind: 'get', property: 'title' })).toBe('Updated')
+  writer.title = 'Updated'
+  expect(reader.title).toBe('Updated')
 })

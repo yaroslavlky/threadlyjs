@@ -1,4 +1,3 @@
-import { createEnvironment } from '../environment.js'
 import type { workerEvents } from '../events.js'
 import type { SyncRequest } from '../protocol.js'
 import {
@@ -8,6 +7,7 @@ import {
   documentId,
   windowId,
   type Argument,
+  type ProxyOperation,
   type ProxyResult,
 } from './protocol.js'
 
@@ -27,23 +27,55 @@ const stableWindowObjects = new Set([
   'history',
 ])
 
-export function createProxyWindow(request: SyncRequest, events?: Events) {
+function timer(schedule: Window['setTimeout']) {
+  return (callback: (...args: unknown[]) => void, delayMs?: number, ...args: unknown[]) => {
+    if (typeof callback !== 'function') throw new TypeError('Expected a timer callback')
+
+    return schedule.call(globalThis, callback, delayMs, ...args)
+  }
+}
+
+export function createProxyWindow(send: SyncRequest, events?: Events) {
   const proxies = new Map<number, object>()
   const ids = new WeakMap<object, number>()
   const stable = new Map<string, object>()
   let navigatorId: number | undefined
 
-  const { Date, Math, isFinite, isNaN, setTimeout, clearTimeout, setInterval, clearInterval } =
-    createEnvironment(request)
+  // Only a dedicated session owns every reference to its registry. Event targets stay
+  // pinned for queued callbacks. Finalizers never block or issue requests after disposal.
+  const temporary = new Map<number, WeakRef<object>>()
+  const retired: number[] = []
+  let finalizer: FinalizationRegistry<number> | undefined
+
+  if (events && typeof FinalizationRegistry !== 'undefined' && typeof WeakRef !== 'undefined') {
+    finalizer = new FinalizationRegistry<number>((id) => {
+      // The same object may have acquired a new proxy before this callback ran.
+      const current = temporary.get(id)
+      if (!current || current.deref()) return
+
+      temporary.delete(id)
+      retired.push(id)
+    })
+  }
+
+  function request(operation: ProxyOperation) {
+    while (retired.length) {
+      const ids = retired.splice(0, argumentBudget)
+      send({ kind: 'proxy', id: windowId, action: 'release', ids })
+    }
+
+    return send(operation)
+  }
+
   const globals = Object.assign(Object.create(null) as Record<string, unknown>, {
     Date,
     Math,
     isFinite,
     isNaN,
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
+    setTimeout: timer(globalThis.setTimeout),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    setInterval: timer(globalThis.setInterval),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
     Array,
     Object,
     String,
@@ -114,9 +146,16 @@ export function createProxyWindow(request: SyncRequest, events?: Events) {
 
   function decode(value: ReturnType<SyncRequest>): unknown {
     if (value === null || typeof value !== 'object') return value
-    if (Array.isArray(value)) throw new TypeError('Unexpected browser response')
 
     switch (value.kind) {
+      case 'rect':
+        return new DOMRect(...value.rect)
+      case 'rects': {
+        const rects = value.rects.map((rect) => new DOMRect(...rect))
+        return Object.defineProperty(rects, 'item', {
+          value: (index: number) => rects[index >>> 0] ?? null,
+        })
+      }
       case 'ref':
         return reference(value)
       case 'undefined':
@@ -129,7 +168,7 @@ export function createProxyWindow(request: SyncRequest, events?: Events) {
   }
 
   function reference({ id, iterable, eventTarget }: Ref): object {
-    const cached = proxies.get(id)
+    const cached = proxies.get(id) ?? temporary.get(id)?.deref()
     if (cached) return cached
 
     const local = id === windowId ? globals : (Object.create(null) as Record<string, unknown>)
@@ -150,7 +189,8 @@ export function createProxyWindow(request: SyncRequest, events?: Events) {
           request({
             kind: 'proxy',
             action: 'call',
-            id,
+            // A detached method must keep its receiver alive.
+            id: ids.get(proxy)!,
             key,
             args: encode(args) as Argument[],
           }),
@@ -180,7 +220,9 @@ export function createProxyWindow(request: SyncRequest, events?: Events) {
         if (value && typeof value === 'object' && 'kind' in value && value.kind === 'method') {
           // Keep callbacks and iterators in this worker. Indexed reads go through the same registry.
           if (iterable && ['forEach', 'keys', 'values', 'entries'].includes(key)) {
-            return Reflect.get(Array.prototype, key)
+            const iterate = Reflect.get(Array.prototype, key)
+            methods.set(key, iterate)
+            return iterate
           }
 
           return method(key)
@@ -270,8 +312,14 @@ export function createProxyWindow(request: SyncRequest, events?: Events) {
     })
 
     ids.set(proxy, id)
-    proxies.set(id, proxy)
     remote.add(proxy)
+
+    if (finalizer && !eventTarget) {
+      temporary.set(id, new WeakRef(proxy))
+      finalizer.register(proxy, id)
+    } else {
+      proxies.set(id, proxy)
+    }
 
     return proxy
   }

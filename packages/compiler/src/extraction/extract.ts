@@ -8,8 +8,7 @@ import {
   unwrap,
   type WorkerImports,
 } from '../analysis/bindings.js'
-import { collectCaptures } from '../analysis/captures.js'
-import type { DomMode, DomName } from '../analysis/dom.js'
+import { collectCaptures, type DomName } from '../analysis/captures.js'
 import { extractHook } from './hooks.js'
 import { actorMethods, classTarget, validateActor } from './actor.js'
 import { ThreadlyCompileError } from '../module.js'
@@ -53,7 +52,7 @@ export function extractEntries(
   ast: t.File,
   source: string,
   filename: string,
-  domMode: DomMode | false,
+  enableDom: boolean,
 ): Extraction | null {
   const tasks: Task[] = []
   const actors: Actor[] = []
@@ -133,13 +132,7 @@ export function extractEntries(
         }
 
         const dom = new Set<DomName>()
-        const captures = collectCaptures(
-          argument,
-          call,
-          imports,
-          fail,
-          domMode ? { dom: { names: dom, mode: domMode } } : {},
-        )
+        const captures = collectCaptures(argument, call, imports, fail, enableDom ? { dom } : {})
 
         const factory = t.arrowFunctionExpression(
           captures.map(({ name }) => t.identifier(name)),

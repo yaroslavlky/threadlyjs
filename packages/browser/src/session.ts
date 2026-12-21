@@ -13,7 +13,10 @@ export interface BrowserSession<Input, Output> {
   /** Wait for calls submitted so far, including forwarded calls. Does not wait for network delivery. */
   flush(): Promise<void>
 
-  /** Reject pending calls, restore hooks and terminate the worker. Safe to repeat. */
+  /**
+   * Reject pending work, restore owned hooks and terminate the worker. Safe to repeat.
+   * Any cleanup errors are reported after all release steps have been attempted.
+   */
   dispose(): Promise<void>
 }
 
@@ -25,20 +28,27 @@ export function createSession<Input, Output>(
   scripts: string[],
   forward: readonly ForwardName[],
   timeoutMs: number,
-  mode: 'proxy' | 'facade' = 'proxy',
 ): BrowserSession<Input, Output> {
   let running = false
   let pending = 0
 
   let failure: Error | undefined
   let restore = () => {}
+  const cleanupErrors: unknown[] = []
 
   function release(reason: Error) {
     if (failure) return
     failure = reason
 
-    restore()
-    cleanup()
+    // Page hooks and listener removal can invoke user code. A failure must not prevent
+    // revocation of any other resource or termination of the worker.
+    for (const step of [cleanup, restore]) {
+      try {
+        step()
+      } catch (error) {
+        cleanupErrors.push(error)
+      }
+    }
   }
 
   const connection = new Connection(port, release)
@@ -48,9 +58,14 @@ export function createSession<Input, Output>(
     return connection.close(reason)
   }
 
+  function fail(error: Error) {
+    // Explicit disposal still observes failures from the shared termination promise.
+    void close(error).catch(() => {})
+  }
+
   function expire() {
     const error = new DOMException('Browser run timed out', 'TimeoutError')
-    void close(error)
+    fail(error)
     return error
   }
 
@@ -70,15 +85,13 @@ export function createSession<Input, Output>(
     }
   }
 
-  function fail(error: Error) {
-    void close(error)
-  }
-
-  const ready = invoke(setupKey, { scripts, mode }, Date.now()).then(() => {})
+  const ready = invoke(setupKey, { scripts }, Date.now()).then(() => {})
   ready.catch(fail)
   let tail = ready
 
   function send(name: ForwardName, args: unknown[]) {
+    if (failure) return
+
     if (pending >= 64) {
       throw new ThreadlyError('QUEUE_FULL', 'Browser forwarding queue is full')
     }
@@ -87,8 +100,11 @@ export function createSession<Input, Output>(
     pending++
 
     tail = tail.then(async () => {
-      await invoke(forwardKey, { name, args }, submittedAt)
-      pending--
+      try {
+        await invoke(forwardKey, { name, args }, submittedAt)
+      } finally {
+        pending--
+      }
     })
     tail.catch(fail)
   }
@@ -96,7 +112,7 @@ export function createSession<Input, Output>(
   try {
     restore = installForwarding(window, forward, send)
   } catch (reason) {
-    void close()
+    fail(reason instanceof Error ? reason : new Error('Browser hook installation failed'))
     throw reason
   }
 
@@ -133,8 +149,11 @@ export function createSession<Input, Output>(
       if (failure) throw failure
     },
 
-    dispose() {
-      return close()
+    async dispose() {
+      await close()
+      if (cleanupErrors.length) {
+        throw new AggregateError(cleanupErrors, 'Browser session cleanup failed')
+      }
     },
   }
 }

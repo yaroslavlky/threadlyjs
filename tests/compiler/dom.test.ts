@@ -1,6 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest'
-import type { DomDocument, TaskDom } from '@threadlyjs/browser'
-import { taskMembers } from '../../packages/compiler/src/analysis/dom.js'
+import { describe, expect, it } from 'vitest'
 import {
   compile,
   ThreadlyCompileError,
@@ -196,8 +194,6 @@ describe('opt-in DOM access in inline tasks', () => {
 })
 
 describe('dynamic DOM proxy in inline tasks', () => {
-  const options = { dom: { mode: 'proxy' } } as const
-
   it('resolves dynamic members on the page and keeps proxy settings on the host', () => {
     const source = `
       import { thread } from '@threadlyjs/core'
@@ -208,26 +204,23 @@ describe('dynamic DOM proxy in inline tasks', () => {
         button.textContent = label
         document.body.appendChild(button)
 
-        return [window.getComputedStyle(button)[key], window.document!.querySelectorAll('button').length]
+        const value = window.getComputedStyle(button)[key]
+        return [value, window.document!.querySelectorAll('button').length]
       })
     `
 
-    expect(() => extract(source, { dom: { mode: 'facade', allowWrites: true } })).toThrow(
-      'Unsupported DOM member "document.createElement"',
-    )
-
-    const { code, workerCode } = extract(source, { dom: { mode: 'proxy', allowWrites: true } })
+    const { code, workerCode } = extract(source, { dom: { allowWrites: true } })
 
     expect(code).toContain(browserImport(code, 'createDomBridge') + '(')
-    expect(code).toMatch(/mode["']?\s*:\s*["']proxy["']/)
+    expect(code).toMatch(/allowWrites["']?\s*:\s*true/)
     expect(code).toContain('[label]')
     expect(workerCode).toContain(browserImport(workerCode, 'getDom') + '(')
     expect(workerCode).toContain('window.getComputedStyle(button)[key]')
-    expect(workerCode).not.toContain('proxy')
+    expect(workerCode).toContain('querySelectorAll')
     expect(workerCode).not.toContain('allowWrites')
   })
 
-  it('uses the proxy for both forms of the DOM opt-in by default', () => {
+  it('uses the proxy for both forms of the DOM opt-in', () => {
     const source = `
       import { thread } from '@threadlyjs/core'
 
@@ -242,13 +235,6 @@ describe('dynamic DOM proxy in inline tasks', () => {
     }
   })
 
-  it('forwards the facade mode to the host for supported members', () => {
-    const source = "import { thread } from '@threadlyjs/core'; thread(() => document.title)"
-    const { code } = extract(source, { dom: { mode: 'facade' } })
-
-    expect(code).toMatch(/mode["']?\s*:\s*["']facade["']/)
-  })
-
   it('does not inject a proxy for shadowed globals or type references', () => {
     const { code, workerCode } = extract(
       `
@@ -257,7 +243,7 @@ describe('dynamic DOM proxy in inline tasks', () => {
       const document = { custom: 'local' }
       export const read = thread((window: { name: string }): typeof window.name => window.name + document.custom)
     `,
-      options,
+      { dom: { allowWrites: true } },
     )
 
     expect(code).not.toContain(browser)
@@ -270,50 +256,34 @@ describe('dynamic DOM proxy in inline tasks', () => {
 
     const { code } = extract(source, {
       dom: {
-        get mode() {
+        get allowWrites() {
           reads++
-          return 'proxy' as const
+          return true
         },
       },
     })
 
     expect(reads).toBe(1)
-    expect(code).toMatch(/mode["']?\s*:\s*["']proxy["']/)
+    expect(code).toMatch(/allowWrites["']?\s*:\s*true/)
   })
 
-  it('does not select the facade from an inherited property', () => {
+  it('does not grant writes from an inherited property', () => {
     const source = "import { thread } from '@threadlyjs/core'; thread(() => document.forms)"
-    const dom = Object.create({ mode: 'facade' })
+    const dom = Object.create({ allowWrites: true })
 
     const { code, workerCode } = extract(source, { dom })
 
-    expect(code).not.toContain('facade')
+    expect(code).not.toContain('allowWrites')
     expect(workerCode).toContain('document.forms')
   })
 })
 
 describe('DOM configuration and diagnostics', () => {
-  it('keeps compiler diagnostics aligned with the task facade', () => {
-    expectTypeOf<(typeof taskMembers.window)[number]>().toEqualTypeOf<keyof TaskDom>()
-    expectTypeOf<(typeof taskMembers.document)[number]>().toEqualTypeOf<keyof DomDocument>()
-  })
+  it.each(['proxy', 'facade'])('rejects the obsolete DOM mode %s', (mode) => {
+    const source = "import { thread } from '@threadlyjs/core'; thread(() => document.title)"
+    const dom = { mode, allowWrites: true }
 
-  it.each([
-    ['document.createElement("div")', 'document.createElement'],
-    ['document!.createElement("div")', 'document.createElement'],
-    ['(document as Document).createElement("div")', 'document.createElement'],
-    ['(window satisfies Window).document!.createElement("div")', 'document.createElement'],
-    ['(window as Window)!.document!.querySelectorAll("*")', 'document.querySelectorAll'],
-    ['window["alert"]("message")', 'window.alert'],
-    ['window.document?.querySelectorAll("*")', 'document.querySelectorAll'],
-    ['document.addEventListener("click", fn)', 'document.addEventListener'],
-  ])('rejects unsupported direct access at its source location in %s', (body, name) => {
-    const source = `import { thread } from '@threadlyjs/core'\nthread(() => ${body})`
-
-    const run = () => extract(source, { dom: { mode: 'facade' } })
-
-    expect(run).toThrow('Unsupported DOM member "' + name + '"')
-    expect(run).toThrow(/example\.ts:2:\d+:/)
+    expect(() => extract(source, { dom })).toThrow('Invalid DOM permission: mode')
   })
 
   it('keeps generated identifiers distinct from user captures', () => {
@@ -336,11 +306,8 @@ describe('DOM configuration and diagnostics', () => {
 
   it.each([
     { unknown: true },
-    { mode: 'Proxy' },
-    { mode: true },
-    { mode: null },
-    { mode: 'proxy', events: true },
-    { mode: 'proxy', allowWrites: 'yes' },
+    { events: true },
+    { allowWrites: 'yes' },
     { cookies: 1 },
     { maxElements: 0 },
     { maxElements: 2.5 },

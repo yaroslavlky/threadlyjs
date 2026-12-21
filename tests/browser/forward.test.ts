@@ -194,3 +194,39 @@ test('cleanup during argument cloning prevents a late send', () => {
   expect(send).not.toHaveBeenCalled()
   expect(page).not.toHaveProperty('ym')
 })
+
+test('a failed restore cannot keep other hooks installed or captured dispatch active', () => {
+  const page = {} as Page
+  const send = vi.fn()
+  const stop = installForwarding(page, ['gtag', 'dataLayer.push', 'ym'], send)
+  const saved = page.gtag
+  const layer = page.dataLayer
+  Object.defineProperty(page, 'ym', { configurable: false })
+
+  expect(stop).toThrow(AggregateError)
+  expect(stop).not.toThrow()
+
+  expect(page).not.toHaveProperty('gtag')
+  expect(page).not.toHaveProperty('dataLayer')
+  expect(Object.hasOwn(layer, 'push')).toBe(false)
+  saved('event')
+  page.ym('event')
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('rollback preserves the installation failure and attempts all previous restores', () => {
+  const page = {} as Page
+  const send = vi.fn()
+  Object.defineProperty(page, 'ym', {
+    get() {
+      Object.defineProperty(page, 'gtag', { configurable: false })
+      throw new Error('Already owned')
+    },
+  })
+
+  const install = () => installForwarding(page, ['dataLayer.push', 'gtag', 'ym'], send)
+  expect(install).toThrow(AggregateError)
+  expect(page).not.toHaveProperty('dataLayer')
+  page.gtag('stale')
+  expect(send).not.toHaveBeenCalled()
+})

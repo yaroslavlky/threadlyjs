@@ -10,7 +10,7 @@ type PoolSource = string | (() => Worker)
 export type Pool = {
   /**
    * Submit an entry or a task returned by thread(). The result rejects on failure,
-   * cancellation or a full queue.
+   * cancellation or a full queue. Set `isolation: 'dedicated'` to use a fresh worker.
    * Transferable buffers move at submission, including when the task has to wait.
    */
   run<F extends Callable>(
@@ -23,6 +23,7 @@ export type Pool = {
    * Submit argument tuples in one message. One worker runs them in order and
    * returns one array. Inputs, captures and results can alias across the batch.
    * Cancellation, deadlines, ownership and errors apply to the entire job.
+   * With `isolation: 'dedicated'` one fresh worker serves the whole batch.
    * The first error stops the batch without rolling back earlier effects.
    */
   batch<F extends Callable>(

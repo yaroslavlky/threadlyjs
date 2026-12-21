@@ -38,18 +38,14 @@ export function threadlyImport(
   return t.isIdentifier(imported) ? imported.name : imported.value
 }
 
-export function isExpressionWrapper(path: NodePath) {
-  return (
+export function unwrap(path: NodePath): NodePath {
+  while (
     path.isTSAsExpression() ||
     path.isTSSatisfiesExpression() ||
     path.isTSTypeAssertion() ||
     path.isTSNonNullExpression() ||
     path.isParenthesizedExpression()
-  )
-}
-
-export function unwrap(path: NodePath): NodePath {
-  while (isExpressionWrapper(path)) {
+  ) {
     path = path.get('expression') as NodePath
   }
   return path

@@ -3,6 +3,8 @@ export const documentId = 1
 export const argumentBudget = 4096
 export const depthLimit = 32
 
+export type Rect = [x: number, y: number, width: number, height: number]
+
 type Primitive = string | number | boolean | null
 type Reference = { kind: 'ref'; id: number }
 
@@ -19,11 +21,14 @@ export type ProxyResult =
   | Primitive
   | { kind: 'undefined' | 'method' }
   | { kind: 'number'; value: string }
+  | { kind: 'rect'; rect: Rect }
+  | { kind: 'rects'; rects: Rect[] }
   | { kind: 'keys'; keys: string[] }
   | (Reference & { iterable: boolean; eventTarget: boolean })
 
 export type ProxyOperation = { kind: 'proxy'; id: number } & (
   | { action: 'keys' }
+  | { action: 'release'; ids: readonly number[] }
   | { action: 'get'; key: string }
   | { action: 'has'; key: string }
   | { action: 'own'; key: string }
@@ -45,6 +50,16 @@ export function isProxyOperation(input: object): input is ProxyOperation {
   if (!('kind' in input) || input.kind !== 'proxy') return false
   if (!('id' in input) || !validId(input.id) || !('action' in input)) return false
   if (input.action === 'keys') return true
+  if (input.action === 'release') {
+    return (
+      input.id === windowId &&
+      'ids' in input &&
+      Array.isArray(input.ids) &&
+      input.ids.length <= argumentBudget &&
+      input.ids.every((id) => validId(id) && id > documentId)
+    )
+  }
+
   if (!('key' in input) || typeof input.key !== 'string') return false
 
   let remaining = argumentBudget

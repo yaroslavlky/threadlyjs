@@ -1,10 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import {
-  createEnvironment,
-  executeEnvironment,
-  isEnvironmentOperation,
-  type EnvironmentOptions,
-} from '../../packages/browser/src/environment.js'
+import type { EnvironmentOptions } from '../../packages/browser/src/environment.js'
+import { isOperation } from '../../packages/browser/src/protocol.js'
+import { createProxyRegistry } from '../../packages/browser/src/proxy/host.js'
+import { createProxyWindow } from '../../packages/browser/src/proxy/worker.js'
+import type { TaskDom } from '../../packages/browser/src/bridge.js'
 
 function storageArea() {
   const values = new Map<string, string>()
@@ -35,11 +34,14 @@ function environment(options: EnvironmentOptions = {}) {
   }
 
   const page = { defaultView: view, cookie: 'a=1' } as unknown as Document
-  const browser = createEnvironment((operation) => {
-    if (!isEnvironmentOperation(operation)) throw new Error('Invalid environment operation')
+  Object.assign(view, { document: page })
 
-    return executeEnvironment(page, options, operation)
-  })
+  const registry = createProxyRegistry(page, { allowWrites: false, ...options }, 32)
+  const browser = createProxyWindow((operation) => {
+    if (operation.kind !== 'proxy') throw new Error('Invalid environment operation')
+
+    return registry.execute(operation)
+  }) as TaskDom
 
   return { view, page, browser }
 }
@@ -47,22 +49,14 @@ function environment(options: EnvironmentOptions = {}) {
 test('environment properties read the page on each access and do not expose navigation', () => {
   const { view, browser } = environment()
 
-  expect({ ...browser.location }).toEqual({
-    href: 'https://example.test:8443/path?q=1#first',
-    origin: 'https://example.test:8443',
-    protocol: 'https:',
-    host: 'example.test:8443',
-    hostname: 'example.test',
-    port: '8443',
-    pathname: '/path',
-    search: '?q=1',
-    hash: '#first',
-  })
-  expect(browser.location).not.toHaveProperty('assign')
-  expect(Reflect.set(browser, 'location', '/other')).toBe(false)
-  expect(Reflect.set(browser.location, 'pathname', '/other')).toBe(false)
-  expect({ ...browser.navigator }).toEqual(view.navigator)
-  expect({ ...browser.screen }).toEqual(view.screen)
+  expect(browser.location.href).toBe(view.location.href)
+  expect(browser.location.pathname).toBe('/path')
+  expect(browser.location.search).toBe('?q=1')
+  expect(browser.location.origin).toBe('https://example.test:8443')
+  expect(() => Reflect.set(browser, 'location', '/other')).toThrow()
+  expect(() => Reflect.set(browser.location, 'pathname', '/other')).toThrow()
+  expect(browser.navigator.userAgent).toBe(view.navigator.userAgent)
+  expect(browser.screen.height).toBe(view.screen.height)
 
   expect(browser.innerWidth).toBe(700)
   expect(browser.innerHeight).toBe(500)
@@ -79,7 +73,7 @@ test('environment properties read the page on each access and do not expose navi
   expect(browser.screen.width).toBe(1200)
 })
 
-test('the facade reads the page clock and keeps built-ins local', () => {
+test('the proxy reads the page clock and keeps built-ins local', () => {
   const { browser, view } = environment()
 
   expect(browser.performance.timeOrigin).toBe(100.5)
@@ -140,18 +134,17 @@ test('storage access and cookies require independent grants before invoking brow
 
   expect(() => browser.localStorage.length).toThrow('Browser storage is disabled')
   expect(() => browser.sessionStorage.clear()).toThrow('Browser storage is disabled')
-  expect(() =>
-    executeEnvironment(page, { storage: true }, { kind: 'cookie', action: 'read' }),
-  ).toThrow('Browser cookies are disabled')
-  expect(() =>
-    executeEnvironment(page, {}, { kind: 'cookie', action: 'write', value: 'a=2' }),
-  ).toThrow('Browser cookies are disabled')
+  expect(() => browser.document.cookie).toThrow('Browser cookies are disabled')
+  expect(() => {
+    browser.document.cookie = 'a=2'
+  }).toThrow('Browser cookies are disabled')
   expect(page.cookie).toBe('a=1')
 
   const grants = { cookies: true }
-  executeEnvironment(page, grants, { kind: 'cookie', action: 'write', value: 'a=3' })
+  const allowed = environment(grants)
+  allowed.browser.document.cookie = 'a=3'
 
-  expect(executeEnvironment(page, grants, { kind: 'cookie', action: 'read' })).toBe('a=3')
+  expect(allowed.browser.document.cookie).toBe('a=3')
   expect(() => environment(grants).browser.localStorage.getItem('k')).toThrow(
     'Browser storage is disabled',
   )
@@ -192,7 +185,7 @@ test('host errors from browser storage reach the caller', () => {
   expect(browser.localStorage.getItem('key')).toBeNull()
 })
 
-test('the environment protocol rejects unsupported fields, storage areas and malformed actions', () => {
+test('legacy environment frames cannot bypass proxy validation', () => {
   for (const operation of [
     null,
     [],
@@ -212,6 +205,6 @@ test('the environment protocol rejects unsupported fields, storage areas and mal
     { kind: 'storage', area: 'sessionStorage', action: 'key', index: 2 ** 32 },
     { kind: 'storage', area: 'localStorage', action: 'toString' },
   ]) {
-    expect(isEnvironmentOperation(operation)).toBe(false)
+    expect(isOperation(operation)).toBe(false)
   }
 })
