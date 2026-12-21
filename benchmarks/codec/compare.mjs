@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { build } from 'esbuild'
 import { performance } from 'node:perf_hooks'
 import { resolve } from 'node:path'
