@@ -1,5 +1,25 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { releaseChannel } from '../../.github/release-plan.mjs'
+
+test('all fixed packages use the core release version and npm channel', () => {
+  const { fixed } = JSON.parse(readFileSync('.changeset/config.json', 'utf8'))
+  const { version } = JSON.parse(readFileSync('packages/core/package.json', 'utf8'))
+  const channel = releaseChannel(version, '', false)
+
+  expect(fixed[0]).toContain('@threadlyjs/browser')
+
+  for (const name of fixed[0]) {
+    const path = name.replace('@threadlyjs/', 'packages/') + '/package.json'
+    const manifest = JSON.parse(readFileSync(path, 'utf8'))
+
+    expect(manifest, path).toMatchObject({
+      name,
+      version,
+      publishConfig: { access: 'public', tag: channel },
+    })
+  }
+})
 
 test.each([
   ['0.1.0', 'latest'],

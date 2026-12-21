@@ -7,9 +7,13 @@ are separate opt-ins. The package runs only trusted code.
 
 ## Installation
 
-This package joins the next Threadly release. Until its first npm publication, use the workspace
-or install the matching browser, runtime and scheduler archives from the same build. After
-publication, install `@threadlyjs/browser` at the same version as your other Threadly packages.
+Install `@threadlyjs/browser` at the same version as your other Threadly packages. To test a
+release candidate locally, install the matching archives from the same build.
+
+```sh
+npm install @threadlyjs/browser @threadlyjs/core
+npm install -D @threadlyjs/unplugin
+```
 
 ## Automatic DOM access in thread
 
@@ -291,7 +295,8 @@ For ordinary tasks the browser runtime routes a versioned service frame before n
 delivery. The page resolves the opaque token on every request. Revoked handles receive an
 error through the same shared reply buffer, so the pool worker can process subsequent jobs.
 The host retains no page registrations after disposal. The service stays available to reject
-stale requests. Core, the compiler and the scheduler need no DOM-specific behavior.
+stale requests. The compiler emits browser imports only for inline tasks that use page globals.
+Core manages the lifetime of each submission. The scheduler stays independent of DOM APIs.
 
 The document facade only depends on the synchronous request contract. A future synchronous
 transport can use the same operations and host registry. An asynchronous transport would require

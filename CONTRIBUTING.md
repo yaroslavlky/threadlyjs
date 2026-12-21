@@ -63,4 +63,10 @@ For a dry run, dispatch **Release** on `main` with the default `verify` option. 
 
 When leaving prerelease mode, run `pnpm changeset pre exit`, review the accumulated changesets and run `pnpm changeset version`. Set `publishConfig.tag` to `latest` in all eight manifests in that release change. Review the changelogs, update the install instructions and run the verification workflow before publishing. Keep prerelease manifests on `next`.
 
-For a new package, first publish its `pnpm pack` archive with `npm publish ./archive.tgz --access public --tag next`. pnpm replaces `workspace:*` with exact versions when packing. Configure npm to trust `yaroslavlky/threadlyjs` and `release.yml` for that package. No long-lived npm token is required in GitHub.
+### Before merging a release with a new package
+
+The npm scope owner must register the package and configure [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) before the release workflow runs. The workflow checks that every package is visible in the public registry before uploading the first archive. Visibility alone does not confirm publishing permissions.
+
+1. Register the name on npm using a separate prerelease version under `next`. Reserve the target release version for the workflow. Publishing that version manually, even under a different tag, can prevent the workflow from publishing the verified archive.
+2. Grant the GitHub repository `yaroslavlky/threadlyjs` permission to publish from `release.yml`. For the browser package, an authenticated maintainer can run `npm trust github @threadlyjs/browser --repo yaroslavlky/threadlyjs --file release.yml --allow-publish`.
+3. Check `npm view @threadlyjs/browser versions` and `npm trust list @threadlyjs/browser` before merging. Schedule the first automated publish within npm's 48-hour validation window for a new trust configuration.
