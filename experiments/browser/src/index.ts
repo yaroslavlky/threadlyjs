@@ -4,29 +4,41 @@ import {
   parentTransport,
   type WorkerSource,
 } from '@threadlyjs/runtime'
-import { Connection, serve } from '@threadlyjs/scheduler'
+import { serve } from '@threadlyjs/scheduler'
 import { atomicsRequest, withDom } from './atomics.js'
 import { createRegistry, createWindow, type BrowserWindow } from './dom.js'
-import { taskKey } from './protocol.js'
+import { executeEnvironment, type EnvironmentOptions } from './environment.js'
+import { hostEvents, workerEvents } from './events.js'
+import type { ForwardName } from './forward.js'
+import { forwardKey, setupKey, taskKey } from './protocol.js'
+import { forwardCall, loadScripts, scriptUrls } from './scripts.js'
+import { createSession, type BrowserSession } from './session.js'
 
 export type { BrowserDocument, BrowserElement, BrowserWindow } from './dom.js'
+export type { BrowserEnvironment, BrowserStorage, EnvironmentOptions } from './environment.js'
+export type { BrowserEvent, BrowserEvents, BrowserEventType } from './events.js'
+export type { ForwardName } from './forward.js'
+export type { BrowserSession } from './session.js'
 
 /** Options for a dedicated, trusted module worker. @experimental */
-export interface BrowserOptions {
+export interface BrowserOptions extends EnvironmentOptions {
   /** Permit replacing element text and children. Defaults to false. */
   allowWrites?: boolean
+
+  /** Permit passive event subscriptions on window and document. Defaults to false. */
+  events?: boolean
+
+  /** Trusted module URLs to import in order with worker-local window and document. Defaults to none. */
+  scripts?: readonly URL[]
+
+  /** Page calls to relay in order to the worker. Defaults to none. */
+  forward?: readonly ForwardName[]
+
   /** Maximum distinct elements retained until disposal. Defaults to 1,024. */
   maxElements?: number
+
   /** Milliseconds per run including startup. Expiry closes the session. Defaults to 10,000. */
   timeoutMs?: number
-}
-
-/** One dedicated worker with live element references. @experimental */
-export interface BrowserSession<Input, Output> {
-  /** Snapshot cloneable input at submission. Concurrent calls reject with WORKER_BUSY. */
-  run(input: Input): Promise<Output>
-  /** Reject pending calls, release references and terminate the worker. Safe to repeat. */
-  dispose(): Promise<void>
 }
 
 function positiveInteger(value: number, name: string) {
@@ -59,31 +71,32 @@ export function browserWorker<Input = void, Output = unknown>(
 
   const timeoutMs = positiveInteger(options.timeoutMs ?? 10_000, 'timeoutMs')
   const limit = positiveInteger(options.maxElements ?? 1024, 'maxElements')
+  const scripts = scriptUrls(options.scripts ?? [], new URL(document.URL))
+  const permissions = { storage: options.storage === true, cookies: options.cookies === true }
 
   const registry = createRegistry(document, options.allowWrites === true, limit)
-  const port = withDom(createTransport(source), registry.execute)
-  const connection = new Connection(port, registry.clear)
+  const transport = createTransport(source)
+  const events = hostEvents(document, transport, options.events === true)
 
-  return {
-    async run(input) {
-      const timer = setTimeout(() => {
-        registry.clear()
-        void connection.close(new DOMException('Browser run timed out', 'TimeoutError'))
-      }, timeoutMs)
+  const port = withDom(transport, (operation) => {
+    switch (operation.kind) {
+      case 'event':
+        return events.execute(operation)
+      case 'get':
+      case 'set':
+      case 'call':
+        return registry.execute(operation)
+      default:
+        return executeEnvironment(document, permissions, operation)
+    }
+  })
 
-      try {
-        const snapshot = connection.isReady ? input : structuredClone(input)
-        return (await connection.run(taskKey, snapshot)) as Output
-      } finally {
-        clearTimeout(timer)
-      }
-    },
-
-    dispose() {
-      registry.clear()
-      return connection.close()
-    },
+  function cleanup() {
+    events.clear()
+    registry.clear()
   }
+
+  return createSession<Input, Output>(port, cleanup, scripts, options.forward ?? [], timeoutMs)
 }
 
 /**
@@ -105,7 +118,17 @@ export function serveBrowser<Input = void, Output = unknown>(
   }
 
   const port = parentTransport()
-  const window = createWindow(atomicsRequest(port, 5000))
+  const request = atomicsRequest(port, 5000)
+  const events = workerEvents(request)
+  const window = createWindow(request, events)
 
-  serve(port, { [taskKey]: (input) => handler(window, input as Input) })
+  serve(events.wrap(port), {
+    [setupKey]: (urls) => loadScripts(window, urls as string[]),
+    [forwardKey]: async (input) => {
+      const { name, args } = input as { name: ForwardName; args: unknown[] }
+
+      await forwardCall(window, name, args)
+    },
+    [taskKey]: (input) => handler(window, input as Input),
+  })
 }

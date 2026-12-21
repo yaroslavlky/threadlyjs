@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Threadly analytics demo</title>
+    <style>
+      body {
+        max-width: 36rem;
+        margin: 10vh auto;
+        padding: 0 1.5rem;
+        color: #172f32;
+        background: #f7faf9;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+      }
+
+      button {
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 0.7rem 1rem;
+        font: inherit;
+        color: white;
+        background: #06665a;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      output {
+        display: block;
+        margin-top: 1.5rem;
+        padding: 1rem;
+        border-left: 3px solid #06665a;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-family: monospace;
+        background: #e8f1ef;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Analytics in a worker</h1>
+    <p>A local test tag receives the click and a forwarded gtag call. No data leaves this page.</p>
+    <button disabled>Send local event</button>
+    <output>Starting worker…</output>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

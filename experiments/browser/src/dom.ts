@@ -1,31 +1,59 @@
-import type { Operation, SyncRequest, Value } from './protocol.js'
+import { createEnvironment, type BrowserEnvironment } from './environment.js'
+import type { BrowserEvents } from './events.js'
+import type { DomOperation, SyncRequest, Value } from './protocol.js'
 
 /** A live reference to a page element, valid for one worker session. @experimental */
 export interface BrowserElement {
   /** The element's current DOM tag name. */
   readonly tagName: string
+
   /** Assigning replaces the node's children. Writes require host opt-in. */
   textContent: string
 }
 
 /** Synchronous subset of the host document available to a worker. @experimental */
-export interface BrowserDocument {
+export interface BrowserDocument extends BrowserEvents {
+  /** Access script-visible cookies only when the page grants cookie access. */
+  cookie: string
+
   /** Read the live document title. */
   readonly title: string
+
   /** Resolve the first matching element, preserving identity across calls. */
   querySelector(selector: string): BrowserElement | null
 }
 
-/** Worker-local view of selected page APIs. No globals are installed. @experimental */
-export interface BrowserWindow {
+/** Worker-local view of selected page APIs. @experimental */
+export interface BrowserWindow extends BrowserEnvironment, BrowserEvents {
+  /** Worker-owned queue, separate from the page's data layer. */
+  dataLayer: unknown[]
+
+  /** Optional worker-side Google tag callback. */
+  gtag?: (...args: unknown[]) => void
+
+  /** Optional worker-side Metrica callback. */
+  ym?: (...args: unknown[]) => void
+
   /** The document belonging to the page that started this session. */
   readonly document: BrowserDocument
 }
 
-export function createWindow(request: SyncRequest): BrowserWindow {
+export function createWindow(
+  request: SyncRequest,
+  events: { window: BrowserEvents; document: BrowserEvents },
+): BrowserWindow {
   const elements = new Map<number, BrowserElement>()
 
   const document: BrowserDocument = {
+    ...events.document,
+
+    get cookie() {
+      return request({ kind: 'cookie', action: 'read' }) as string
+    },
+    set cookie(value) {
+      request({ kind: 'cookie', action: 'write', value })
+    },
+
     get title() {
       return request({ kind: 'get', property: 'title' }) as string
     },
@@ -55,14 +83,14 @@ export function createWindow(request: SyncRequest): BrowserWindow {
     },
   }
 
-  return { document }
+  return { ...createEnvironment(request), ...events.window, document, dataLayer: [] }
 }
 
 export function createRegistry(page: Document, allowWrites: boolean, maxElements: number) {
   const ids = new WeakMap<Element, number>()
   const elements: Element[] = []
 
-  function execute(operation: Operation): Value {
+  function execute(operation: DomOperation): Value {
     if (operation.kind === 'call') {
       const node = page.querySelector(operation.selector)
       if (!node) return null

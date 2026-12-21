@@ -117,7 +117,7 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
-The experimental [browser bridge](experiments/browser) gives a dedicated worker synchronous access to selected DOM operations. It is a private workspace package. Try the [isolated Vite example](examples/browser).
+The experimental [browser bridge](experiments/browser) gives a dedicated worker synchronous access to selected DOM operations. It is a private workspace package. Try the [isolated Vite example](examples/browser) or the [local analytics demo](examples/analytics) with passive events, module loading and forwarded calls.
 
 ## Compatibility
 

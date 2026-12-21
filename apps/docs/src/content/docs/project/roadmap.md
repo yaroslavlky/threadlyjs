@@ -7,7 +7,7 @@ Threadly `0.1.0` covers module workers, bounded scheduling, shared records, JSON
 
 ## Experimental features
 
-The private [browser bridge](https://github.com/yaroslavlky/threadlyjs/tree/main/experiments/browser) lets a dedicated module worker read the page title, find elements and optionally replace their text. It requires cross-origin isolation. The [example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/browser) uses an explicit document facade. A second synchronous transport, event forwarding and third-party script compatibility remain open questions.
+The private [browser bridge](https://github.com/yaroslavlky/threadlyjs/tree/main/experiments/browser) gives a dedicated module worker synchronous access to selected DOM and browser APIs. Page storage, cookies, events, trusted module loading and forwarding are opt-in. The [local analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) requires cross-origin isolation. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
 
 Actors use dedicated workers and serialized mailboxes. Fixed schemas extend records with bounded text, arrays and floating-point fields. Channels and barriers currently coordinate tasks within one JavaScript isolate.
 
