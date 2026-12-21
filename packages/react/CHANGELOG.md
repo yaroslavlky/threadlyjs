@@ -1,5 +1,12 @@
 # @threadlyjs/react
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [bc49895]
+  - @threadlyjs/core@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

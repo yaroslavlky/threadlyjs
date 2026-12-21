@@ -40,12 +40,14 @@ For a single browser request, compare [the message handlers and the typed call](
 
 | Implementation      | Preview during build | Full build | Adapter lines |
 | ------------------- | -------------------: | ---------: | ------------: |
-| Main thread         |             320.6 ms |   317.8 ms |             4 |
-| Node worker_threads |               1.8 ms |   119.8 ms |            29 |
-| Threadly            |               2.9 ms |   133.9 ms |             8 |
-| Piscina             |               2.3 ms |   141.6 ms |            11 |
+| Main thread         |           2,124.5 ms | 2,066.5 ms |             4 |
+| Node worker_threads |              28.6 ms |   954.0 ms |            29 |
+| Threadly            |              37.4 ms |   915.6 ms |             8 |
+| Piscina             |              25.7 ms |   893.1 ms |            11 |
 
-Medians from 12 rounds on one Linux VM with Node.js 24 and four workers per pool. The client made one request at the start of each build. Counts exclude build configuration and generated code. For small jobs, startup and cloning can dominate. [Raw measurements](benchmarks/results/0699a03.json) · [Reproduce the comparison](benchmarks/README.md#application-workloads)
+Medians from 12 rounds on one shared Linux EPYC 9V74 VM with Node.js 24 and four workers per pool. The client made one request at the start of each build. Counts exclude build configuration and generated code. For small jobs, startup and cloning can dominate. [Raw measurements](benchmarks/results/c6eea0d.json) · [Reproduce the comparison](benchmarks/README.md#application-workloads)
+
+[Refreshed runtime and dispatch benchmarks](benchmarks/README.md) · [Jimp before/after measurements](https://github.com/yaroslavlky/jimp-threadlyjs/blob/main/integrations/threadly/FOLLOWUP-RESULTS.md)
 
 ## Quick start
 

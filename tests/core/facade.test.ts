@@ -200,7 +200,7 @@ test('registered tasks observe cancellation and finish cleanup', async () => {
     { signal: controller.signal },
   )
   try {
-    await expect.poll(() => state.started).toBe(true)
+    await expect.poll(() => state.started, { timeout: 10_000 }).toBe(true)
     controller.abort()
     await expect(run).rejects.toMatchObject({ name: 'AbortError' })
     await workers.close()
@@ -215,12 +215,41 @@ test('task.run forwards a deadline and an active abort to the default pool', asy
   const pause = thread(entry<(input: typeof state) => Promise<void>>(source, 'cooperative'))
   const controller = new AbortController()
   const call = pause.run([state], { signal: controller.signal })
-  await expect.poll(() => state.started).toBe(true)
-  controller.abort('replaced')
-  await expect(call).rejects.toBe('replaced')
-  await shutdown()
-  expect(state.stopped).toBe(true)
-  await expect(pause.run([state], { timeoutMs: 10 })).rejects.toMatchObject({
-    name: 'TimeoutError',
-  })
+  // Observe either outcome even if the worker has not started before the assertion fails.
+  void call.catch(() => {})
+  try {
+    await expect.poll(() => state.started, { timeout: 10_000 }).toBe(true)
+    controller.abort('replaced')
+    await expect(call).rejects.toBe('replaced')
+    await shutdown()
+    expect(state.stopped).toBe(true)
+    await expect(pause.run([state], { timeoutMs: 10 })).rejects.toMatchObject({
+      name: 'TimeoutError',
+    })
+  } finally {
+    controller.abort()
+    await shutdown()
+  }
+})
+
+test('plain results and mixed handle arguments keep graph identity and reject nested handles', async () => {
+  const workers = pool({ size: 1 })
+  const echo = entry<(arg: unknown) => unknown>(source, 'echo')
+  try {
+    const bytes = Uint8Array.of(7, 8)
+    const result = (await workers.run(echo, [{ bytes, alias: bytes.subarray(1) }], {
+      transfer: [bytes.buffer],
+    })) as { bytes: Uint8Array; alias: Uint8Array }
+    expect(bytes.byteLength).toBe(0)
+    expect(result.bytes.buffer).toBe(result.alias.buffer)
+    expect(result.alias[0]).toBe(8)
+    const state = shared({ count: 0 })
+    await expect(workers.run(echo, [new Error('nested', { cause: state })])).rejects.toThrow(
+      'direct arguments',
+    )
+    const alias = entry<(a: unknown, b: unknown) => boolean>(source, 'alias')
+    expect(await workers.run(alias, [state, state])).toBe(true)
+  } finally {
+    await workers.close()
+  }
 })

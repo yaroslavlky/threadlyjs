@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/memory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared memory layouts, atomic operations and synchronization for JavaScript workers",
   "license": "MIT",
   "author": "Yaroslav",

@@ -39,6 +39,8 @@ export interface PoolOptions {
    * @defaultValue 1000
    */
   idleMs?: number
+  /** Milliseconds allowed for each worker to announce its registry. Defaults to 10,000. */
+  startupTimeoutMs?: number
   /** Post one extra call per busy worker when neither call has a signal or deadline. Defaults to false. */
   pipeline?: boolean
 }
@@ -98,6 +100,7 @@ export class Scheduler<S> {
   private capacity: number
   private size: number
   private idleMs: number
+  private startupTimeoutMs: number
   private closing?: PromiseWithResolvers<void>
   private deadline?: ReturnType<typeof setTimeout>
   private shuttingDown = false
@@ -132,6 +135,12 @@ export class Scheduler<S> {
     this.pipeline = options.pipeline ?? false
     this.capacity = this.size + maxQueue
     this.idleMs = validateLimit(options.idleMs ?? 1000, 0, maxTimerDelayMs, 'idle timeout')
+    this.startupTimeoutMs = validateLimit(
+      options.startupTimeoutMs ?? 10_000,
+      1,
+      maxTimerDelayMs,
+      'worker startup timeout',
+    )
   }
 
   /** Read the current slot and queue counts without retaining job payloads. */
@@ -314,10 +323,14 @@ export class Scheduler<S> {
       if (!slot.connection) {
         if (slot.source !== job.source) slot.failures = 0
         slot.source = job.source
-        slot.connection = new Connection(this.spawn(job.source), () => {
-          slot.failures++
-          void this.retire(slot)
-        })
+        slot.connection = new Connection(
+          this.spawn(job.source),
+          () => {
+            slot.failures++
+            void this.retire(slot)
+          },
+          this.startupTimeoutMs,
+        )
       }
 
       const result = await slot.connection.run(

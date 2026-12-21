@@ -14,22 +14,22 @@ The suite compares same-thread execution, native workers and Threadly RPC throug
 
 ## Runtime measurements
 
-Revision [0699a03](https://github.com/yaroslavlky/threadlyjs/commit/0699a0321cd17b9e1c72c2794fb338cc6ce2b2c2), Node.js 24.24.0 and headless Chromium 158.0.8127.0 on a Linux x64 VM with an AMD EPYC 7763 and nine logical CPUs available. The table shows median jobs per second across five runs of each runner with default settings. The transfer case moves only the input. Both modes clone the reply.
+Refreshed Node.js measurements for [c6eea0d](https://github.com/yaroslavlky/threadlyjs/commit/c6eea0d52add2d9a3261bd426290619fdddf3410): Node.js 24.24.0 on a Linux x64 shared VM with an AMD EPYC 9V74 and nine visible logical CPUs. Headless Chromium 158.0.8127.0 was also rerun on this host. The table shows median jobs per second across five runs of each runner with default settings. The transfer case moves only the input. Both modes clone the reply. Host load varied substantially; revisions and machines are not a controlled comparison.
 
 | Host and workload       | Jobs | Workers | Native | Threadly |
 | ----------------------- | ---: | ------: | -----: | -------: |
-| Node.js CPU             |  100 |       4 | 15,023 |   10,006 |
-| Node.js 1 MiB clone     |   40 |       2 |    494 |      531 |
-| Node.js 1 MiB transfer  |   40 |       2 |    680 |      607 |
-| Chromium CPU            |   50 |       4 |  6,124 |    9,091 |
-| Chromium 1 MiB clone    |   40 |       2 |    281 |      274 |
-| Chromium 1 MiB transfer |   40 |       2 |    375 |      358 |
+| Node.js CPU             |  100 |       4 |  1,091 |      149 |
+| Node.js 1 MiB clone     |   40 |       2 |     44 |       50 |
+| Node.js 1 MiB transfer  |   40 |       2 |     31 |       24 |
+| Chromium CPU            |   50 |       4 |    659 |      892 |
+| Chromium 1 MiB clone    |   40 |       2 |     43 |       82 |
+| Chromium 1 MiB transfer |   40 |       2 |     23 |       49 |
 
-The native adapter posts the entire burst. Threadly uses the default one-call window. In Chromium, the 1 MiB clone runs ranged from 108 to 352 jobs/s for native workers and 172 to 341 for Threadly. Compare the [bounded runs](#dispatch-result-transfer-and-batching) for the same number of outstanding calls. See the [run data](results/0699a03.json) for the spread across trials.
+The native adapter posts the entire burst. Threadly uses the default one-call window. Compare the [bounded runs](#dispatch-result-transfer-and-batching) for the same number of outstanding calls. See the [refreshed run data](results/c6eea0d.json) and [historical run data](results/0699a03.json) for the spread across trials.
 
 ## Shared record profile
 
-`records.mjs` checks 500,000 increments per trial. After one warm-up, the medians of seven trials were 16.3 ms for raw atomic increments plus version bumps, 71.7 ms with a notification on every increment, 28.5 ms for an unobserved shared record and 58.5 ms with a subscriber. The flag stays set after unsubscribe so a worker exiting during cleanup cannot suppress another worker's notifications.
+`records.mjs` checks 500,000 increments per trial. After one warm-up, the medians of seven trials were 56.8 ms for raw atomic increments plus version bumps, 304.3 ms with a notification on every increment, 246.0 ms for an unobserved shared record and 994.6 ms with a subscriber. The flag stays set after unsubscribe so a worker exiting during cleanup cannot suppress another worker's notifications.
 
 These local timings are sensitive to CPU load and worker startup. Repeat on dedicated hardware, compare distributions, and keep correctness checks enabled before setting regression thresholds. For allocator experiments see the [shared heap decision](heap/ADR.md).
 
@@ -61,15 +61,15 @@ The summary counts nonblank adapter lines, including imports, the native worker 
 
 After building, run `node benchmarks/dispatch.mjs` on Node.js 24. The script rotates seven cases across seven rounds after one warm-up and prints the raw elapsed times and medians. Two warm workers process 40 inputs of 1 MiB. Compare native and Threadly with one outstanding call per lane, then compare queued calls, one-call lookahead and transferring only the result. Input ownership stays with the caller. The two short-task cases compare 1,024 individual additions with 16 messages of 64 additions. Checks run outside the timer. Compare within each workload on an idle host.
 
-| Workload        | Mode                          | Median (ms) | Min–max (ms) |
-| --------------- | ----------------------------- | ----------: | -----------: |
-| 40 × 1 MiB      | Native, two calls in flight   |        60.4 |    41.2–82.7 |
-| 40 × 1 MiB      | Threadly, two calls in flight |        60.9 |    57.2–80.2 |
-| 40 × 1 MiB      | Threadly, queued              |        67.6 |    54.0–78.0 |
-| 40 × 1 MiB      | Threadly, `pipeline: true`    |        55.8 |   39.5–321.8 |
-| 40 × 1 MiB      | Threadly, `transferResult`    |        58.2 |    44.0–67.3 |
-| 1,024 additions | Threadly, individual calls    |        75.8 |    57.3–99.8 |
-| 1,024 additions | Threadly, 16 batches of 64    |         8.3 |     7.9–12.3 |
+| Workload        | Mode                          | Median (ms) |  Min–max (ms) |
+| --------------- | ----------------------------- | ----------: | ------------: |
+| 40 × 1 MiB      | Native, two calls in flight   |       774.7 | 162.5–1,490.6 |
+| 40 × 1 MiB      | Threadly, two calls in flight |       581.3 | 230.7–1,810.2 |
+| 40 × 1 MiB      | Threadly, queued              |     1,151.5 | 242.2–1,418.3 |
+| 40 × 1 MiB      | Threadly, `pipeline: true`    |       531.9 | 172.2–1,213.9 |
+| 40 × 1 MiB      | Threadly, `transferResult`    |       582.4 | 241.9–1,008.6 |
+| 1,024 additions | Threadly, individual calls    |     2,144.3 | 379.9–3,428.3 |
+| 1,024 additions | Threadly, 16 batches of 64    |        53.9 |    16.0–294.9 |
 
 ## Mixed load and recovery
 
@@ -78,3 +78,7 @@ After `pnpm build`, run `node benchmarks/stress.mjs` and `node benchmarks/stress
 Every 16,384 calls and at the end, the runner cancels 64 submissions, checks progress, then crashes a worker alongside 32 independent calls. It checks every result and confirms the pool drains. The crash has a deadline so it cannot take another request with it through pipelining.
 
 The JSON reports submission-to-result p95 and p99 for the measured calls, including queue time. Elapsed time and peak process RSS include interruptions and shutdown. Memory samples contain process RSS and main-isolate heap and ArrayBuffer bytes. Repeat on the same host and inspect trends across samples. One run cannot establish a leak or predict service latency.
+
+## Codec optimization and Jimp integration
+
+The [Jimp follow-up](https://github.com/yaroslavlky/jimp-threadlyjs/blob/main/integrations/threadly/FOLLOWUP-RESULTS.md) reports paired results and reproduction commands. For 50,000 codec cycles, median current-thread CPU time fell from 1,008.9 to 709.1 ms across eight alternating rounds. The warmed ten-image Jimp batch did not speed up (3,254.7 vs 3,321.2 ms). These separate measurements used the optimization candidate against `a6e61dd`; they are not derived from the historical runtime table.
