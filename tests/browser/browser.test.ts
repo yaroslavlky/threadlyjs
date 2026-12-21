@@ -13,6 +13,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
     const browser = await { chrome: chromium, firefox, webkit }[engine].launch(
       engine === 'chrome' ? chrome : {},
     )
+
     const outDir = await mkdtemp(join(tmpdir(), 'threadly-browser-'))
     const config = {
       configFile: resolve('examples/browser/vite.config.ts'),
@@ -22,6 +23,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         rollupOptions: { input: ['examples/browser/index.html', 'tests/browser/fixture.html'] },
       },
     }
+
     try {
       await build(config)
       const server = await preview({
@@ -32,19 +34,23 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           headers: { 'Content-Security-Policy': "default-src 'self'; worker-src 'self'" },
         },
       })
+
       try {
         const base = server.resolvedUrls!.local[0]!
         const page = await browser.newPage()
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
+
         await page.goto(base + 'examples/browser/index.html')
         const output = page.locator('output')
+
         await expect
           .poll(async () => errors[0] ?? (await output.textContent()), { timeout: 8000 })
           .toBe('Threadly browser bridge / P')
         expect(await page.locator('#status').textContent()).toBe('Updated by a worker')
 
         await page.goto(base + 'tests/browser/fixture.html')
+
         await expect
           .poll(async () => errors[0] ?? (await output.textContent()), { timeout: 8000 })
           .toBeTruthy()
@@ -68,13 +74,16 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           },
           timeout: 'TimeoutError',
         })
+
         await page.route('**/fixture.html', async (route) => {
           const response = await route.fetch()
           const headers = response.headers()
           delete headers['cross-origin-embedder-policy']
           await route.fulfill({ response, headers })
         })
+
         await page.reload()
+
         expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
         await expect.poll(() => output.textContent(), { timeout: 8000 }).toBe('{"result":"Error"}')
         expect(errors).toEqual([])

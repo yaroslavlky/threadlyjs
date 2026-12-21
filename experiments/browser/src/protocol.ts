@@ -13,6 +13,7 @@ export type SyncRequest = (operation: Operation) => Value
 
 export function isOperation(input: unknown): input is Operation {
   if (!input || typeof input !== 'object' || !('kind' in input)) return false
+
   if (input.kind === 'call') {
     return (
       'method' in input &&
@@ -21,8 +22,10 @@ export function isOperation(input: unknown): input is Operation {
       typeof input.selector === 'string'
     )
   }
+
   if (!('property' in input)) return false
   if (input.kind === 'get' && input.property === 'title') return true
+
   if (
     !('id' in input) ||
     typeof input.id !== 'number' ||
@@ -31,7 +34,9 @@ export function isOperation(input: unknown): input is Operation {
   ) {
     return false
   }
+
   if (input.kind === 'get') return input.property === 'tagName' || input.property === 'textContent'
+
   return (
     input.kind === 'set' &&
     input.property === 'textContent' &&

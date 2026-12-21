@@ -15,25 +15,33 @@ async function failure(action: () => unknown) {
 
 async function exercise() {
   if (!crossOriginIsolated) return failure(() => browserWorker(source))
+
   const target = document.querySelector('#target')!
   const session = browserWorker<string>(source, { maxElements: 1 })
+
   try {
     const first = session.run('read')
     const busy = await failure(() => session.run('read'))
     const before = await first
+
     target.textContent = 'Second'
     const after = await session.run('read')
+
     const denied = await failure(() => session.run('write'))
     const unchanged = target.textContent
+
     const invalid = await failure(() => session.run('invalid'))
     const missing = await session.run('missing')
     const limit = await failure(() => session.run('limit'))
+
     target.textContent = '€'.repeat(30000)
     const overflow = await failure(() => session.run('read'))
     target.textContent = 'Third'
     const recovered = await session.run('read')
+
     const pending = failure(() => session.run('hang'))
     await session.dispose()
+
     return {
       busy,
       before,
@@ -57,6 +65,7 @@ async function exercise() {
 
 async function deadline() {
   const session = browserWorker<string>(source, { timeoutMs: 250 })
+
   try {
     return await failure(() => session.run('hang'))
   } finally {
@@ -65,6 +74,7 @@ async function deadline() {
 }
 
 const result = await exercise()
+
 document.querySelector('output')!.textContent = JSON.stringify({
   result,
   timeout: crossOriginIsolated ? await deadline() : undefined,

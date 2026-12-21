@@ -24,13 +24,16 @@ export interface BrowserWindow {
 
 export function createWindow(request: SyncRequest): BrowserWindow {
   const elements = new Map<number, BrowserElement>()
+
   const document: BrowserDocument = {
     get title() {
       return request({ kind: 'get', property: 'title' }) as string
     },
+
     querySelector(selector) {
       const id = request({ kind: 'call', method: 'querySelector', selector }) as number | null
       if (id === null) return null
+
       const cached = elements.get(id)
       if (cached) return cached
 
@@ -38,6 +41,7 @@ export function createWindow(request: SyncRequest): BrowserWindow {
         get tagName() {
           return request({ kind: 'get', property: 'tagName', id }) as string
         },
+
         get textContent() {
           return request({ kind: 'get', property: 'textContent', id }) as string
         },
@@ -45,10 +49,12 @@ export function createWindow(request: SyncRequest): BrowserWindow {
           request({ kind: 'set', property: 'textContent', id, value })
         },
       }
+
       elements.set(id, element)
       return element
     },
   }
+
   return { document }
 }
 
@@ -60,9 +66,12 @@ export function createRegistry(page: Document, allowWrites: boolean, maxElements
     if (operation.kind === 'call') {
       const node = page.querySelector(operation.selector)
       if (!node) return null
+
       const existing = ids.get(node)
       if (existing !== undefined) return existing
+
       if (elements.length >= maxElements) throw new RangeError('Browser element limit exceeded')
+
       const id = elements.length
       elements.push(node)
       ids.set(node, id)
@@ -70,9 +79,12 @@ export function createRegistry(page: Document, allowWrites: boolean, maxElements
     }
 
     if (operation.property === 'title') return page.title
+
     const node = elements[operation.id]
     if (!node) throw new RangeError('Unknown browser element')
+
     if (operation.kind === 'get') return node[operation.property]
+
     if (!allowWrites) throw new Error('Browser writes are disabled')
     node.textContent = operation.value
     return null

@@ -33,6 +33,7 @@ function positiveInteger(value: number, name: string) {
   if (!Number.isInteger(value) || value <= 0 || value > 2 ** 31 - 1) {
     throw new RangeError(name + ' must be an integer from 1 to 2147483647')
   }
+
   return value
 }
 
@@ -55,17 +56,21 @@ export function browserWorker<Input = void, Output = unknown>(
   ) {
     throw new Error('Browser workers require a cross-origin isolated page with shared memory')
   }
+
   const timeoutMs = positiveInteger(options.timeoutMs ?? 10_000, 'timeoutMs')
   const limit = positiveInteger(options.maxElements ?? 1024, 'maxElements')
+
   const registry = createRegistry(document, options.allowWrites === true, limit)
   const port = withDom(createTransport(source), registry.execute)
   const connection = new Connection(port, registry.clear)
+
   return {
     async run(input) {
       const timer = setTimeout(() => {
         registry.clear()
         void connection.close(new DOMException('Browser run timed out', 'TimeoutError'))
       }, timeoutMs)
+
       try {
         const snapshot = connection.isReady ? input : structuredClone(input)
         return (await connection.run(taskKey, snapshot)) as Output
@@ -73,6 +78,7 @@ export function browserWorker<Input = void, Output = unknown>(
         clearTimeout(timer)
       }
     },
+
     dispose() {
       registry.clear()
       return connection.close()
@@ -97,7 +103,9 @@ export function serveBrowser<Input = void, Output = unknown>(
   ) {
     throw new Error('serveBrowser requires a cross-origin isolated worker')
   }
+
   const port = parentTransport()
   const window = createWindow(atomicsRequest(port, 5000))
+
   serve(port, { [taskKey]: (input) => handler(window, input as Input) })
 }

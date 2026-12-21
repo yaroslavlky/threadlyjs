@@ -21,12 +21,14 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
   let receive: (message: unknown) => void
   let delayed: unknown
   const executed: string[] = []
+
   const port: Transport = {
     post(message) {
       if (!delayed) {
         delayed = message
         return
       }
+
       receive(delayed)
       receive(message)
     },
@@ -36,6 +38,7 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
     },
     async terminate() {},
   }
+
   const host = withDom(port, (operation) => {
     executed.push(operation.kind)
     return 'current'
@@ -46,7 +49,9 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
       throw error
     },
   )
+
   const request = atomicsRequest(port, 1)
+
   expect(() => request({ kind: 'set', property: 'textContent', id: 0, value: 'old' })).toThrow(
     'timed out',
   )
@@ -57,6 +62,7 @@ test('a late operation after timeout cannot overwrite the next reply', () => {
 test('the transport passes task frames through and rejects malformed buffers', () => {
   const messages: unknown[] = []
   const errors: Error[] = []
+
   const port: Transport = {
     post() {},
     listen(onMessage) {
@@ -66,10 +72,12 @@ test('the transport passes task frames through and rejects malformed buffers', (
     },
     async terminate() {},
   }
+
   withDom(port, () => null).listen(
     (message) => messages.push(message),
     (error) => errors.push(error),
   )
+
   expect(messages).toEqual([{ type: 'ready' }])
   expect(errors[0]?.message).toBe('Invalid browser request')
 })

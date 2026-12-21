@@ -20,6 +20,7 @@ const session = browserWorker<string, string>(
   () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
   { allowWrites: true },
 )
+
 try {
   console.log(await session.run('#status'))
 } finally {
@@ -34,7 +35,9 @@ import { serveBrowser } from '@threadlyjs/browser'
 serveBrowser(({ document }, selector: string) => {
   const element = document.querySelector(selector)
   if (!element) throw new Error('Missing element')
+
   element.textContent = 'Updated by a worker'
+
   return document.title + ' / ' + element.tagName
 })
 ```
