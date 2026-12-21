@@ -118,7 +118,7 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
-The [browser package](packages/browser) lets trusted module workers read selected DOM properties synchronously on cross-origin isolated pages. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. Compatibility with production analytics tags still needs verification.
+The [browser package](packages/browser) lets trusted module workers read selected DOM properties synchronously on cross-origin isolated pages. Pass a [DOM handle](packages/browser#use-the-dom-in-a-task-or-actor) to an ordinary task, pool or actor. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. Compatibility with production analytics tags still needs verification.
 
 ## Compatibility
 

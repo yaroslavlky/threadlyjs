@@ -47,13 +47,23 @@ export function createSession<Input, Output>(
     return connection.close(reason)
   }
 
-  async function bounded<T>(result: Promise<T>): Promise<T> {
-    const timer = setTimeout(() => {
-      void close(new DOMException('Browser run timed out', 'TimeoutError'))
-    }, timeoutMs)
+  function expire() {
+    const error = new DOMException('Browser run timed out', 'TimeoutError')
+    void close(error)
+    return error
+  }
+
+  // Calls run serially with one timeout budget. Only the head needs a timer.
+  async function invoke(key: string, input: unknown, submittedAt: number) {
+    if (failure) throw failure
+
+    const remaining = timeoutMs - Math.max(0, Date.now() - submittedAt)
+    if (remaining <= 0) throw expire()
+
+    const timer = setTimeout(expire, remaining)
 
     try {
-      return await result
+      return await connection.run(key, input)
     } finally {
       clearTimeout(timer)
     }
@@ -63,7 +73,7 @@ export function createSession<Input, Output>(
     void close(error)
   }
 
-  const ready = bounded(connection.run(setupKey, scripts)).then(() => {})
+  const ready = invoke(setupKey, scripts, Date.now()).then(() => {})
   ready.catch(fail)
   let tail = ready
 
@@ -72,9 +82,11 @@ export function createSession<Input, Output>(
       throw new ThreadlyError('QUEUE_FULL', 'Browser forwarding queue is full')
     }
 
+    const submittedAt = Date.now()
     pending++
+
     tail = tail.then(async () => {
-      await bounded(connection.run(forwardKey, { name, args }))
+      await invoke(forwardKey, { name, args }, submittedAt)
       pending--
     })
     tail.catch(fail)
@@ -94,17 +106,21 @@ export function createSession<Input, Output>(
       if (failure) throw failure
       if (running) throw new ThreadlyError('WORKER_BUSY', 'Worker already busy')
 
-      const snapshot = structuredClone(input)
+      // Input getters may call run() or dispose() during structuredClone.
+      const submittedAt = Date.now()
       running = true
 
-      const result = tail.then(() => connection.run(taskKey, snapshot))
-      tail = result.then(
-        () => {},
-        () => {},
-      )
-
       try {
-        return (await bounded(result)) as Output
+        const snapshot = structuredClone(input)
+        const result = tail.then(() => invoke(taskKey, snapshot, submittedAt))
+
+        // Only the caller observes handler errors. invoke checks terminal failures.
+        tail = result.then(
+          () => {},
+          () => {},
+        )
+
+        return (await result) as Output
       } finally {
         running = false
       }

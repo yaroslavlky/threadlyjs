@@ -37,7 +37,11 @@ export interface BrowserEvent {
 
 /** Session-owned subscriptions to page events. @experimental */
 export interface BrowserEvents {
-  /** Register once per callback. Up to 64 listeners per target and event type. */
+  /**
+   * Register once per callback for future events. Up to 64 listeners per target and event type.
+   * Each new callback synchronously registers with the page. A thrown error propagates after
+   * the remaining listeners have run.
+   */
   addEventListener(type: BrowserEventType, listener: Listener): void
 
   /** Remove a callback by identity. Missing listeners are ignored. */
@@ -114,20 +118,27 @@ export function hostEvents(page: Document, port: Transport, enabled: boolean) {
       return null
     }
 
-    if (current) return current.id
+    // Mark the newest callback eligible for each frame without adding a second page listener.
+    if (current) {
+      current.id = ++sequence
+      return current.id
+    }
 
     const source: EventTarget | null = target === 'document' ? page : page.defaultView
     if (!source) throw new Error('Document has no window')
 
-    const id = ++sequence
     const forward = (event: Event) => {
-      port.post({ type: eventFrame, id, event: snapshot(page, operation, event) })
+      port.post({ type: eventFrame, id: subscription.id, event: snapshot(page, operation, event) })
+    }
+    const subscription = {
+      id: ++sequence,
+      stop: () => source.removeEventListener(type, forward),
     }
 
     source.addEventListener(type, forward, { passive: true })
-    subscriptions.set(key, { id, stop: () => source.removeEventListener(type, forward) })
+    subscriptions.set(key, subscription)
 
-    return id
+    return subscription.id
   }
 
   function clear() {
@@ -155,8 +166,12 @@ function isSnapshot(input: unknown): input is BrowserEvent {
   )
 }
 
+function isRegistrationId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+}
+
 export function workerEvents(request: SyncRequest) {
-  const subscriptions = new Map<string, { id: number; listeners: Set<Listener> }>()
+  const subscriptions = new Map<string, { lastId: number; listeners: Map<Listener, number> }>()
 
   function eventsFor(target: Target): BrowserEvents {
     return {
@@ -166,20 +181,16 @@ export function workerEvents(request: SyncRequest) {
         }
 
         const key = target + ':' + type
-        let current = subscriptions.get(key)
+        const listeners = subscriptions.get(key)?.listeners ?? new Map<Listener, number>()
 
-        if (!current) {
-          const id = request({ kind: 'event', action: 'add', target, type })
-          if (typeof id !== 'number') throw new TypeError('Invalid event subscription')
+        if (listeners.has(listener)) return
+        if (listeners.size >= maxListeners) throw new RangeError('Too many event listeners')
 
-          current = { id, listeners: new Set() }
-          subscriptions.set(key, current)
-        }
+        const id = request({ kind: 'event', action: 'add', target, type })
+        if (!isRegistrationId(id)) throw new TypeError('Invalid event subscription')
 
-        if (current.listeners.has(listener)) return
-        if (current.listeners.size >= maxListeners) throw new RangeError('Too many event listeners')
-
-        current.listeners.add(listener)
+        listeners.set(listener, id)
+        subscriptions.set(key, { lastId: id, listeners })
       },
 
       removeEventListener(type, listener) {
@@ -198,17 +209,26 @@ export function workerEvents(request: SyncRequest) {
     }
   }
 
-  function dispatch(id: unknown, event: BrowserEvent) {
+  function dispatch(id: number, event: BrowserEvent) {
     const current = subscriptions.get(event.currentTarget + ':' + event.type)
-
-    // A queued snapshot can outlive a subscription and arrive after re-registration.
-    if (!current || current.id !== id) return
+    if (!current || id > current.lastId) return
 
     Object.freeze(event)
+    const errors: unknown[] = []
 
-    for (const listener of [...current.listeners]) {
-      if (current.listeners.has(listener)) listener(event)
+    // Map skips removed callbacks. New and re-added callbacks appear last, with newer IDs.
+    for (const [listener, registeredAt] of current.listeners) {
+      if (registeredAt > id) break
+
+      try {
+        listener(event)
+      } catch (error) {
+        errors.push(error)
+      }
     }
+
+    if (errors.length === 1) throw errors[0]
+    if (errors.length > 1) throw new AggregateError(errors, 'Browser event listeners failed')
   }
 
   function wrap(port: Transport): Transport {
@@ -225,7 +245,12 @@ export function workerEvents(request: SyncRequest) {
             return onMessage(message)
           }
 
-          if (!('id' in message) || !('event' in message) || !isSnapshot(message.event)) {
+          if (
+            !('id' in message) ||
+            !isRegistrationId(message.id) ||
+            !('event' in message) ||
+            !isSnapshot(message.event)
+          ) {
             return onFailure(new Error('Invalid browser event frame'))
           }
 

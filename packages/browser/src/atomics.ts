@@ -1,7 +1,12 @@
 import type { Transport } from '@threadlyjs/scheduler'
-import { isOperation, requestType, type SyncRequest, type Value } from './protocol.js'
+import {
+  isOperation,
+  requestType,
+  replyCapacity as capacity,
+  type SyncRequest,
+  type Value,
+} from './protocol.js'
 
-const capacity = 64 * 1024
 const headerSize = Int32Array.BYTES_PER_ELEMENT
 
 const waiting = 0
@@ -26,7 +31,19 @@ function publish(buffer: SharedArrayBuffer, result: Reply) {
   if (Atomics.compareExchange(state, 0, waiting, status) === waiting) Atomics.notify(state, 0)
 }
 
-function respond(buffer: SharedArrayBuffer, operation: unknown, execute: SyncRequest) {
+export function respond(message: unknown, execute: SyncRequest) {
+  if (
+    !message ||
+    typeof message !== 'object' ||
+    !('buffer' in message) ||
+    !(message.buffer instanceof SharedArrayBuffer) ||
+    message.buffer.byteLength !== capacity + headerSize ||
+    !('operation' in message)
+  ) {
+    throw new Error('Invalid browser request')
+  }
+
+  const { buffer, operation } = message
   if (Atomics.load(new Int32Array(buffer, 0, 1), 0) !== waiting) return
 
   try {
@@ -54,29 +71,28 @@ export function withDom(port: Transport, execute: SyncRequest): Transport {
           return onMessage(message)
         }
 
-        if (
-          !('buffer' in message) ||
-          !(message.buffer instanceof SharedArrayBuffer) ||
-          message.buffer.byteLength !== capacity + headerSize ||
-          !('operation' in message)
-        ) {
-          return onFailure(new Error('Invalid browser request'))
+        try {
+          respond(message, execute)
+        } catch (error) {
+          onFailure(error as Error)
         }
-
-        respond(message.buffer, message.operation, execute)
       }, onFailure)
     },
   }
 }
 
-export function atomicsRequest(port: Transport, timeoutMs: number): SyncRequest {
+export function atomicsRequest(
+  port: Pick<Transport, 'post'>,
+  timeoutMs: number,
+  route: { type: string; token?: string } = { type: requestType },
+): SyncRequest {
   let buffer = new SharedArrayBuffer(headerSize + capacity)
 
   return (operation) => {
     const state = new Int32Array(buffer, 0, 1)
     Atomics.store(state, 0, waiting)
 
-    port.post({ type: requestType, buffer, operation })
+    port.post({ ...route, buffer, operation })
     Atomics.wait(state, 0, waiting, timeoutMs)
 
     const length = Atomics.compareExchange(state, 0, waiting, expired)

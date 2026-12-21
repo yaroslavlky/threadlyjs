@@ -7,6 +7,11 @@ const page = window as typeof window & {
   dataLayer: unknown[]
 }
 
+const marker = document.createElement('script')
+marker.type = 'application/json'
+marker.id = 'analytics-marker'
+document.body.append(marker)
+
 const original: unknown[] = []
 document.documentElement.setAttribute('data-tag', 'local')
 page.dataLayer = original
@@ -31,6 +36,8 @@ async function exercise() {
 
     const initial = await session.run('calls')
     const environment = await session.run('environment')
+
+    marker.remove()
 
     const button = document.querySelector('button')!
     button.click()

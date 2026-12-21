@@ -22,6 +22,67 @@ function workerScope() {
   }
 }
 
+type Receiver = (payload: unknown) => void
+const services = new Map<string, Receiver>()
+
+/**
+ * Register a synchronous host handler for browser worker messages with an explicit
+ * `threadly.service.` type. Names must be unique in the current runtime instance.
+ * The handler must validate its payload and any access grants. Exceptions fail
+ * the worker transport. The returned function removes only this registration.
+ * @experimental
+ */
+export function registerWorkerService(type: string, receive: Receiver): () => void {
+  if (
+    typeof type !== 'string' ||
+    !/^threadly\.service\..+/.test(type) ||
+    typeof receive !== 'function'
+  ) {
+    throw new TypeError('Invalid worker service')
+  }
+  if (services.has(type)) throw new Error('Worker service already registered')
+
+  services.set(type, receive)
+  let active = true
+
+  return () => {
+    if (!active) return
+
+    active = false
+    services.delete(type)
+  }
+}
+
+// A transport can have multiple listeners. Run a service once per native event,
+// while delivering a service failure to each listener like a worker error.
+const routed = new WeakMap<MessageEvent, Error | null>()
+
+function routeService(event: MessageEvent<unknown>, onFailure: (error: Error) => void): boolean {
+  const prior = routed.get(event)
+  if (prior !== undefined) {
+    if (prior) onFailure(prior)
+    return true
+  }
+
+  const message = event.data
+  if (!message || typeof message !== 'object' || !('type' in message)) return false
+  if (typeof message.type !== 'string') return false
+
+  const receive = services.get(message.type)
+  if (!receive) return false
+
+  try {
+    receive(message)
+    routed.set(event, null)
+  } catch (reason) {
+    const error = asError(reason)
+    routed.set(event, error)
+    onFailure(error)
+  }
+
+  return true
+}
+
 /**
  * Start a worker from a URL. Browser builds also accept a bundler factory.
  * The caller owns the transport and must terminate it after the last reply.
@@ -38,7 +99,11 @@ export function createTransport(source: WorkerSource): Transport {
     },
     listen(onMessage, onFailure) {
       if (terminated) throw new Error('Cannot listen to a terminated worker')
-      const handleMessage = (event: MessageEvent<unknown>) => onMessage(event.data)
+      const handleMessage = (event: MessageEvent<unknown>) => {
+        if (routeService(event, onFailure)) return
+
+        onMessage(event.data)
+      }
       const handleError = (event: ErrorEvent) => {
         event.preventDefault()
         onFailure(asError(event.error ?? event.message))

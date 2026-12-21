@@ -1,2 +1,2 @@
-export { capabilities, createTransport, parentTransport } from './browser.js'
+export { capabilities, createTransport, parentTransport, registerWorkerService } from './browser.js'
 export type { Capabilities, WorkerSource } from './types.js'

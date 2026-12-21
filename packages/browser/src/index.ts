@@ -6,25 +6,30 @@ import {
 } from '@threadlyjs/runtime'
 import { serve } from '@threadlyjs/scheduler'
 import { atomicsRequest, withDom } from './atomics.js'
-import { createRegistry, createWindow, type BrowserWindow } from './dom.js'
-import { executeEnvironment, type EnvironmentOptions } from './environment.js'
+import { createPage, positiveInteger, type DomOptions } from './bridge.js'
+import { createWindow, type BrowserWindow } from './dom.js'
 import { hostEvents, workerEvents } from './events.js'
 import type { ForwardName } from './forward.js'
 import { forwardKey, setupKey, taskKey } from './protocol.js'
 import { forwardCall, loadScripts, scriptUrls } from './scripts.js'
 import { createSession, type BrowserSession } from './session.js'
 
-export type { BrowserDocument, BrowserElement, BrowserWindow } from './dom.js'
+export {
+  createDomBridge,
+  getDom,
+  type DomBridge,
+  type DomHandle,
+  type DomOptions,
+  type TaskDom,
+} from './bridge.js'
+export type { BrowserDocument, BrowserElement, BrowserWindow, DomDocument } from './dom.js'
 export type { BrowserEnvironment, BrowserStorage, EnvironmentOptions } from './environment.js'
 export type { BrowserEvent, BrowserEvents, BrowserEventType } from './events.js'
 export type { ForwardName } from './forward.js'
 export type { BrowserSession } from './session.js'
 
 /** Options for a dedicated, trusted module worker. @experimental */
-export interface BrowserOptions extends EnvironmentOptions {
-  /** Permit replacing element text and children. Defaults to false. */
-  allowWrites?: boolean
-
+export interface BrowserOptions extends DomOptions {
   /** Permit passive event subscriptions on window and document. Defaults to false. */
   events?: boolean
 
@@ -34,19 +39,8 @@ export interface BrowserOptions extends EnvironmentOptions {
   /** Page calls to relay in order to the worker. Defaults to none. */
   forward?: readonly ForwardName[]
 
-  /** Maximum distinct elements retained until disposal. Defaults to 1,024. */
-  maxElements?: number
-
-  /** Milliseconds per run including startup. Expiry closes the session. Defaults to 10,000. */
+  /** Milliseconds per call including time in the queue. Expiry closes the session. Defaults to 10,000. */
   timeoutMs?: number
-}
-
-function positiveInteger(value: number, name: string) {
-  if (!Number.isInteger(value) || value <= 0 || value > 2 ** 31 - 1) {
-    throw new RangeError(name + ' must be an integer from 1 to 2147483647')
-  }
-
-  return value
 }
 
 /**
@@ -61,42 +55,24 @@ export function browserWorker<Input = void, Output = unknown>(
   source: WorkerSource,
   options: BrowserOptions = {},
 ): BrowserSession<Input, Output> {
-  if (
-    typeof document === 'undefined' ||
-    !globalThis.crossOriginIsolated ||
-    !capabilities().sharedMemory
-  ) {
-    throw new Error('Browser workers require a cross-origin isolated page with shared memory')
-  }
-
+  const page = createPage(options)
   const timeoutMs = positiveInteger(options.timeoutMs ?? 10_000, 'timeoutMs')
-  const limit = positiveInteger(options.maxElements ?? 1024, 'maxElements')
   const scripts = scriptUrls(options.scripts ?? [], new URL(document.URL))
-  const permissions = { storage: options.storage === true, cookies: options.cookies === true }
+  const forward = options.forward ?? []
+  const enabled = options.events === true
 
-  const registry = createRegistry(document, options.allowWrites === true, limit)
   const transport = createTransport(source)
-  const events = hostEvents(document, transport, options.events === true)
-
-  const port = withDom(transport, (operation) => {
-    switch (operation.kind) {
-      case 'event':
-        return events.execute(operation)
-      case 'get':
-      case 'set':
-      case 'call':
-        return registry.execute(operation)
-      default:
-        return executeEnvironment(document, permissions, operation)
-    }
-  })
+  const events = hostEvents(document, transport, enabled)
+  const port = withDom(transport, (operation) =>
+    operation.kind === 'event' ? events.execute(operation) : page.execute(operation),
+  )
 
   function cleanup() {
     events.clear()
-    registry.clear()
+    page.clear()
   }
 
-  return createSession<Input, Output>(port, cleanup, scripts, options.forward ?? [], timeoutMs)
+  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs)
 }
 
 /**
@@ -107,7 +83,7 @@ export function browserWorker<Input = void, Output = unknown>(
  * serveBrowser(({ document }) => document.title)
  */
 export function serveBrowser<Input = void, Output = unknown>(
-  handler: (window: BrowserWindow, input: Input) => Output,
+  handler: (window: BrowserWindow, input: Input) => Output | PromiseLike<Output>,
 ): void {
   if (
     !globalThis.crossOriginIsolated ||

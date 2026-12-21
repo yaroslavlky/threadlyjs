@@ -2,6 +2,7 @@
 export type ForwardName = 'gtag' | 'ym' | 'dataLayer.push'
 
 type Send = (name: ForwardName, args: unknown[]) => void
+type Forward = (name: ForwardName, args: unknown[], isCurrent: () => boolean) => void
 type Restore = () => void
 
 const forwardedLayers = new WeakSet<unknown[]>()
@@ -37,19 +38,27 @@ function replace(target: object, key: string, value: unknown): Restore {
   }
 }
 
-function forwardPush(layer: unknown[], send: Send): Restore {
+function forwardPush(page: Window, layer: unknown[], forward: Forward): Restore {
   const original = layer.push
   if (typeof original !== 'function' || forwardedLayers.has(layer)) {
     throw new TypeError('Cannot forward dataLayer.push')
   }
 
-  const restore = replace(layer, 'push', function (this: unknown[], ...items: unknown[]) {
-    const length = original.apply(this, items)
-    send('dataLayer.push', items)
+  function isCurrent() {
+    return (
+      Object.getOwnPropertyDescriptor(layer, 'push')?.value === push &&
+      Reflect.get(page, 'dataLayer') === layer
+    )
+  }
+
+  function push(this: unknown[], ...items: unknown[]) {
+    const length = Reflect.apply(original, this, items)
+    if (this === layer) forward('dataLayer.push', items, isCurrent)
 
     return length
-  })
+  }
 
+  const restore = replace(layer, 'push', push)
   forwardedLayers.add(layer)
 
   return () => {
@@ -61,7 +70,8 @@ function forwardPush(layer: unknown[], send: Send): Restore {
 /**
  * Install named page hooks and forward future calls with structured-cloned arguments.
  * Existing gtag and ym functions are never replaced. Array pushes keep their local
- * items and return value. Calls to send are synchronous and can throw after a push.
+ * items and return value. Borrowed pushes and replaced hooks do not forward.
+ * Calls to send are synchronous and can throw after a push.
  * The returned cleanup disables captured hooks and restores properties still owned
  * by this installation. A partial installation is rolled back on failure.
  * @experimental
@@ -78,8 +88,12 @@ export function installForwarding(
   const restores: Restore[] = []
   let dispatch: Send | undefined = send
 
-  function forward(name: ForwardName, args: unknown[]) {
-    dispatch?.(name, snapshot(args))
+  function forward(name: ForwardName, args: unknown[], isCurrent: () => boolean) {
+    if (!dispatch || !isCurrent()) return
+
+    // Cloning can invoke getters that dispose the session or replace its page hook.
+    const values = snapshot(args)
+    if (isCurrent()) dispatch?.(name, values)
   }
 
   function cleanup() {
@@ -101,14 +115,17 @@ export function installForwarding(
         const layer = current ?? []
         if (layer !== current) restores.push(replace(page, 'dataLayer', layer))
 
-        restores.push(forwardPush(layer, forward))
+        restores.push(forwardPush(page, layer, forward))
         continue
       }
 
       if (name !== 'gtag' && name !== 'ym') throw new TypeError('Unsupported forwarding name')
       if (Reflect.get(page, name) !== undefined) throw new TypeError(name + ' is already defined')
 
-      restores.push(replace(page, name, (...args: unknown[]) => forward(name, args)))
+      const isCurrent = () => Object.getOwnPropertyDescriptor(page, name)?.value === hook
+      const hook = (...args: unknown[]) => forward(name, args, isCurrent)
+
+      restores.push(replace(page, name, hook))
     }
   } catch (error) {
     cleanup()

@@ -11,7 +11,43 @@ This package joins the next Threadly release. Until its first npm publication, u
 or install the matching browser, runtime and scheduler archives from the same build. After
 publication, install `@threadlyjs/browser` at the same version as your other Threadly packages.
 
-## Try it
+## Use the DOM in a task or actor
+
+Use `createDomBridge()` on the page and pass its cloneable `handle` as an ordinary argument.
+With the Threadly compiler enabled, an inline task can import `getDom` directly.
+
+```ts
+import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
+import { shutdown, thread } from '@threadlyjs/core'
+
+const readTitle = thread((handle: DomHandle) => getDom(handle).document.title)
+const bridge = createDomBridge()
+
+try {
+  console.log(await readTitle(bridge.handle))
+} finally {
+  bridge.dispose()
+  await shutdown()
+}
+```
+
+The same argument works with `pool.run`, `pool.batch`, `parallel` and actor constructors or
+methods. See the [browser integration test](../../tests/browser/primitives.ts). Without the
+compiler, import `getDom` in a worker module and register a handler with `register`.
+
+- Call `getDom(handle)` in a worker. It returns a view with `document` and the page APIs below.
+  Keep the view for repeated access within the task. The page starts no additional worker.
+- Each bridge has its own `allowWrites`, `storage`, `cookies` and `maxElements`. The element
+  budget is shared across all users of that bridge. Only trusted workers should receive a
+  handle. A task may save or copy it. Returning from a task does not revoke access.
+- Call `bridge.dispose()` to revoke every copy, including views saved by actors. Later page
+  operations throw. Already completed writes remain. Closing a pool and revoking a bridge
+  are independent. In an application, call `shutdown()` only when finished with the default pool.
+- The worker gets no global `document` or `window`. Use a dedicated session for persistent
+  event subscriptions, tag loading and forwarding. The host requires cross-origin isolation
+  in both modes. Keep one matching copy of `@threadlyjs/runtime` on the host.
+
+## Use a dedicated session
 
 Run `pnpm build` and `pnpm exec vite examples/browser` at the repository root.
 The [Vite example](../../examples/browser) sets COOP to `same-origin` and COEP to `require-corp`.
@@ -150,13 +186,16 @@ them. Test delivery separately with a test property and the site's actual consen
 - `events: true` enables `addEventListener` and `removeEventListener` on the worker's window
   and document for click, visibilitychange, load and pagehide. Each target and type supports
   up to 64 callbacks. The worker receives frozen snapshots asynchronously. Events are passive
-  and cannot be cancelled. Subscriptions apply only to future events.
+  and cannot be cancelled. Each new callback requires one host round trip and receives only
+  future events. If a listener throws, the remaining listeners still run before the error
+  propagates. An uncaught worker error closes the session.
 
 ### Ordering and cleanup
 
 The page installs `forward` hooks synchronously. Existing `gtag` and `ym` callbacks are never
 overwritten. An existing data layer keeps its items and push return value. Only new pushes
-are forwarded. Each call snapshots cloneable arguments. Top-level arguments objects from a
+are forwarded. A replaced hook, a detached data layer or a push borrowed by another array
+stops forwarding to the old worker. Each call snapshots cloneable arguments. Top-level arguments objects from a
 gtag shim become arrays. A push updates the page array before attempting to forward.
 
 `session.ready` resolves after imports. Up to 64 forwarded calls may be outstanding, including
@@ -173,14 +212,16 @@ A user handler error rejects its run and leaves the session available.
 - `document.title`, `document.documentElement`, `querySelector`, `tagName`, `getAttribute` and
   `textContent` read the live page. Missing elements and attributes return `null`. The root element
   shares the same identity and limit as a selector result. Host errors preserve their name and
-  message. A reference keeps the original node
-  even if detached. A replacement gets a distinct identity.
+  message. A reference keeps the original node even if detached. A replacement gets a distinct
+  identity. Reading `document.scripts` returns a fresh frozen array of live element references.
+  The entire array must fit the node and reply limits.
 - `allowWrites` defaults to false. Enabling it allows replacing the children of **any** selected
   element via `textContent`. Treat worker code as trusted page code. This is not a security sandbox.
 - `maxElements` defaults to 1,024 distinct nodes per session. A new node beyond this limit raises
   `RangeError`. Dispose the session to release retained nodes and stop the worker. Repeated disposal
   is safe. Pending and future calls reject on close.
-- `timeoutMs` defaults to 10,000 ms per run including startup. Expiry closes the session.
+- `timeoutMs` defaults to 10,000 ms for startup and each submitted call, including time spent
+  in the queue. A run's budget includes cloning its input. Expiry closes the session.
   The scheduler also imposes its own 10,000 ms startup limit. Both numeric options accept positive
   integers up to 2³¹ − 1. Each DOM wait is independently bounded to 5,000 ms. A timed-out operation
   can have side effects if the host has already started it. There is no rollback.
@@ -195,6 +236,12 @@ The worker sends an operation and a shared reply buffer, then waits on its first
 The host validates the operation, resolves session-local node IDs and writes the payload before
 publishing the byte count and notifying the worker. A timeout retires that buffer so a late reply
 cannot satisfy a new request.
+
+For ordinary tasks the browser runtime routes a versioned service frame before normal RPC
+delivery. The page resolves the opaque token on every request. Revoked handles receive an
+error through the same shared reply buffer, so the pool worker can process subsequent jobs.
+The host retains no page registrations after disposal. The service stays available to reject
+stale requests. Core, the compiler and the scheduler need no DOM-specific behavior.
 
 The document facade only depends on the synchronous request contract. A future synchronous
 transport can use the same operations and host registry. An asynchronous transport would require

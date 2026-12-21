@@ -78,3 +78,17 @@ test('a forwarded asynchronous tag failure is observable by the session', async 
 
   await expect(forwardCall(window, 'ym', [])).rejects.toThrow('Rejected by tag')
 })
+
+test('forwarding waits for an asynchronous worker data layer', async () => {
+  const window = {
+    dataLayer: {
+      push: async () => {
+        throw new Error('Rejected by layer')
+      },
+    },
+  } as unknown as BrowserWindow
+
+  await expect(forwardCall(window, 'dataLayer.push', ['event'])).rejects.toThrow(
+    'Rejected by layer',
+  )
+})

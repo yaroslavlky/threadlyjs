@@ -1,6 +1,6 @@
 import { createEnvironment, type BrowserEnvironment } from './environment.js'
 import type { BrowserEvents } from './events.js'
-import type { DomOperation, SyncRequest, Value } from './protocol.js'
+import { replyCapacity, type DomOperation, type SyncRequest, type Value } from './protocol.js'
 
 /** A live reference to a page element, valid for one worker session. @experimental */
 export interface BrowserElement {
@@ -15,7 +15,7 @@ export interface BrowserElement {
 }
 
 /** Synchronous subset of the host document available to a worker. @experimental */
-export interface BrowserDocument extends BrowserEvents {
+export interface DomDocument {
   /** Access script-visible cookies only when the page grants cookie access. */
   cookie: string
 
@@ -25,9 +25,15 @@ export interface BrowserDocument extends BrowserEvents {
   /** Access the current root element, or null if the document has no root. */
   readonly documentElement: BrowserElement | null
 
+  /** Read a fresh, frozen snapshot of the page's script elements in document order. */
+  readonly scripts: readonly BrowserElement[]
+
   /** Resolve the first matching element, preserving identity across calls. */
   querySelector(selector: string): BrowserElement | null
 }
+
+/** The document of a dedicated session also supports passive event subscriptions. @experimental */
+export interface BrowserDocument extends DomDocument, BrowserEvents {}
 
 /** Worker-local view of selected page APIs. @experimental */
 export interface BrowserWindow extends BrowserEnvironment, BrowserEvents {
@@ -48,6 +54,11 @@ export function createWindow(
   request: SyncRequest,
   events: { window: BrowserEvents; document: BrowserEvents },
 ): BrowserWindow {
+  const document = Object.assign(createDocument(request), events.document)
+  return { ...createEnvironment(request), ...events.window, document, dataLayer: [] }
+}
+
+export function createDocument(request: SyncRequest): DomDocument {
   const elements = new Map<number, BrowserElement>()
 
   function reference(id: number | null): BrowserElement | null {
@@ -77,9 +88,7 @@ export function createWindow(
     return element
   }
 
-  const document: BrowserDocument = {
-    ...events.document,
-
+  return {
     get cookie() {
       return request({ kind: 'cookie', action: 'read' }) as string
     },
@@ -95,14 +104,17 @@ export function createWindow(
       return reference(request({ kind: 'get', property: 'documentElement' }) as number | null)
     },
 
+    get scripts() {
+      const ids = request({ kind: 'get', property: 'scripts' }) as number[]
+      return Object.freeze(ids.map((id) => reference(id)!))
+    },
+
     querySelector(selector) {
       return reference(
         request({ kind: 'call', method: 'querySelector', selector }) as number | null,
       )
     },
   }
-
-  return { ...createEnvironment(request), ...events.window, document, dataLayer: [] }
 }
 
 export function createRegistry(page: Document, allowWrites: boolean, maxElements: number) {
@@ -123,6 +135,36 @@ export function createRegistry(page: Document, allowWrites: boolean, maxElements
     return id
   }
 
+  function retainScripts(): number[] {
+    const scripts = page.scripts
+    if (scripts.length > maxElements) throw new RangeError('Browser element limit exceeded')
+
+    // Stage new handles so a failed collection read consumes no registry slots.
+    const pending = new Map<Element, number>()
+    const handles = Array.from(scripts, (node) => {
+      const existing = ids.get(node) ?? pending.get(node)
+      if (existing !== undefined) return existing
+
+      const id = elements.length + pending.size
+      if (id >= maxElements) throw new RangeError('Browser element limit exceeded')
+
+      pending.set(node, id)
+      return id
+    })
+
+    // Numeric handles and their JSON envelope contain only ASCII bytes.
+    if (JSON.stringify({ value: handles }).length > replyCapacity) {
+      throw new RangeError('Browser response exceeds 64 KiB')
+    }
+
+    for (const [node, id] of pending) {
+      elements.push(node)
+      ids.set(node, id)
+    }
+
+    return handles
+  }
+
   function lookup(id: number): Element {
     const node = elements[id]
     if (!node) throw new RangeError('Unknown browser element')
@@ -140,6 +182,7 @@ export function createRegistry(page: Document, allowWrites: boolean, maxElements
     }
 
     if (operation.property === 'title') return page.title
+    if (operation.property === 'scripts') return retainScripts()
     if (operation.property === 'documentElement') return retain(page.documentElement)
 
     const node = lookup(operation.id)

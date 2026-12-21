@@ -4,10 +4,11 @@ import { forwardKey, setupKey, taskKey } from '../../packages/browser/src/protoc
 import { createSession } from '../../packages/browser/src/session.js'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-function start(handlers: Record<string, (input: unknown) => unknown> = {}) {
+function start<Input = number>(handlers: Record<string, (input: unknown) => unknown> = {}) {
   const page = {} as { ym: (value: number) => void }
   vi.stubGlobal('window', page)
 
@@ -27,7 +28,7 @@ function start(handlers: Record<string, (input: unknown) => unknown> = {}) {
     terminate,
   }
 
-  const session = createSession<number, number>(port, cleanup, [], ['ym'], 5000)
+  const session = createSession<Input, Input>(port, cleanup, [], ['ym'], 5000)
 
   serve(
     {
@@ -101,13 +102,17 @@ test('a failed forwarded callback closes the session and prevents replay', async
   const forward = vi.fn(() => {
     throw new Error('tag failed')
   })
-  const { page, session } = start({ [forwardKey]: forward })
+  const handler = vi.fn()
+  const { page, session } = start({ [forwardKey]: forward, [taskKey]: handler })
 
   page.ym(1)
-  page.ym(2)
+  const pending = session.run(2)
+  page.ym(3)
 
   await expect(session.flush()).rejects.toThrow('tag failed')
-  await expect(session.run(3)).rejects.toThrow('tag failed')
+  await expect(pending).rejects.toThrow('tag failed')
+  await expect(session.run(4)).rejects.toThrow('tag failed')
+  expect(handler).not.toHaveBeenCalled()
   expect(forward).toHaveBeenCalledOnce()
   expect(page).not.toHaveProperty('ym')
 })
@@ -143,4 +148,98 @@ test('idle worker failure restores hooks and repeated disposal releases resource
   expect(page).not.toHaveProperty('ym')
   expect(cleanup).toHaveBeenCalledOnce()
   expect(terminate).toHaveBeenCalledOnce()
+})
+
+test('input getters cannot submit a second run while the first is being cloned', async () => {
+  const { session } = start<{ value: number }>()
+  let nested: Promise<{ value: number }> | undefined
+
+  try {
+    const first = session.run({
+      get value() {
+        nested = session.run({ value: 2 })
+        return 1
+      },
+    })
+
+    await expect(nested).rejects.toMatchObject({ code: 'WORKER_BUSY' })
+    await expect(first).resolves.toEqual({ value: 1 })
+
+    const invalid = {
+      get value(): number {
+        throw new Error('getter failed')
+      },
+    }
+    await expect(session.run(invalid)).rejects.toThrow('getter failed')
+    await expect(session.run({ value: 3 })).resolves.toEqual({ value: 3 })
+  } finally {
+    await session.dispose()
+  }
+})
+
+test('an expired snapshot never reaches the worker', async () => {
+  vi.useFakeTimers()
+  const handler = vi.fn()
+  const { session, terminate } = start<{ value: number }>({ [taskKey]: handler })
+  await session.ready
+
+  const result = session.run({
+    get value() {
+      vi.advanceTimersByTime(5001)
+      return 1
+    },
+  })
+
+  await expect(result).rejects.toMatchObject({ name: 'TimeoutError' })
+  expect(handler).not.toHaveBeenCalled()
+  expect(terminate).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('forwarding deadlines include time spent waiting for earlier calls', async () => {
+  vi.useFakeTimers()
+  const first = Promise.withResolvers<void>()
+  const forward = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(new Promise(() => {}))
+  const { session, page, cleanup } = start({ [forwardKey]: forward })
+  await session.ready
+
+  page.ym(1)
+  await vi.advanceTimersByTimeAsync(100)
+  page.ym(2)
+  await vi.advanceTimersByTimeAsync(3900)
+  first.resolve()
+  await vi.advanceTimersByTimeAsync(1099)
+
+  expect(forward).toHaveBeenCalledTimes(2)
+  expect(cleanup).not.toHaveBeenCalled()
+
+  const flushed = expect(session.flush()).rejects.toMatchObject({ name: 'TimeoutError' })
+  await vi.advanceTimersByTimeAsync(1)
+  await flushed
+
+  expect(cleanup).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('disposing during startup drops queued work and clears timers', async () => {
+  vi.useFakeTimers()
+  const forward = vi.fn()
+  const { page, session, terminate } = start({
+    [setupKey]: () => new Promise(() => {}),
+    [forwardKey]: forward,
+  })
+
+  page.ym(1)
+  const pending = session.run(2)
+  const flushed = session.flush()
+  await session.dispose()
+
+  await expect(pending).rejects.toMatchObject({ code: 'WORKER_CLOSED' })
+  await expect(flushed).rejects.toMatchObject({ code: 'WORKER_CLOSED' })
+  expect(forward).not.toHaveBeenCalled()
+  expect(terminate).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
 })

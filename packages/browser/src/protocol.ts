@@ -5,18 +5,20 @@ export const setupKey = 'threadly.browser.setup@1'
 export const forwardKey = 'threadly.browser.forward@1'
 export const taskKey = 'threadly.browser.run@1'
 export const requestType = 'threadly.browser.dom@1'
+export const replyCapacity = 64 * 1024
 
 // The host dispatches a closed set of operations. Never follow arbitrary property paths.
 export type DomOperation =
   | { kind: 'get'; property: 'title' }
   | { kind: 'get'; property: 'documentElement' }
+  | { kind: 'get'; property: 'scripts' }
   | { kind: 'call'; method: 'getAttribute'; id: number; name: string }
   | { kind: 'call'; method: 'querySelector'; selector: string }
   | { kind: 'get'; property: 'tagName' | 'textContent'; id: number }
   | { kind: 'set'; property: 'textContent'; id: number; value: string }
 
 export type Operation = DomOperation | EnvironmentOperation | EventOperation
-export type Value = string | number | null
+export type Value = string | number | number[] | null
 export type SyncRequest = (operation: Operation) => Value
 
 function hasElementId(input: object): input is { id: number } {
@@ -48,7 +50,13 @@ export function isOperation(input: unknown): input is Operation {
       return isDomCall(input)
     case 'get':
       if (!('property' in input)) return false
-      if (input.property === 'title' || input.property === 'documentElement') return true
+      if (
+        input.property === 'title' ||
+        input.property === 'documentElement' ||
+        input.property === 'scripts'
+      ) {
+        return true
+      }
 
       return (
         hasElementId(input) && (input.property === 'tagName' || input.property === 'textContent')

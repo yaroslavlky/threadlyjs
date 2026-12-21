@@ -98,6 +98,108 @@ test('one passive host subscription delivers frozen snapshots only to the select
   expect(second).toHaveBeenCalledTimes(2)
 })
 
+test('changing listeners during dispatch skips removed callbacks and defers new registrations', () => {
+  const { worker, page, deliver } = setup()
+  const { addEventListener, removeEventListener } = worker.document
+  const calls: string[] = []
+  const removed = () => calls.push('removed')
+  const repeated = () => calls.push('repeated')
+
+  function change() {
+    calls.push('change')
+    removeEventListener('click', change)
+    removeEventListener('click', removed)
+    removeEventListener('click', repeated)
+    addEventListener('click', repeated)
+    addEventListener('click', () => calls.push('added'))
+  }
+
+  addEventListener('click', change)
+  addEventListener('click', removed)
+  addEventListener('click', repeated)
+  addEventListener('click', () => calls.push('unchanged'))
+
+  page.dispatchEvent(new Event('click'))
+  deliver()
+  expect(calls).toEqual(['change', 'unchanged'])
+
+  page.dispatchEvent(new Event('click'))
+  deliver()
+  expect(calls).toEqual(['change', 'unchanged', 'unchanged', 'repeated', 'added'])
+})
+
+test('a later registration cannot receive events queued for an existing listener', () => {
+  const { worker, view, frames, deliver } = setup()
+  const first = vi.fn()
+  const later = vi.fn()
+
+  worker.window.addEventListener('load', first)
+  view.dispatchEvent(new Event('load'))
+  worker.window.addEventListener('load', later)
+  view.dispatchEvent(new Event('load'))
+  worker.window.removeEventListener('load', later)
+  worker.window.addEventListener('load', later)
+  view.dispatchEvent(new Event('load'))
+
+  expect(frames).toHaveLength(3)
+  deliver()
+  deliver()
+  expect(first).toHaveBeenCalledTimes(2)
+  expect(later).not.toHaveBeenCalled()
+
+  deliver()
+  expect(first).toHaveBeenCalledTimes(3)
+  expect(later).toHaveBeenCalledTimes(1)
+})
+
+test('a throwing listener does not prevent subsequent callbacks from running', () => {
+  const { worker, view, deliver } = setup()
+  const error = new Error('Listener failed')
+  const next = vi.fn()
+
+  worker.window.addEventListener('load', () => {
+    throw error
+  })
+  worker.window.addEventListener('load', next)
+  view.dispatchEvent(new Event('load'))
+
+  expect(deliver).toThrow(error)
+  expect(next).toHaveBeenCalledTimes(1)
+})
+
+test('multiple failures preserve their order and the final removal releases the page listener', () => {
+  const { worker, page, frames, deliver } = setup()
+  const failures = [new Error('First'), new Error('Second')]
+  const subscribe = vi.spyOn(page, 'addEventListener')
+  const unsubscribe = vi.spyOn(page, 'removeEventListener')
+
+  for (const error of failures) {
+    function fail() {
+      worker.document.removeEventListener('click', fail)
+      throw error
+    }
+
+    worker.document.addEventListener('click', fail)
+  }
+
+  page.dispatchEvent(new Event('click'))
+
+  let failure: unknown
+  try {
+    deliver()
+  } catch (error) {
+    failure = error
+  }
+
+  expect(failure).toBeInstanceOf(AggregateError)
+  expect(failure).toMatchObject({ errors: failures })
+  expect(subscribe).toHaveBeenCalledTimes(1)
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
+
+  page.dispatchEvent(new Event('click'))
+  expect(frames).toHaveLength(0)
+})
+
 test('removing the final callback drops queued events even after re-registration', () => {
   const { view, page, host, worker, frames, deliver } = setup()
   const callback = vi.fn()
@@ -152,6 +254,11 @@ test('event frames are independent of scheduler messages', () => {
   Object.assign(frames[0] as object, { event: null })
   deliver()
 
+  view.dispatchEvent(new Event('load'))
+  Object.assign(frames[0] as object, { id: NaN })
+  deliver()
+
   expect(tasks).toEqual([task])
+  expect(errors).toHaveLength(2)
   expect(errors[0]?.message).toContain('Invalid browser event frame')
 })

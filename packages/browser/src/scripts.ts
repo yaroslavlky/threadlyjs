@@ -46,8 +46,7 @@ export async function loadScripts(window: BrowserWindow, urls: string[]): Promis
 
 export function forwardCall(window: BrowserWindow, name: ForwardName, args: unknown[]): unknown {
   if (name === 'dataLayer.push') {
-    window.dataLayer.push(...args)
-    return
+    return window.dataLayer.push(...args)
   }
 
   if (name !== 'gtag' && name !== 'ym') throw new TypeError('Unsupported forwarding name')

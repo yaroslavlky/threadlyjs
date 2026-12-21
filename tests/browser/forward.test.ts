@@ -129,3 +129,68 @@ test('does not replace a page dataLayer with a conflicting type', () => {
   expect(() => installForwarding(page, ['dataLayer.push'], vi.fn())).toThrow('array')
   expect(page).toHaveProperty('dataLayer', 'owned')
 })
+
+test('overlapping sessions only forward calls on their current page hooks', () => {
+  const page = {} as Page
+  const previous = vi.fn()
+  const current = vi.fn()
+  const stopPrevious = installForwarding(page, ['gtag', 'dataLayer.push'], previous)
+  const savedTag = page.gtag
+  const savedLayer = page.dataLayer
+
+  Reflect.deleteProperty(page, 'gtag')
+  page.dataLayer = []
+  const stopCurrent = installForwarding(page, ['gtag', 'dataLayer.push'], current)
+
+  savedTag('old')
+  expect(savedLayer.push('old')).toBe(1)
+  expect(previous).not.toHaveBeenCalled()
+
+  stopPrevious()
+  page.gtag('new')
+  page.dataLayer.push('new')
+
+  expect(current.mock.calls).toEqual([
+    ['gtag', ['new']],
+    ['dataLayer.push', ['new']],
+  ])
+
+  stopCurrent()
+  expect(page).not.toHaveProperty('gtag')
+  expect(Object.hasOwn(page.dataLayer, 'push')).toBe(false)
+})
+
+test('borrowed and replaced push methods retain local behavior without forwarding', () => {
+  const page = {} as Page
+  const send = vi.fn()
+  const stop = installForwarding(page, ['dataLayer.push'], send)
+  const layer = page.dataLayer
+  const saved = layer.push
+  const other: unknown[] = []
+
+  expect(saved.call(other, 'other')).toBe(1)
+  expect(other).toEqual(['other'])
+
+  layer.push = Array.prototype.push
+  expect(saved.call(layer, 'local')).toBe(1)
+  expect(layer[0]).toBe('local')
+  expect(send).not.toHaveBeenCalled()
+
+  stop()
+})
+
+test('cleanup during argument cloning prevents a late send', () => {
+  const page = {} as Page
+  const send = vi.fn()
+  const stop = installForwarding(page, ['ym'], send)
+
+  page.ym({
+    get value() {
+      stop()
+      return 1
+    },
+  })
+
+  expect(send).not.toHaveBeenCalled()
+  expect(page).not.toHaveProperty('ym')
+})

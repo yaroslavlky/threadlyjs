@@ -96,6 +96,32 @@ try {
       stdio: 'inherit',
     })
     execFileSync(process.execPath, ['host.mts'], { cwd: root, timeout: 10000 })
+
+    writeFileSync(
+      join(root, 'browser-worker.mts'),
+      `import { serveBrowser } from '@threadlyjs/browser'
+
+serveBrowser<string, string | null>(async ({ document }, selector) => {
+  const element = document.querySelector(selector)
+
+  return element?.textContent ?? null
+})
+`,
+    )
+    writeFileSync(
+      join(root, 'tsconfig.worker.json'),
+      JSON.stringify({
+        extends: './tsconfig.json',
+        compilerOptions: { lib: ['ES2024', 'WebWorker'], types: [] },
+        files: ['browser-worker.mts'],
+      }),
+    )
+
+    execFileSync(
+      process.execPath,
+      [resolve('node_modules/typescript/bin/tsc'), '-p', 'tsconfig.worker.json'],
+      { cwd: root, stdio: 'inherit' },
+    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
