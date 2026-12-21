@@ -1,5 +1,11 @@
 # @threadlyjs/unplugin
 
+## 0.1.1
+
+### Patch Changes
+
+- @threadlyjs/compiler@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

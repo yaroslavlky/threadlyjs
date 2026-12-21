@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/runtime",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Worker transports and capability detection for Threadly",
   "license": "MIT",
   "author": "Yaroslav",
