@@ -1,14 +1,3 @@
-type LocationField =
-  | 'href'
-  | 'origin'
-  | 'protocol'
-  | 'host'
-  | 'hostname'
-  | 'port'
-  | 'pathname'
-  | 'search'
-  | 'hash'
-
 type WorkerTimer = <Args extends unknown[]>(
   callback: (...args: Args) => void,
   delayMs?: number,
@@ -48,7 +37,17 @@ export interface BrowserStorage {
 /** Live page properties and worker-local timers. @experimental */
 export interface BrowserEnvironment {
   /** Read the page URL, including its query and fragment, without navigation methods. */
-  readonly location: Readonly<Record<LocationField, string>>
+  readonly location: {
+    readonly href: string
+    readonly origin: string
+    readonly protocol: string
+    readonly host: string
+    readonly hostname: string
+    readonly port: string
+    readonly pathname: string
+    readonly search: string
+    readonly hash: string
+  }
 
   /** Read the host browser's language and user agent. */
   readonly navigator: Readonly<Record<'language' | 'userAgent', string>>
