@@ -17,7 +17,7 @@ async function exercise() {
   if (!crossOriginIsolated) return failure(() => browserWorker(source))
 
   const target = document.querySelector('#target')!
-  const session = browserWorker<string>(source, { maxElements: 1 })
+  const session = browserWorker<string>(source, { maxElements: 3 })
 
   try {
     const first = session.run('read')
@@ -26,6 +26,10 @@ async function exercise() {
 
     target.textContent = 'Second'
     const after = await session.run('read')
+
+    target.id = '0:target[?]'
+    const page = await session.run('document')
+    target.id = 'target'
 
     const denied = await failure(() => session.run('write'))
     const unchanged = target.textContent
@@ -46,6 +50,7 @@ async function exercise() {
       busy,
       before,
       after,
+      page,
       denied,
       unchanged,
       invalid,

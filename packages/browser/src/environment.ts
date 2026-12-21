@@ -12,6 +12,7 @@ const locationFields = [
   'hash',
 ] as const
 const navigatorFields = ['language', 'userAgent'] as const
+const viewportFields = ['innerWidth', 'innerHeight', 'devicePixelRatio'] as const
 const screenFields = ['width', 'height'] as const
 
 type StorageArea = 'localStorage' | 'sessionStorage'
@@ -62,6 +63,15 @@ export interface BrowserEnvironment {
 
   /** Read the host screen dimensions in CSS pixels. */
   readonly screen: Readonly<Record<(typeof screenFields)[number], number>>
+
+  /** Page viewport width in CSS pixels. */
+  readonly innerWidth: number
+
+  /** Page viewport height in CSS pixels. */
+  readonly innerHeight: number
+
+  /** Ratio of device pixels to CSS pixels on the page. */
+  readonly devicePixelRatio: number
 
   /** Read the page clock, which has a different time origin from the worker. */
   readonly performance: {
@@ -114,6 +124,7 @@ type StorageOperation = { kind: 'storage'; area: StorageArea } & (
 export type EnvironmentOperation =
   | { kind: 'location'; property: (typeof locationFields)[number] }
   | { kind: 'navigator'; property: (typeof navigatorFields)[number] }
+  | { kind: 'viewport'; property: (typeof viewportFields)[number] }
   | { kind: 'screen'; property: (typeof screenFields)[number] }
   | { kind: 'performance'; property: 'timeOrigin' | 'navigationStart' | 'now' }
   | { kind: 'cookie'; action: 'read' }
@@ -154,6 +165,8 @@ export function isEnvironmentOperation(input: unknown): input is EnvironmentOper
       return locationFields.some((field) => field === operation.property)
     case 'navigator':
       return navigatorFields.some((field) => field === operation.property)
+    case 'viewport':
+      return viewportFields.some((field) => field === operation.property)
     case 'screen':
       return screenFields.some((field) => field === operation.property)
     case 'performance':
@@ -223,12 +236,26 @@ function workerTimer(schedule: WindowOrWorkerGlobalScope['setTimeout']): WorkerT
   }
 }
 
+export function createLocation(request: SyncRequest): BrowserEnvironment['location'] {
+  return liveProperties(
+    locationFields,
+    (property) => request({ kind: 'location', property }) as string,
+  )
+}
+
 export function createEnvironment(request: SyncRequest): BrowserEnvironment {
   return {
-    location: liveProperties(
-      locationFields,
-      (property) => request({ kind: 'location', property }) as string,
-    ),
+    location: createLocation(request),
+    get innerWidth() {
+      return request({ kind: 'viewport', property: 'innerWidth' }) as number
+    },
+    get innerHeight() {
+      return request({ kind: 'viewport', property: 'innerHeight' }) as number
+    },
+    get devicePixelRatio() {
+      return request({ kind: 'viewport', property: 'devicePixelRatio' }) as number
+    },
+
     navigator: liveProperties(
       navigatorFields,
       (property) => request({ kind: 'navigator', property }) as string,
@@ -306,6 +333,8 @@ export function executeEnvironment(
       return view.location[operation.property]
     case 'navigator':
       return view.navigator[operation.property]
+    case 'viewport':
+      return view[operation.property]
     case 'screen':
       return view.screen[operation.property]
     case 'performance':

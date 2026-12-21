@@ -1,4 +1,4 @@
-import { createEnvironment, type BrowserEnvironment } from './environment.js'
+import { createEnvironment, createLocation, type BrowserEnvironment } from './environment.js'
 import type { BrowserEvents } from './events.js'
 import { replyCapacity, type DomOperation, type SyncRequest, type Value } from './protocol.js'
 
@@ -19,14 +19,38 @@ export interface DomDocument {
   /** Access script-visible cookies only when the page grants cookie access. */
   cookie: string
 
-  /** Read the live document title. */
-  readonly title: string
+  /** Read the live document title. Assigning requires the write permission. */
+  title: string
+
+  /** The same read-only page location as window.location. */
+  readonly location: BrowserEnvironment['location']
+
+  /** Read the page's current URL, including its query and fragment. */
+  readonly URL: string
+
+  /** Read the page's current loading state. */
+  readonly readyState: 'loading' | 'interactive' | 'complete'
+
+  /** Read the page's current visibility state. */
+  readonly visibilityState: 'visible' | 'hidden'
+
+  /** Whether the page is currently hidden. */
+  readonly hidden: boolean
 
   /** Access the current root element, or null if the document has no root. */
   readonly documentElement: BrowserElement | null
 
+  /** Access the current head element, or null if absent. */
+  readonly head: BrowserElement | null
+
+  /** Access the current body or frameset element, or null if absent. */
+  readonly body: BrowserElement | null
+
   /** Read a fresh, frozen snapshot of the page's script elements in document order. */
   readonly scripts: readonly BrowserElement[]
+
+  /** Find the first element with this exact ID, without CSS escaping. */
+  getElementById(elementId: string): BrowserElement | null
 
   /** Resolve the first matching element, preserving identity across calls. */
   querySelector(selector: string): BrowserElement | null
@@ -54,11 +78,16 @@ export function createWindow(
   request: SyncRequest,
   events: { window: BrowserEvents; document: BrowserEvents },
 ): BrowserWindow {
-  const document = Object.assign(createDocument(request), events.document)
-  return { ...createEnvironment(request), ...events.window, document, dataLayer: [] }
+  const environment = createEnvironment(request)
+  const document = Object.assign(createDocument(request, environment.location), events.document)
+
+  return Object.assign(environment, events.window, { document, dataLayer: [] })
 }
 
-export function createDocument(request: SyncRequest): DomDocument {
+export function createDocument(
+  request: SyncRequest,
+  location = createLocation(request),
+): DomDocument {
   const elements = new Map<number, BrowserElement>()
 
   function reference(id: number | null): BrowserElement | null {
@@ -89,6 +118,8 @@ export function createDocument(request: SyncRequest): DomDocument {
   }
 
   return {
+    location,
+
     get cookie() {
       return request({ kind: 'cookie', action: 'read' }) as string
     },
@@ -99,14 +130,47 @@ export function createDocument(request: SyncRequest): DomDocument {
     get title() {
       return request({ kind: 'get', property: 'title' }) as string
     },
+    set title(value) {
+      request({ kind: 'set', property: 'title', value })
+    },
+
+    get URL() {
+      return request({ kind: 'get', property: 'URL' }) as string
+    },
+
+    get readyState() {
+      return request({ kind: 'get', property: 'readyState' }) as DomDocument['readyState']
+    },
+
+    get visibilityState() {
+      return request({ kind: 'get', property: 'visibilityState' }) as DomDocument['visibilityState']
+    },
+
+    get hidden() {
+      return this.visibilityState === 'hidden'
+    },
 
     get documentElement() {
       return reference(request({ kind: 'get', property: 'documentElement' }) as number | null)
     },
 
+    get head() {
+      return reference(request({ kind: 'get', property: 'head' }) as number | null)
+    },
+
+    get body() {
+      return reference(request({ kind: 'get', property: 'body' }) as number | null)
+    },
+
     get scripts() {
       const ids = request({ kind: 'get', property: 'scripts' }) as number[]
       return Object.freeze(ids.map((id) => reference(id)!))
+    },
+
+    getElementById(elementId) {
+      return reference(
+        request({ kind: 'call', method: 'getElementById', elementId }) as number | null,
+      )
     },
 
     querySelector(selector) {
@@ -178,19 +242,37 @@ export function createRegistry(page: Document, allowWrites: boolean, maxElements
         return retain(page.querySelector(operation.selector))
       }
 
+      if (operation.method === 'getElementById') {
+        return retain(page.getElementById(operation.elementId))
+      }
+
       return lookup(operation.id).getAttribute(operation.name)
     }
 
-    if (operation.property === 'title') return page.title
-    if (operation.property === 'scripts') return retainScripts()
-    if (operation.property === 'documentElement') return retain(page.documentElement)
+    if (operation.kind === 'set') {
+      if (!allowWrites) throw new Error('Browser writes are disabled')
 
-    const node = lookup(operation.id)
-    if (operation.kind === 'get') return node[operation.property]
+      if (operation.property === 'title') page.title = operation.value
+      else lookup(operation.id).textContent = operation.value
 
-    if (!allowWrites) throw new Error('Browser writes are disabled')
-    node.textContent = operation.value
-    return null
+      return null
+    }
+
+    switch (operation.property) {
+      case 'title':
+      case 'URL':
+      case 'readyState':
+      case 'visibilityState':
+        return page[operation.property]
+      case 'scripts':
+        return retainScripts()
+      case 'documentElement':
+      case 'head':
+      case 'body':
+        return retain(page[operation.property])
+    }
+
+    return lookup(operation.id)[operation.property]
   }
 
   return {

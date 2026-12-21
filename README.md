@@ -111,14 +111,14 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 | [@threadlyjs/scheduler](packages/scheduler) | Scheduling, RPC, cancellation and lifecycle                       |
 | [@threadlyjs/runtime](packages/runtime)     | Capability detection and host-specific worker transports          |
 | [@threadlyjs/memory](packages/memory)       | Standalone shared layouts, views and atomics                      |
-| [@threadlyjs/browser](packages/browser)     | DOM access, page events and module loading in dedicated workers   |
+| [@threadlyjs/browser](packages/browser)     | DOM access in tasks and actors, page events and module loading    |
 | [@threadlyjs/compiler](packages/compiler)   | Binding analysis, worker extraction and source maps               |
 | [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
 | [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
-The [browser package](packages/browser) lets trusted module workers read selected DOM properties synchronously on cross-origin isolated pages. Pass a [DOM handle](packages/browser#use-the-dom-in-a-task-or-actor) to an ordinary task, pool or actor. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. Compatibility with production analytics tags still needs verification.
+The [browser package](packages/browser) lets trusted module workers read selected DOM properties synchronously on cross-origin isolated pages. Enable [automatic DOM access](packages/browser#automatic-dom-access-in-thread) to use `thread(() => document.title)` in a browser build. For explicit control, pass a [DOM handle](packages/browser#use-the-dom-in-a-task-or-actor) to an ordinary task, pool or actor. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. Compatibility with production analytics tags still needs verification.
 
 ## Compatibility
 
@@ -134,6 +134,7 @@ pnpm exec playwright install --with-deps firefox webkit
 pnpm build
 pnpm exec vite examples/vite
 pnpm exec vite examples/react
+pnpm exec vite examples/dom
 pnpm exec vite examples/browser
 pnpm exec vite examples/analytics
 ```

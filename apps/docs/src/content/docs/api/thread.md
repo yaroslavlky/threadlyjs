@@ -29,6 +29,21 @@ Arguments cross the worker boundary at each call. The compiler snapshots ordinar
 
 A named recursive function can call itself in the same worker. Scheduling a separate task at each recursive step is outside the transform.
 
+## Browser DOM access
+
+Install `@threadlyjs/browser` at the same version as `@threadlyjs/core`. Enable `dom: true` in the browser build. With Vite use `threadly({ dom: true, crossOriginIsolation: true })` and configure [isolation on your production server](../../integrations/vite/).
+
+```ts
+import { thread } from '@threadlyjs/core'
+
+const read = thread(() => [document.title, window.innerWidth])
+console.log(await read())
+```
+
+The compiler detects free `document` and `window` references in inline tasks. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
+
+DOM access defaults to off. The value `true` permits a read-only subset of the page APIs. Set `dom: { allowWrites: true }` for document title and element text changes. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
+
 ## Errors and cancellation
 
 Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).

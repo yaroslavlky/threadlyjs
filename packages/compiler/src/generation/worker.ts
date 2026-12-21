@@ -1,4 +1,5 @@
 import * as t from '@babel/types'
+import { domFactory } from './dom.js'
 import type { Actor, Extraction } from '../extraction/extract.js'
 import { namedImport, ThreadlyCompileError } from '../module.js'
 
@@ -43,10 +44,16 @@ export function buildWorkerModule(
   if (actors.some((actor) => actor.hook)) helpers.push(['hookReducer', bindings.hookReducer])
   if (helpers.length) workerImports.push(namedImport(helpers, '@threadlyjs/react/worker'))
 
+  if (tasks.some((task) => task.dom?.size)) {
+    workerImports.push(namedImport([['getDom', bindings.getDom]], '@threadlyjs/browser'))
+  }
+
   const registries = [
     t.objectExpression(
-      tasks.map(({ id, factory, hook }) => {
-        const create = hook ? t.callExpression(bindings.hookTask, [factory]) : factory
+      tasks.map(({ id, factory, hook, dom }) => {
+        const handler = dom?.size ? domFactory(factory, dom, bindings) : factory
+        const create = hook ? t.callExpression(bindings.hookTask, [handler]) : handler
+
         return t.objectProperty(t.identifier(id), create)
       }),
     ),

@@ -14,7 +14,21 @@ export interface Entry<F extends Callable | Constructor> {
   readonly signature?: F
 }
 
-export const taskCaptures = new WeakMap<Entry<Callable>, ReturnType<typeof snapshotCaptures>>()
+/** Host resource attached to a single task submission or batch. */
+export interface TaskScope {
+  /** Cloneable value appended to the task captures. */
+  readonly handle: unknown
+  /** Release the resource on every completion path. */
+  dispose(): void
+}
+
+type TaskBinding = {
+  captures: ReturnType<typeof snapshotCaptures>
+  acquire: (() => TaskScope) | undefined
+}
+
+// Keep the host factory out of both the entry and the cloned worker payload.
+export const taskBindings = new WeakMap<Entry<Callable>, TaskBinding>()
 
 /**
  * Reference an explicitly registered handler without running the compiler.

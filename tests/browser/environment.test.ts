@@ -26,6 +26,9 @@ function environment(options: EnvironmentOptions = {}) {
     location: new URL('https://example.test:8443/path?q=1#first'),
     navigator: { language: 'en', userAgent: 'Threadly' },
     screen: { width: 800, height: 600 },
+    innerWidth: 700,
+    innerHeight: 500,
+    devicePixelRatio: 2,
     performance: { now: () => 10, timeOrigin: 100.5, timing: { navigationStart: 100 } },
     localStorage: storageArea(),
     sessionStorage: storageArea(),
@@ -60,10 +63,16 @@ test('environment properties read the page on each access and do not expose navi
   expect({ ...browser.navigator }).toEqual(view.navigator)
   expect({ ...browser.screen }).toEqual(view.screen)
 
+  expect(browser.innerWidth).toBe(700)
+  expect(browser.innerHeight).toBe(500)
+  expect(browser.devicePixelRatio).toBe(2)
+
+  view.innerWidth = 900
   view.location.hash = 'next'
   view.navigator.language = 'ru'
   view.screen.width = 1200
 
+  expect(browser.innerWidth).toBe(900)
   expect(browser.location.hash).toBe('#next')
   expect(browser.navigator.language).toBe('ru')
   expect(browser.screen.width).toBe(1200)
@@ -190,6 +199,7 @@ test('the environment protocol rejects unsupported fields, storage areas and mal
     { kind: 'location', property: 'replace' },
     { kind: 'screen', property: 'constructor' },
     { kind: 'performance', property: 'getEntries' },
+    { kind: 'viewport', property: 'opener' },
     { kind: 'navigator', property: 'credentials' },
     { kind: 'cookie', action: 'write', value: 1 },
     { kind: 'cookie', action: 'clear' },

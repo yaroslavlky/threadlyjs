@@ -6,7 +6,7 @@ import { build, preview } from 'vite'
 import { expect, test } from 'vitest'
 
 test.each(['chrome', 'firefox', 'webkit'] as const)(
-  'DOM handles keep independent permissions and revocation across tasks and actors in %s',
+  'automatic and explicit DOM access preserve permissions and lifetimes in %s',
   async (engine) => {
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
     const chrome = executablePath ? { executablePath } : { channel: 'chrome' }
@@ -45,6 +45,18 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
 
         expect(errors).toEqual([])
         expect(JSON.parse((await output.textContent())!)).toEqual({
+          automatic: {
+            direct: 'direct: Initial text',
+            concurrent: ['a: Initial text', 'b: Initial text'],
+            live: ['first: Shared text', 'second: Shared text'],
+            blocked: [
+              'Browser writes are disabled',
+              'Browser cookies are disabled',
+              'Browser storage is disabled',
+            ],
+            expired: 'Browser DOM bridge closed',
+            leaked: false,
+          },
           initial: 'Threadly primitives',
           titles: ['Threadly primitives', 'Threadly primitives'],
           path: '/tests/browser/primitives.html',

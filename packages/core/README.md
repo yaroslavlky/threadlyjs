@@ -43,3 +43,10 @@ Use `await workers.batch(add, [[1, 2], [3, 4]])` for one ordered job returning `
 For independent jobs, `pool({ size: 2, pipeline: true })` allows one additional posted request per worker within the existing queue budget. Handlers still run serially on each worker. See [scheduling](../scheduler) for the failure tradeoff.
 
 Inside a task, call `transferResult(bytes.buffer)` before returning `bytes` to transfer ownership with the reply. The buffer must be unique in the transfer list and reachable from the result. All its worker views detach on successful send. Ordinary results are cloned. Upgrade both ends together.
+
+## Browser DOM tasks
+
+With [`@threadlyjs/browser`](../browser) and the bundler's `dom` option, an inline
+`thread(() => document.title)` reads the live page. Each call acquires its own grant.
+A batch shares a single grant across its calls. The host releases it when the job settles,
+including on failure or cancellation. The core package has no browser package dependency.

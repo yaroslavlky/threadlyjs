@@ -15,7 +15,7 @@ let registered = false
 
 /** Host permissions and resource limits for one DOM bridge. @experimental */
 export interface DomOptions extends EnvironmentOptions {
-  /** Permit replacing element text and children. Defaults to false. */
+  /** Permit changing the document title and replacing element text and children. Defaults to false. */
   allowWrites?: boolean
 
   /** Maximum distinct elements retained until disposal. Defaults to 1,024. */
@@ -148,5 +148,6 @@ export function getDom(handle: DomHandle): TaskDom {
 
   const request = atomicsRequest(parentTransport(), 5000, { type: service, token })
 
-  return { ...createEnvironment(request), document: createDocument(request) }
+  const environment = createEnvironment(request)
+  return Object.assign(environment, { document: createDocument(request, environment.location) })
 }

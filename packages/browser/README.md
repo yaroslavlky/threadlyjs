@@ -11,6 +11,53 @@ This package joins the next Threadly release. Until its first npm publication, u
 or install the matching browser, runtime and scheduler archives from the same build. After
 publication, install `@threadlyjs/browser` at the same version as your other Threadly packages.
 
+## Automatic DOM access in thread
+
+Install matching versions of `@threadlyjs/core`, `@threadlyjs/browser` and your Threadly build
+adapter. Enable `dom` once for the browser build. With Vite, the isolation option sets headers on
+the development and preview servers. Configure COOP and COEP separately on the deployed site.
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import threadly from '@threadlyjs/unplugin/vite'
+
+export default defineConfig({
+  plugins: [threadly({ dom: true, crossOriginIsolation: true })],
+})
+```
+
+```ts
+// client.ts
+import { thread } from '@threadlyjs/core'
+
+const read = thread(() => ({
+  title: document.title,
+  width: window.innerWidth,
+  status: document.getElementById('status')?.textContent,
+}))
+
+console.log(await read())
+```
+
+Run `pnpm exec vite examples/dom` to try the [viewport example](../../examples/dom). It explicitly
+enables writes. Resize the page, then click **Read viewport** to update the output and tab title.
+
+- `dom` defaults to false. With `true`, only inline tasks that use free `window` or `document`
+  receive page access. Local names, imports, and TypeScript type references retain their meaning.
+  Helpers in other modules do not inherit lexical bindings. Pass them the view if needed.
+- The compiler supplies a hidden capture when the task runs. Each submission receives an independent
+  grant. One batch shares one grant and element budget. Success, failure, cancellation and timeout
+  revoke it. An old view in a reused worker cannot access the next task's page. Return plain data
+  from tasks and finish all page work before returning.
+- `dom: { allowWrites: true, maxElements: 32 }` allows title and element text changes. `storage`
+  and `cookies` are independent opt-ins. These settings apply to **every** automatic DOM task
+  in this build. Prefer explicit handles when tasks need different permissions.
+- Only the supported subset of `TaskDom` and `DomDocument` is available. The compiler checks
+  direct, statically named accesses such as `document.createElement`. TypeScript's built-in DOM
+  declarations cover more APIs. Aliases, dynamic keys and nested values still require care.
+  Use an explicit handle for registered handlers and actors, and a dedicated session for events.
+
 ## Use the DOM in a task or actor
 
 Use `createDomBridge()` on the page and pass its cloneable `handle` as an ordinary argument.
@@ -177,6 +224,8 @@ them. Test delivery separately with a test property and the site's actual consen
   the worker's own `Date`, `Math`, `isFinite` and `isNaN`.
 - Use `window.setTimeout`, `clearTimeout`, `setInterval` and `clearInterval` inside the worker.
   Timers accept functions only and stop when the session terminates.
+- Read `window.innerWidth`, `window.innerHeight` and `window.devicePixelRatio` from the page.
+  `document.location` shares the same read-only view as `window.location`.
 - Read live `window.location` fields (href, origin, protocol, host, hostname, port, pathname,
   search, hash), `navigator.language`, `navigator.userAgent` and `screen.width` / `screen.height`
   through the supplied window. URLs may contain private data.
@@ -209,14 +258,15 @@ A user handler error rejects its run and leaves the session available.
 
 - One session owns one worker. Input is snapshotted on submission. A concurrent user run rejects
   with `WORKER_BUSY`. A run waits for preceding forwarded calls.
-- `document.title`, `document.documentElement`, `querySelector`, `tagName`, `getAttribute` and
-  `textContent` read the live page. Missing elements and attributes return `null`. The root element
+- Read live `document.title`, `URL`, `readyState`, `visibilityState`, `hidden`, `documentElement`,
+  `head` and `body`. Look up elements with `querySelector` or `getElementById`, then use
+  `tagName`, `getAttribute` and `textContent`. Missing elements and attributes return `null`. The root element
   shares the same identity and limit as a selector result. Host errors preserve their name and
   message. A reference keeps the original node even if detached. A replacement gets a distinct
   identity. Reading `document.scripts` returns a fresh frozen array of live element references.
   The entire array must fit the node and reply limits.
-- `allowWrites` defaults to false. Enabling it allows replacing the children of **any** selected
-  element via `textContent`. Treat worker code as trusted page code. This is not a security sandbox.
+- `allowWrites` defaults to false. Enabling it allows changing the document title and replacing
+  the children of **any** selected element via `textContent`. Treat worker code as trusted page code. This is not a security sandbox.
 - `maxElements` defaults to 1,024 distinct nodes per session. A new node beyond this limit raises
   `RangeError`. Dispose the session to release retained nodes and stop the worker. Repeated disposal
   is safe. Pending and future calls reject on close.

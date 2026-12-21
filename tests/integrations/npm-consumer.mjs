@@ -25,12 +25,14 @@ const packages = directory
 if (directory) assert.equal(packages.length, 8)
 
 // Exercise the installed browser archive without relying on workspace aliases or source files.
-async function checkBrowserPackage(root, page, { build, preview }) {
-  const project = join(root, 'bridge')
+async function checkBrowserPackage(root, page, { build, preview }, example) {
+  const project = join(root, example)
   mkdirSync(project)
 
-  for (const file of ['index.html', 'main.ts', 'worker.ts', 'vite.config.ts']) {
-    copyFileSync(join('examples/browser', file), join(project, file))
+  for (const file of readdirSync(join('examples', example))) {
+    if (/\.(ts|html)$/.test(file)) {
+      copyFileSync(join('examples', example, file), join(project, file))
+    }
   }
 
   const config = { root: project, logLevel: 'error' }
@@ -39,6 +41,17 @@ async function checkBrowserPackage(root, page, { build, preview }) {
 
   try {
     await page.goto(server.resolvedUrls.local[0])
+
+    if (example === 'dom') {
+      await page.waitForFunction(() => globalThis.document.title.startsWith('Viewport '))
+      await page.setViewportSize({ width: 900, height: 600 })
+      await page.getByRole('button').click()
+      await page.waitForFunction(() => globalThis.document.title === 'Viewport 900 × 600')
+
+      assert.equal(await page.locator('output').textContent(), '900 × 600')
+      return
+    }
+
     await page
       .locator('output')
       .filter({ hasText: 'Threadly browser bridge / P' })
@@ -94,7 +107,10 @@ try {
       })
       await Promise.all([count, page.goto(server.resolvedUrls.local[0])])
 
-      if (directory) await checkBrowserPackage(root, page, { build, preview })
+      if (directory) {
+        await checkBrowserPackage(root, page, { build, preview }, 'browser')
+        await checkBrowserPackage(root, page, { build, preview }, 'dom')
+      }
     } finally {
       await browser.close()
     }

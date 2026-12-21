@@ -1,4 +1,5 @@
 import * as t from '@babel/types'
+import { domOpener } from './dom.js'
 import type { Extraction } from '../extraction/extract.js'
 import type { CompileOptions } from '../compile.js'
 import { namedImport, ThreadlyCompileError } from '../module.js'
@@ -47,7 +48,8 @@ export function transformHostModule(
   const replacements = [...tasks, ...actors].sort(
     (a, b) => (b.call.node.start ?? 0) - (a.call.node.start ?? 0),
   )
-  for (const { kind, id, call, captures, hook } of replacements) {
+  for (const entry of replacements) {
+    const { kind, id, call, captures, hook } = entry
     const values = t.arrayExpression(captures.map((capture) => t.cloneNode(capture)))
     if (hook) {
       // Keep React's hook call and dependency array intact on the host.
@@ -58,12 +60,14 @@ export function transformHostModule(
       ])
       continue
     }
-    const replacement = t.callExpression(bindings[kind], [
-      bindings.source,
-      t.stringLiteral(id),
-      values,
-      ...(kind === 'actor' ? call.node.arguments.slice(1) : []),
-    ])
+    const args: t.CallExpression['arguments'] = [bindings.source, t.stringLiteral(id), values]
+    if (entry.kind === 'actor') {
+      args.push(...call.node.arguments.slice(1))
+    } else if (entry.dom?.size) {
+      args.push(domOpener(bindings.createDomBridge, options.dom))
+    }
+
+    const replacement = t.callExpression(bindings[kind], args)
     call.replaceWith(t.inherits(replacement, call.node))
   }
 
@@ -82,6 +86,12 @@ export function transformHostModule(
     workerSource(bindings, workerSpecifier, options),
     ...(helperImports.length ? [namedImport(helperImports)] : []),
   ]
+
+  if (tasks.some((task) => task.dom?.size)) {
+    prelude.push(
+      namedImport([['createDomBridge', bindings.createDomBridge]], '@threadlyjs/browser'),
+    )
+  }
 
   if (options.workerConstructor) {
     const factory = t.arrowFunctionExpression([], t.newExpression(bindings.worker, []))

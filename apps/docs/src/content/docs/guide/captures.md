@@ -11,7 +11,7 @@ Use a named import of `thread` from `@threadlyjs/core` and define the callback a
 | Call a helper from a static local or npm import            | Accepted when the dependency is worker-safe           | Modules initialize independently in workers. Import directly and keep the host entry out of the worker graph. |
 | Capture `let limit = 10` or read a mutated `const` object  | `Cannot capture "limit"` or the object's binding name | Pass the current value at submission.                                                                         |
 | Call a closure declared in the host or use lexical `this`  | `Cannot capture …` or `Cannot capture lexical this`   | Move the helper into an imported module or pass the needed fields.                                            |
-| Read `document.title`                                      | `Unknown worker binding "document"`                   | Read on the host and pass the title.                                                                          |
+| Read `document.title`                                      | `Unknown worker binding "document"`                   | Enable `dom` for [browser tasks](../../api/thread/) or pass the title.                                        |
 | Call `import('./helper.js')`                               | `Dynamic imports are unsupported`                     | Use a static import of a worker-safe helper.                                                                  |
 | Increment a recognized shared capture with `state.count++` | Diagnostic containing `not atomic`                    | Use `atomic.add(state, 'count', 1)`.                                                                          |
 

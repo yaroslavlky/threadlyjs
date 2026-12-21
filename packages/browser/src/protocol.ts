@@ -8,13 +8,24 @@ export const requestType = 'threadly.browser.dom@1'
 export const replyCapacity = 64 * 1024
 
 // The host dispatches a closed set of operations. Never follow arbitrary property paths.
+const documentProperties = [
+  'title',
+  'URL',
+  'readyState',
+  'visibilityState',
+  'documentElement',
+  'head',
+  'body',
+  'scripts',
+] as const
+
 export type DomOperation =
-  | { kind: 'get'; property: 'title' }
-  | { kind: 'get'; property: 'documentElement' }
-  | { kind: 'get'; property: 'scripts' }
+  | { kind: 'get'; property: (typeof documentProperties)[number] }
   | { kind: 'call'; method: 'getAttribute'; id: number; name: string }
+  | { kind: 'call'; method: 'getElementById'; elementId: string }
   | { kind: 'call'; method: 'querySelector'; selector: string }
   | { kind: 'get'; property: 'tagName' | 'textContent'; id: number }
+  | { kind: 'set'; property: 'title'; value: string }
   | { kind: 'set'; property: 'textContent'; id: number; value: string }
 
 export type Operation = DomOperation | EnvironmentOperation | EventOperation
@@ -33,6 +44,8 @@ function isDomCall(input: object): boolean {
   switch (input.method) {
     case 'querySelector':
       return 'selector' in input && typeof input.selector === 'string'
+    case 'getElementById':
+      return 'elementId' in input && typeof input.elementId === 'string'
     case 'getAttribute':
       return hasElementId(input) && 'name' in input && typeof input.name === 'string'
     default:
@@ -50,25 +63,17 @@ export function isOperation(input: unknown): input is Operation {
       return isDomCall(input)
     case 'get':
       if (!('property' in input)) return false
-      if (
-        input.property === 'title' ||
-        input.property === 'documentElement' ||
-        input.property === 'scripts'
-      ) {
-        return true
-      }
+      if (documentProperties.some((property) => property === input.property)) return true
 
       return (
         hasElementId(input) && (input.property === 'tagName' || input.property === 'textContent')
       )
     case 'set':
-      return (
-        hasElementId(input) &&
-        'property' in input &&
-        input.property === 'textContent' &&
-        'value' in input &&
-        typeof input.value === 'string'
-      )
+      if (!('property' in input) || !('value' in input) || typeof input.value !== 'string') {
+        return false
+      }
+
+      return input.property === 'title' || (input.property === 'textContent' && hasElementId(input))
     default:
       return isEnvironmentOperation(input)
   }

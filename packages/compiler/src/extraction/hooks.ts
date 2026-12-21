@@ -43,7 +43,7 @@ export function extractHook(
     return
   }
   if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
-  const captures = collectCaptures(argument, call, imports, fail, dependencies)
+  const captures = collectCaptures(argument, call, imports, fail, { dependencies })
   const callback = t.toExpression(t.cloneNode(argument.node))
   const factory = t.arrowFunctionExpression(
     captures.map(({ name }) => t.identifier(name)),

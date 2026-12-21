@@ -1,11 +1,18 @@
 import { basename, isAbsolute } from 'node:path'
-import { compile } from '@threadlyjs/compiler'
+import { compile, type CompileOptions } from '@threadlyjs/compiler'
 import type { UnpluginOptions } from 'unplugin'
 import { clean, urlQuery } from './requests.js'
 
 const webpackWorkerQuery = '?threadly-worker'
 
-export function webpackPlugin(name: string): UnpluginOptions {
+export function webpackPlugin(
+  name: string,
+  target: string | readonly string[] | false | undefined,
+  dom: NonNullable<CompileOptions['dom']>,
+): UnpluginOptions {
+  const targets = typeof target === 'string' ? [target] : target || []
+  const node = targets.some((value) => /^(?:async-)?node/.test(value))
+
   return {
     name,
     enforce: 'pre',
@@ -22,7 +29,7 @@ export function webpackPlugin(name: string): UnpluginOptions {
         }
 
         if (id !== filename && id !== filename + webpackWorkerQuery) return
-        const result = compile(code, filename, specifier + urlQuery)
+        const result = compile(code, filename, specifier + urlQuery, { dom: node ? false : dom })
         if (!result) return
         return id === filename
           ? { code: result.code, map: result.map }

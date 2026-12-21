@@ -27,6 +27,35 @@ For configurations that use multiple bundlers, the package root exports the corr
 
 Webpack and Rspack use the default worker loader and apply `output.workerPublicPath` to generated workers when configured. Watch mode tracks the task source and its worker imports. Use your bundler's TypeScript loader for TypeScript sources.
 
+## DOM access in inline tasks
+
+All six adapters accept the experimental `dom` option. It defaults to `false`. Install `@threadlyjs/browser` at the same version as `@threadlyjs/core` and enable cross-origin isolation on the page. In Vite, configure both options independently.
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import threadly from '@threadlyjs/unplugin/vite'
+
+export default defineConfig({
+  plugins: [threadly({ dom: true, crossOriginIsolation: true })],
+})
+```
+
+```ts
+// client.ts
+import { thread } from '@threadlyjs/core'
+
+const readTitle = thread(() => document.title)
+
+console.log(await readTitle())
+```
+
+With `dom: true`, free `document` and `window` references in inline tasks use a read-only subset of the live page APIs. Each synchronous access makes a round trip to the page. Keep DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
+
+Use an object such as `dom: { allowWrites: true, maxElements: 32 }` to permit `document.title` and `textContent` writes and limit retained elements per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. All three permissions default to false. Enable them only for trusted tasks. For events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
+
+Keep DOM tasks in client modules. Vite SSR and explicit Node targets in esbuild, Rolldown, Webpack and Rspack keep the usual worker binding checks. Rollup has no platform setting, so enable `dom` only in its browser configuration.
+
 ## Browser isolation
 
 Opt in on Vite's development and preview servers when using shared memory.

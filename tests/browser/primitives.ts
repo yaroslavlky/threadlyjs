@@ -1,5 +1,6 @@
 import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
 import { actor, parallel, pool, shutdown, thread } from '@threadlyjs/core'
+import { hasDomGlobals, readRetained, remember } from './retained.js'
 
 const title = thread((handle: DomHandle) => getDom(handle).document.title)
 
@@ -11,6 +12,32 @@ const update = thread((handle: DomHandle, value: string | null) => {
 
   return { text: target.textContent, origin: performance.timeOrigin }
 })
+
+const selector = '#target'
+const inspect = thread(async (label: string) => {
+  await Promise.resolve()
+
+  if (window.document !== document || window.location !== document.location) {
+    throw new Error('Inconsistent page identity')
+  }
+
+  if (document.getElementById('target') !== document.querySelector(selector)) {
+    throw new Error('Inconsistent element identity')
+  }
+
+  return label + document.querySelector(selector)!.textContent
+})
+
+const write = thread(() => {
+  document.querySelector('#target')!.textContent = 'Forbidden'
+})
+
+const cookie = thread(() => document.cookie)
+const storage = thread(() => window.localStorage.length)
+
+const save = thread(() => remember(document))
+const previous = thread(() => readRetained())
+const clean = thread(() => hasDomGlobals())
 
 async function failure(call: () => Promise<unknown>) {
   try {
@@ -29,6 +56,9 @@ async function exercise() {
   const workers = pool({ size: 1, idleMs: 30000 })
 
   try {
+    const direct = await inspect('direct: ')
+    const concurrent = await parallel(['a: ', 'b: '], inspect)
+
     const initial = await title(reader.handle)
     const titles = await parallel([reader.handle, copy], title)
     const inspector = await actor(
@@ -52,6 +82,14 @@ async function exercise() {
         [writer.handle, 'Shared text'],
         [reader.handle, null],
       ])
+
+      const live = await workers.batch(inspect, [['first: '], ['second: ']])
+      const blocked = [await failure(write), await failure(cookie), await failure(storage)]
+
+      await workers.run(save, [])
+      const expired = await failure(() => workers.run(previous, []))
+      const leaked = await workers.run(clean, [])
+
       const denied = await failure(() => workers.run(update, [reader.handle, 'Forbidden']))
 
       writer.dispose()
@@ -61,6 +99,7 @@ async function exercise() {
       const next = await workers.run(update, [reader.handle, null])
 
       return {
+        automatic: { direct, concurrent, live, blocked, expired, leaked },
         initial,
         titles,
         path,
