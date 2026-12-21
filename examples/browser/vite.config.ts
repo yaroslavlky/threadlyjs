@@ -1,8 +1,6 @@
 import { defineConfig } from 'vite'
+import threadly from '@threadlyjs/unplugin/vite'
 
-const headers = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
-}
-
-export default defineConfig({ server: { headers }, preview: { headers } })
+export default defineConfig({
+  plugins: [threadly({ crossOriginIsolation: true })],
+})

@@ -9,7 +9,8 @@ The host remains asynchronous. The package installs no globals and does not load
 Run `pnpm build` and `pnpm exec vite examples/browser` at the repository root.
 The [Vite example](../../examples/browser) sets COOP to `same-origin` and COEP to `require-corp`.
 Use a secure context and configure isolation on the production server too. Check embedded resources
-and sign-in popups before enabling these headers. A missing capability fails explicitly.
+and sign-in popups before enabling these headers. Keep COEP on 304 responses as well.
+WebKit checks the header when starting another worker from a cached URL. A missing capability fails explicitly.
 
 ```ts
 // main.ts
