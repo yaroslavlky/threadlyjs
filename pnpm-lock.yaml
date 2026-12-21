@@ -199,7 +199,7 @@ importers:
         version: 2.3.7
       '@threadlyjs/browser':
         specifier: workspace:*
-        version: link:experiments/browser
+        version: link:packages/browser
       '@threadlyjs/compiler':
         specifier: workspace:*
         version: link:packages/compiler
@@ -322,14 +322,14 @@ importers:
         specifier: ~6.0.3
         version: 6.0.3
 
-  experiments/browser:
+  packages/browser:
     dependencies:
       '@threadlyjs/runtime':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../runtime
       '@threadlyjs/scheduler':
         specifier: workspace:*
-        version: link:../../packages/scheduler
+        version: link:../scheduler
 
   packages/compiler:
     dependencies:

@@ -5,9 +5,11 @@ description: Experimental APIs, open questions about shared storage and plans fo
 
 Threadly `0.1.0` covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
 
-## Experimental features
+## Browser package
 
-The private [browser bridge](https://github.com/yaroslavlky/threadlyjs/tree/main/experiments/browser) gives a dedicated module worker synchronous access to selected DOM and browser APIs. Page storage, cookies, events, trusted module loading and forwarding are opt-in. The [local analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) requires cross-origin isolation. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
+The [`@threadlyjs/browser` package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives a trusted module worker synchronous access to selected DOM and browser APIs on a cross-origin isolated page. Storage, cookies, passive events, module loading and call forwarding are opt-in. The [analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) uses a local test module. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
+
+## Experimental features
 
 Actors use dedicated workers and serialized mailboxes. Fixed schemas extend records with bounded text, arrays and floating-point fields. Channels and barriers currently coordinate tasks within one JavaScript isolate.
 

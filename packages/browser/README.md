@@ -1,9 +1,15 @@
 # @threadlyjs/browser
 
-Experimental, private workspace package for trusted module workers on cross-origin isolated pages.
+Run trusted module workers on cross-origin isolated pages. This package follows the shared Threadly release version. Its browser APIs are experimental.
 A worker can read the page title, look up an element and optionally update its text synchronously.
 The host remains asynchronous. Event subscriptions, private storage, script imports and page hooks
 are separate opt-ins. The package runs only trusted code.
+
+## Installation
+
+This package joins the next Threadly release. Until its first npm publication, use the workspace
+or install the matching browser, runtime and scheduler archives from the same build. After
+publication, install `@threadlyjs/browser` at the same version as your other Threadly packages.
 
 ## Try it
 

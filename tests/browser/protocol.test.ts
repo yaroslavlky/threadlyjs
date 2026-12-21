@@ -1,7 +1,7 @@
 import type { Transport } from '@threadlyjs/scheduler'
 import { expect, test } from 'vitest'
-import { atomicsRequest, withDom } from '../../experiments/browser/src/atomics.js'
-import { isOperation, requestType } from '../../experiments/browser/src/protocol.js'
+import { atomicsRequest, withDom } from '../../packages/browser/src/atomics.js'
+import { isOperation, requestType } from '../../packages/browser/src/protocol.js'
 
 test('the protocol rejects arbitrary property access, calls and invalid references', () => {
   for (const operation of [

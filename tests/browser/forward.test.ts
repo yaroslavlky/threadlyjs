@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { installForwarding, type ForwardName } from '../../experiments/browser/src/forward.js'
+import { installForwarding, type ForwardName } from '../../packages/browser/src/forward.js'
 
 type Page = Window & {
   gtag: (...args: unknown[]) => void

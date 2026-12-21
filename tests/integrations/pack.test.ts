@@ -16,7 +16,8 @@ test('packed ESM exports resolve and a Node-only consumer runs without workspace
       root,
     ])
     const archives = readdirSync(root).filter((name) => name.endsWith('.tgz'))
-    expect(archives).toHaveLength(7)
+    expect(archives).toHaveLength(8)
+    expect(archives).toContainEqual(expect.stringMatching(/^threadlyjs-browser-.*\.tgz$/))
 
     for (const archive of archives) {
       const path = join(root, archive)

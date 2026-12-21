@@ -4,7 +4,7 @@ import {
   executeEnvironment,
   isEnvironmentOperation,
   type EnvironmentOptions,
-} from '../../experiments/browser/src/environment.js'
+} from '../../packages/browser/src/environment.js'
 
 function storageArea() {
   const values = new Map<string, string>()

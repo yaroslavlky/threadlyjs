@@ -5,7 +5,7 @@ import {
   isEventOperation,
   workerEvents,
   type BrowserEvent,
-} from '../../experiments/browser/src/events.js'
+} from '../../packages/browser/src/events.js'
 
 function setup(enabled = true) {
   const view = new EventTarget()

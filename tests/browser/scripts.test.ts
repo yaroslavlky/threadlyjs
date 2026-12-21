@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import type { BrowserWindow } from '../../experiments/browser/src/dom.js'
-import { forwardCall, loadScripts, scriptUrls } from '../../experiments/browser/src/scripts.js'
+import type { BrowserWindow } from '../../packages/browser/src/dom.js'
+import { forwardCall, loadScripts, scriptUrls } from '../../packages/browser/src/scripts.js'
 
 const page = new URL('http://localhost:5173/')
 

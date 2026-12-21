@@ -111,13 +111,14 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 | [@threadlyjs/scheduler](packages/scheduler) | Scheduling, RPC, cancellation and lifecycle                       |
 | [@threadlyjs/runtime](packages/runtime)     | Capability detection and host-specific worker transports          |
 | [@threadlyjs/memory](packages/memory)       | Standalone shared layouts, views and atomics                      |
+| [@threadlyjs/browser](packages/browser)     | DOM access, page events and module loading in dedicated workers   |
 | [@threadlyjs/compiler](packages/compiler)   | Binding analysis, worker extraction and source maps               |
 | [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
 | [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
-The experimental [browser bridge](experiments/browser) gives a dedicated worker synchronous access to selected DOM operations. It is a private workspace package. Try the [isolated Vite example](examples/browser) or the [local analytics demo](examples/analytics) with passive events, module loading and forwarded calls.
+The [browser package](packages/browser) lets trusted module workers read selected DOM properties synchronously on cross-origin isolated pages. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. Compatibility with production analytics tags still needs verification.
 
 ## Compatibility
 
@@ -133,6 +134,8 @@ pnpm exec playwright install --with-deps firefox webkit
 pnpm build
 pnpm exec vite examples/vite
 pnpm exec vite examples/react
+pnpm exec vite examples/browser
+pnpm exec vite examples/analytics
 ```
 
 Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) on the port Astro reports. Use the production preview to test search.
@@ -140,7 +143,7 @@ Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) 
 | Command                              | Purpose                                            |
 | ------------------------------------ | -------------------------------------------------- |
 | `pnpm dev` or `pnpm docs:dev`        | Start Starlight development                        |
-| `pnpm build`                         | Build seven ESM packages and their declarations    |
+| `pnpm build`                         | Build eight ESM packages and their declarations    |
 | `pnpm test`                          | Run Vitest                                         |
 | `pnpm lint`                          | Check JavaScript and TypeScript with ESLint        |
 | `pnpm typecheck`                     | Check tests, packages and Astro files              |

@@ -1,7 +1,6 @@
 packages:
   - packages/*
   - apps/*
-  - experiments/browser
   - examples/*
 minimumReleaseAgeExclude:
   - rolldown-plugin-dts@0.31.3

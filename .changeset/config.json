@@ -9,7 +9,8 @@
       "@threadlyjs/core",
       "@threadlyjs/compiler",
       "@threadlyjs/react",
-      "@threadlyjs/unplugin"
+      "@threadlyjs/unplugin",
+      "@threadlyjs/browser"
     ]
   ],
   "linked": [],

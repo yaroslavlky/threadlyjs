@@ -1,7 +1,7 @@
 import { serve, type Transport } from '@threadlyjs/scheduler'
 import { afterEach, expect, test, vi } from 'vitest'
-import { forwardKey, setupKey, taskKey } from '../../experiments/browser/src/protocol.js'
-import { createSession } from '../../experiments/browser/src/session.js'
+import { forwardKey, setupKey, taskKey } from '../../packages/browser/src/protocol.js'
+import { createSession } from '../../packages/browser/src/session.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
