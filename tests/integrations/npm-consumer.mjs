@@ -26,8 +26,7 @@ if (directory) assert.equal(packages.length, 8)
 
 // Exercise the installed browser archive without relying on workspace aliases or source files.
 async function checkBrowserPackage(root, page, { build, preview }, example) {
-  const project = join(root, example)
-  mkdirSync(project)
+  const project = mkdtempSync(join(root, `${example}-`))
 
   for (const file of readdirSync(join('examples', example))) {
     if (/\.(ts|html)$/.test(file)) {
