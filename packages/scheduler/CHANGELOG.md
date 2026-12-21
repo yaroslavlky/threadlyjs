@@ -1,5 +1,11 @@
 # @threadlyjs/scheduler
 
+## 0.1.1
+
+### Patch Changes
+
+- bc49895: Reduce ordinary task codec allocations without changing the protocol or shared-handle semantics. Add an optional pool `startupTimeoutMs` for worker modules with slow initialization; the default remains 10 seconds, and task deadlines stay independent.
+
 ## 0.1.0
 
 ### Minor Changes
