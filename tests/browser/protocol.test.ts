@@ -41,6 +41,7 @@ test('document state is live and hidden uses the visibility state on the wire', 
   })
 
   expect(document.URL).toBe(page.URL)
+  expect(Reflect.set(document, 'location', '/other')).toBe(false)
   expect(document.readyState).toBe('loading')
   expect(document.visibilityState).toBe('visible')
   expect(document.hidden).toBe(false)

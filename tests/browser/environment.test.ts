@@ -59,6 +59,7 @@ test('environment properties read the page on each access and do not expose navi
     hash: '#first',
   })
   expect(browser.location).not.toHaveProperty('assign')
+  expect(Reflect.set(browser, 'location', '/other')).toBe(false)
   expect(Reflect.set(browser.location, 'pathname', '/other')).toBe(false)
   expect({ ...browser.navigator }).toEqual(view.navigator)
   expect({ ...browser.screen }).toEqual(view.screen)

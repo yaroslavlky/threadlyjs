@@ -244,8 +244,13 @@ export function createLocation(request: SyncRequest): BrowserEnvironment['locati
 }
 
 export function createEnvironment(request: SyncRequest): BrowserEnvironment {
+  const location = createLocation(request)
+
   return {
-    location: createLocation(request),
+    get location() {
+      return location
+    },
+
     get innerWidth() {
       return request({ kind: 'viewport', property: 'innerWidth' }) as number
     },

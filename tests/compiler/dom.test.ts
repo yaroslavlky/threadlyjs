@@ -203,6 +203,10 @@ describe('DOM configuration and diagnostics', () => {
 
   it.each([
     ['document.createElement("div")', 'document.createElement'],
+    ['document!.createElement("div")', 'document.createElement'],
+    ['(document as Document).createElement("div")', 'document.createElement'],
+    ['(window satisfies Window).document!.createElement("div")', 'document.createElement'],
+    ['(window as Window)!.document!.querySelectorAll("*")', 'document.querySelectorAll'],
     ['window["alert"]("message")', 'window.alert'],
     ['window.document?.querySelectorAll("*")', 'document.querySelectorAll'],
     ['document.addEventListener("click", fn)', 'document.addEventListener'],

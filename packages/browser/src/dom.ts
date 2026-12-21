@@ -118,7 +118,9 @@ export function createDocument(
   }
 
   return {
-    location,
+    get location() {
+      return location
+    },
 
     get cookie() {
       return request({ kind: 'cookie', action: 'read' }) as string

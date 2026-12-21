@@ -1,6 +1,6 @@
 import type { NodePath } from '@babel/traverse'
 import type * as t from '@babel/types'
-import { staticKey } from './bindings.js'
+import { isExpressionWrapper, staticKey } from './bindings.js'
 
 export type DomName = 'window' | 'document'
 
@@ -49,6 +49,11 @@ export function checkDomAccess(
   name: DomName,
   fail: (node: t.Node, reason: string) => never,
 ) {
+  // Type assertions and non-null assertions disappear before the task runs.
+  while (path.parentPath && isExpressionWrapper(path.parentPath)) {
+    path = path.parentPath
+  }
+
   const parent = path.parentPath
   if (!parent?.isMemberExpression() && !parent?.isOptionalMemberExpression()) return
   if (parent.node.object !== path.node) return
