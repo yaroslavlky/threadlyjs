@@ -303,7 +303,21 @@ test('layout snapshots do not consume object IDs or cache stale measurements', (
   try {
     const { document, page, registry } = setup({ allowWrites: false }, 1)
     const body = document.body
+    const requests = vi.spyOn(registry, 'execute')
     const before = body.getBoundingClientRect()
+
+    // Resolve the method once. Each subsequent measurement needs one round trip,
+    // regardless of the number of fields inspected on the snapshot.
+    expect(requests).toHaveBeenCalledTimes(2)
+    requests.mockClear()
+
+    for (let i = 0; i < 100; i++) {
+      const rect = body.getBoundingClientRect()
+      expect(rect.x + rect.y + rect.width + rect.height).toBe(20)
+    }
+
+    expect(requests).toHaveBeenCalledTimes(100)
+    requests.mockRestore()
 
     const measure = registry.execute({
       kind: 'proxy',

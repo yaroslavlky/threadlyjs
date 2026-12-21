@@ -4,6 +4,8 @@
 
 ### Minor Changes
 
+- Support `instanceof` checks for common DOM interfaces and detached images in write-enabled views. Release temporary session references after collection and complete teardown even when an unsubscribe hook throws.
+
 - Use a dynamic DOM proxy for inline tasks, explicit handles and dedicated sessions. Support nested object references, collections, layout snapshots, optional writes and passive element events.
 
 - Route dedicated session traffic through a private message port and bound the number of events awaiting delivery.
