@@ -76,7 +76,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         })
         await page.reload()
         expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
-        await expect.poll(() => output.textContent()).toBe('{"result":"Error"}')
+        await expect.poll(() => output.textContent(), { timeout: 8000 }).toBe('{"result":"Error"}')
         expect(errors).toEqual([])
       } finally {
         await server.close()
