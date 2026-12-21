@@ -7,7 +7,8 @@ import { writeFile } from 'node:fs/promises'
 // Both checkouts need built memory/runtime packages. Bundle the same internal codec
 // entry with identical settings; no worker startup, cloning or JPEG work is timed.
 const baselineRoot = process.argv[2]
-if (!baselineRoot) throw new Error('Usage: node benchmarks/codec/compare.mjs <baseline checkout> [output]')
+if (!baselineRoot)
+  throw new Error('Usage: node benchmarks/codec/compare.mjs <baseline checkout> [output]')
 const count = Number(process.env.CODEC_ITERATIONS || 50_000)
 const roots = { baseline: resolve(baselineRoot), candidate: process.cwd() }
 const codecs = {}
@@ -25,7 +26,14 @@ for (const [name, root] of Object.entries(roots)) {
   codecs[name] = await import(pathToFileURL(outfile))
 }
 const bytes = new Uint8Array(4096)
-const task = { input: bytes, edits: [['resize', { w: 256 }], ['blur', 3]], output: { mime: 'image/jpeg', options: { quality: 85 } } }
+const task = {
+  input: bytes,
+  edits: [
+    ['resize', { w: 256 }],
+    ['blur', 3],
+  ],
+  output: { mime: 'image/jpeg', options: { quality: 85 } },
+}
 function workload(codec, iterations) {
   let total = 0
   for (let i = 0; i < iterations; i++) {
@@ -50,4 +58,8 @@ for (let round = 0; round < 8; round++) {
     console.log(JSON.stringify(results.at(-1)))
   }
 }
-if (process.argv[3]) await writeFile(process.argv[3], JSON.stringify({ node: process.version, count, results }, null, 2) + '\n')
+if (process.argv[3])
+  await writeFile(
+    process.argv[3],
+    JSON.stringify({ node: process.version, count, results }, null, 2) + '\n',
+  )
