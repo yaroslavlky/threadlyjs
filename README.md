@@ -117,6 +117,8 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
+The experimental [browser bridge](experiments/browser) gives a dedicated worker synchronous access to selected DOM operations. It is a private workspace package. Try the [isolated Vite example](examples/browser).
+
 ## Compatibility
 
 Node.js 24 and Chrome run the end-to-end examples. The Vite suite also exercises Firefox and WebKit. Browser sharing requires a secure, cross-origin isolated context. Bun and Deno have separate transport tests. See [runtime coverage](packages/runtime) before depending on them. The [shared heap prototype](benchmarks/heap) is isolated from the library.

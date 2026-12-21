@@ -1,0 +1,21 @@
+{
+  "name": "@threadlyjs/browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Experimental synchronous DOM access for dedicated Threadly workers",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --dts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@threadlyjs/runtime": "workspace:*",
+    "@threadlyjs/scheduler": "workspace:*"
+  }
+}

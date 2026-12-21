@@ -1,0 +1,87 @@
+import type { Operation, SyncRequest, Value } from './protocol.js'
+
+/** A live reference to a page element, valid for one worker session. @experimental */
+export interface BrowserElement {
+  /** The element's current DOM tag name. */
+  readonly tagName: string
+  /** Assigning replaces the node's children. Writes require host opt-in. */
+  textContent: string
+}
+
+/** Synchronous subset of the host document available to a worker. @experimental */
+export interface BrowserDocument {
+  /** Read the live document title. */
+  readonly title: string
+  /** Resolve the first matching element, preserving identity across calls. */
+  querySelector(selector: string): BrowserElement | null
+}
+
+/** Worker-local view of selected page APIs. No globals are installed. @experimental */
+export interface BrowserWindow {
+  /** The document belonging to the page that started this session. */
+  readonly document: BrowserDocument
+}
+
+export function createWindow(request: SyncRequest): BrowserWindow {
+  const elements = new Map<number, BrowserElement>()
+  const document: BrowserDocument = {
+    get title() {
+      return request({ kind: 'get', property: 'title' }) as string
+    },
+    querySelector(selector) {
+      const id = request({ kind: 'call', method: 'querySelector', selector }) as number | null
+      if (id === null) return null
+      const cached = elements.get(id)
+      if (cached) return cached
+
+      const element: BrowserElement = {
+        get tagName() {
+          return request({ kind: 'get', property: 'tagName', id }) as string
+        },
+        get textContent() {
+          return request({ kind: 'get', property: 'textContent', id }) as string
+        },
+        set textContent(value) {
+          request({ kind: 'set', property: 'textContent', id, value })
+        },
+      }
+      elements.set(id, element)
+      return element
+    },
+  }
+  return { document }
+}
+
+export function createRegistry(page: Document, allowWrites: boolean, maxElements: number) {
+  const ids = new WeakMap<Element, number>()
+  const elements: Element[] = []
+
+  function execute(operation: Operation): Value {
+    if (operation.kind === 'call') {
+      const node = page.querySelector(operation.selector)
+      if (!node) return null
+      const existing = ids.get(node)
+      if (existing !== undefined) return existing
+      if (elements.length >= maxElements) throw new RangeError('Browser element limit exceeded')
+      const id = elements.length
+      elements.push(node)
+      ids.set(node, id)
+      return id
+    }
+
+    if (operation.property === 'title') return page.title
+    const node = elements[operation.id]
+    if (!node) throw new RangeError('Unknown browser element')
+    if (operation.kind === 'get') return node[operation.property]
+    if (!allowWrites) throw new Error('Browser writes are disabled')
+    node.textContent = operation.value
+    return null
+  }
+
+  return {
+    execute,
+    clear: () => {
+      elements.length = 0
+    },
+  }
+}

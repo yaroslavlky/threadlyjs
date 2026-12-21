@@ -14,7 +14,12 @@ export default defineConfig(
   ]),
   js.configs.recommended,
   {
-    files: ['packages/**/*.ts', 'tests/**/*.{ts,tsx,mjs}', 'examples/**/*.{ts,tsx}'],
+    files: [
+      'packages/**/*.ts',
+      'experiments/browser/**/*.ts',
+      'tests/**/*.{ts,tsx,mjs}',
+      'examples/**/*.{ts,tsx}',
+    ],
     rules: {
       curly: ['error', 'multi-line', 'consistent'],
       'no-else-return': 'warn',

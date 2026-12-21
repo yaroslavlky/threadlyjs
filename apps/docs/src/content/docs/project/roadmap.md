@@ -7,6 +7,8 @@ Threadly `0.1.0` covers module workers, bounded scheduling, shared records, JSON
 
 ## Experimental features
 
+The private [browser bridge](https://github.com/yaroslavlky/threadlyjs/tree/main/experiments/browser) lets a dedicated module worker read the page title, find elements and optionally replace their text. It requires cross-origin isolation. The [example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/browser) uses an explicit document facade. A second synchronous transport, event forwarding and third-party script compatibility remain open questions.
+
 Actors use dedicated workers and serialized mailboxes. Fixed schemas extend records with bounded text, arrays and floating-point fields. Channels and barriers currently coordinate tasks within one JavaScript isolate.
 
 [React hooks](../../integrations/react/) run callbacks in module workers and publish snapshots to client components using shared memory or explicit messages. The React example filters one million generated orders.

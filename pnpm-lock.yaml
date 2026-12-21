@@ -197,6 +197,9 @@ importers:
       '@rspack/core':
         specifier: ^2.3.7
         version: 2.3.7
+      '@threadlyjs/browser':
+        specifier: workspace:*
+        version: link:experiments/browser
       '@threadlyjs/compiler':
         specifier: workspace:*
         version: link:packages/compiler
@@ -318,6 +321,15 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+
+  experiments/browser:
+    dependencies:
+      '@threadlyjs/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@threadlyjs/scheduler':
+        specifier: workspace:*
+        version: link:../../packages/scheduler
 
   packages/compiler:
     dependencies:

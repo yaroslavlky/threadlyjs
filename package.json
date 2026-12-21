@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm docs:dev",
-    "build": "turbo run build --filter='./packages/*'",
+    "build": "turbo run build --filter='./packages/*' --filter=@threadlyjs/browser",
     "test": "pnpm build && vitest run",
     "lint": "eslint .",
     "typecheck": "pnpm build && tsc -p tsconfig.json && tsc -p benchmarks/heap/tsconfig.json && pnpm --recursive run typecheck",
@@ -23,6 +23,7 @@
     "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
     "@rspack/core": "^2.3.7",
+    "@threadlyjs/browser": "workspace:*",
     "@threadlyjs/compiler": "workspace:*",
     "@threadlyjs/core": "workspace:*",
     "@threadlyjs/memory": "workspace:*",
