@@ -7,7 +7,7 @@ Threadly `0.2.0` covers module workers, bounded scheduling, shared records, JSON
 
 ## Browser package
 
-The [`@threadlyjs/browser` package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives a trusted module worker synchronous access to selected DOM and browser APIs on a cross-origin isolated page. The optional `dom` compiler setting supplies scoped `window` and `document` bindings to inline tasks. Pass an explicit, revocable DOM handle to a task, pool or actor. Dedicated sessions also support tag loading and forwarding. Storage, cookies, passive events, module loading and call forwarding are opt-in. The [analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) uses a local test module. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
+The [`@threadlyjs/browser` package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives a trusted module worker synchronous access to selected DOM and browser APIs on a cross-origin isolated page. The optional `dom` compiler setting supplies scoped `window` and `document` bindings to inline tasks. The default proxy resolves nested objects, methods and collections dynamically. A fixed facade remains available. Pass an explicit, revocable DOM handle to a task, pool or actor. Dedicated sessions also support tag loading and forwarding. Storage, cookies, passive events, module loading and call forwarding are opt-in. The [analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) uses a local test module. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
 
 ## Experimental features
 

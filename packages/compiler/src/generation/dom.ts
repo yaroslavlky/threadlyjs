@@ -15,7 +15,9 @@ export function domPermissions(options: Options): NonNullable<Options> {
   // Validate exactly the snapshot that will be emitted into the host bundle.
   const permissions = { ...options }
   for (const [key, value] of Object.entries(permissions)) {
-    if (key === 'maxElements') {
+    if (key === 'mode') {
+      if (value !== 'proxy' && value !== 'facade') throw new TypeError('Invalid dom.mode')
+    } else if (key === 'maxElements') {
       if (
         typeof value !== 'number' ||
         !Number.isInteger(value) ||

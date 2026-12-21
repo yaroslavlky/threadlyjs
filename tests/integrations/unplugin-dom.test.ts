@@ -21,14 +21,15 @@ const source = `import { thread } from '@threadlyjs/core'
 
 export const title = thread(() => document.title)
 `
-const options = { dom: { maxElements: 17 } }
+const proxySource = source.replace('document.title', 'document.querySelectorAll("title").length')
+const options = { dom: { mode: 'proxy', maxElements: 17 } } as const
 const external = ['@threadlyjs/core', '@threadlyjs/browser']
 
-async function project() {
+async function project(code = source) {
   const parent = fileURLToPath(new URL('.', import.meta.url))
   const root = await mkdtemp(join(parent, '.threadly-dom-'))
   const entry = join(root, 'app.mjs')
-  await writeFile(entry, source)
+  await writeFile(entry, code)
 
   return {
     root,
@@ -66,7 +67,7 @@ async function nativeBuild(bundler: 'webpack' | 'rspack', entry: string, dir: st
 test.each(['rollup', 'rolldown', 'esbuild', 'webpack', 'rspack'] as const)(
   '%s emits the page grant and worker lookup in separate browser chunks',
   async (bundler) => {
-    const { entry, dir, remove } = await project()
+    const { entry, dir, remove } = await project(proxySource)
 
     try {
       if (bundler === 'webpack' || bundler === 'rspack') {
@@ -100,7 +101,8 @@ test.each(['rollup', 'rolldown', 'esbuild', 'webpack', 'rspack'] as const)(
       const worker = code.find((chunk) => chunk.includes('getDom'))
 
       expect(host).toMatch(/maxElements["']?\s*:\s*17/)
-      expect(worker).toContain('document')
+      expect(host).toMatch(/mode["']?\s*:\s*["']proxy["']/)
+      expect(worker).toContain('document.querySelectorAll')
       expect(worker).not.toBe(host)
     } finally {
       await remove()
@@ -133,11 +135,11 @@ test('Vite keeps DOM access on a worker-first reload and rejects the same task i
 
     expect((await server.transformRequest(workerUrl))?.code).toContain('getDom')
 
-    await writeFile(fixture.entry, source.replace('document.title', 'document.title + "updated"'))
+    await writeFile(fixture.entry, proxySource)
 
     await expect
       .poll(async () => (await server.transformRequest(workerUrl))?.code, { timeout: 5000 })
-      .toContain('updated')
+      .toContain('document.querySelectorAll')
     expect((await server.transformRequest(workerUrl))?.code).toContain('getDom')
     await expect(server.ssrLoadModule('/app.mjs')).rejects.toThrow(/document/)
   } finally {
@@ -160,7 +162,7 @@ test.each(['browser', 'node'] as const)(
         outdir: dir,
         external,
         logLevel: 'silent',
-        plugins: [threadly.esbuild(platform === 'node' ? { dom: true } : {})],
+        plugins: [threadly.esbuild(platform === 'node' ? options : {})],
       })
 
       await expect(compilation).rejects.toThrow(/document/)

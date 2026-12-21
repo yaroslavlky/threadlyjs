@@ -6,11 +6,12 @@ import {
 } from '@threadlyjs/runtime'
 import { serve } from '@threadlyjs/scheduler'
 import { atomicsRequest, withDom } from './atomics.js'
-import { createPage, positiveInteger, type DomOptions } from './bridge.js'
+import { createPage, positiveInteger, type DomOptions, type ProxyWindow } from './bridge.js'
 import { createWindow, type BrowserWindow } from './dom.js'
 import { hostEvents, workerEvents } from './events.js'
 import type { ForwardName } from './forward.js'
 import { forwardKey, setupKey, taskKey } from './protocol.js'
+import { createProxyWindow } from './proxy/worker.js'
 import { forwardCall, loadScripts, scriptUrls } from './scripts.js'
 import { createSession, type BrowserSession } from './session.js'
 
@@ -21,6 +22,7 @@ export {
   type DomHandle,
   type DomOptions,
   type TaskDom,
+  type ProxyWindow,
 } from './bridge.js'
 export type { BrowserDocument, BrowserElement, BrowserWindow, DomDocument } from './dom.js'
 export type { BrowserEnvironment, BrowserStorage, EnvironmentOptions } from './environment.js'
@@ -30,7 +32,7 @@ export type { BrowserSession } from './session.js'
 
 /** Options for a dedicated, trusted module worker. @experimental */
 export interface BrowserOptions extends DomOptions {
-  /** Permit passive event subscriptions on window and document. Defaults to false. */
+  /** Permit passive events on window, document and proxied event targets. Defaults to false. */
   events?: boolean
 
   /** Trusted module URLs to import in order with worker-local window and document. Defaults to none. */
@@ -62,7 +64,7 @@ export function browserWorker<Input = void, Output = unknown>(
   const enabled = options.events === true
 
   const transport = createTransport(source)
-  const events = hostEvents(document, transport, enabled)
+  const events = hostEvents(document, transport, enabled, page.resolveTarget)
   const port = withDom(transport, (operation) =>
     operation.kind === 'event' ? events.execute(operation) : page.execute(operation),
   )
@@ -72,7 +74,7 @@ export function browserWorker<Input = void, Output = unknown>(
     page.clear()
   }
 
-  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs)
+  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs, page.mode)
 }
 
 /**
@@ -83,7 +85,16 @@ export function browserWorker<Input = void, Output = unknown>(
  * serveBrowser(({ document }) => document.title)
  */
 export function serveBrowser<Input = void, Output = unknown>(
+  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
+  options?: { mode?: 'proxy' },
+): void
+export function serveBrowser<Input = void, Output = unknown>(
   handler: (window: BrowserWindow, input: Input) => Output | PromiseLike<Output>,
+  options: { mode: 'facade' },
+): void
+export function serveBrowser<Input = void, Output = unknown>(
+  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
+  options?: Pick<DomOptions, 'mode'>,
 ): void {
   if (
     !globalThis.crossOriginIsolated ||
@@ -96,15 +107,25 @@ export function serveBrowser<Input = void, Output = unknown>(
   const port = parentTransport()
   const request = atomicsRequest(port, 5000)
   const events = workerEvents(request)
-  const window = createWindow(request, events)
+  let window: BrowserWindow
 
   serve(events.wrap(port), {
-    [setupKey]: (urls) => loadScripts(window, urls as string[]),
+    [setupKey]: (input) => {
+      const { mode, scripts } = input as { mode: DomOptions['mode']; scripts: string[] }
+      if (options?.mode && options.mode !== mode) throw new Error('Browser mode mismatch')
+
+      window =
+        mode === 'facade'
+          ? createWindow(request, events)
+          : (createProxyWindow(request, events) as BrowserWindow)
+
+      return loadScripts(window, scripts)
+    },
     [forwardKey]: async (input) => {
       const { name, args } = input as { name: ForwardName; args: unknown[] }
 
       await forwardCall(window, name, args)
     },
-    [taskKey]: (input) => handler(window, input as Input),
+    [taskKey]: (input) => handler(window as ProxyWindow & BrowserWindow, input as Input),
   })
 }

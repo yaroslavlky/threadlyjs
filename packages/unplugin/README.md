@@ -45,14 +45,19 @@ export default defineConfig({
 // client.ts
 import { thread } from '@threadlyjs/core'
 
-const readTitle = thread(() => document.title)
+const readPage = thread(() => ({
+  title: document.title,
+  buttons: document.querySelectorAll('button').length,
+}))
 
-console.log(await readTitle())
+console.log(await readPage())
 ```
 
-With `dom: true`, free `document` and `window` references in inline tasks use a read-only subset of the live page APIs. Each synchronous access makes a round trip to the page. Keep DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
+With `dom: true`, free `document` and `window` references in inline tasks use a read-only proxy. The page resolves members and checks permissions at runtime. Keep synchronous DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
 
-Use an object such as `dom: { allowWrites: true, maxElements: 32 }` to permit `document.title` and `textContent` writes and limit retained elements per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. All three permissions default to false. Enable them only for trusted tasks. For events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
+An options object also defaults to `mode: 'proxy'`. Set `dom: { mode: 'facade' }` for the limited API with compile-time diagnostics for unsupported direct members. The facade supports `document.querySelector` and omits `document.querySelectorAll`.
+
+Use `dom: { allowWrites: true, maxElements: 32 }` to permit DOM writes and limit retained page objects per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. All three permissions default to false. Enable them only for trusted tasks. For events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
 
 Keep DOM tasks in client modules. Vite SSR and explicit Node targets in esbuild, Rolldown, Webpack and Rspack keep the usual worker binding checks. Rollup has no platform setting, so enable `dom` only in its browser configuration.
 

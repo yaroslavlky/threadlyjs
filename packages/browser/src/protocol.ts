@@ -1,5 +1,6 @@
 import { isEnvironmentOperation, type EnvironmentOperation } from './environment.js'
 import { isEventOperation, type EventOperation } from './events.js'
+import { isProxyOperation, type ProxyOperation, type ProxyResult } from './proxy/protocol.js'
 
 export const setupKey = 'threadly.browser.setup@1'
 export const forwardKey = 'threadly.browser.forward@1'
@@ -7,7 +8,7 @@ export const taskKey = 'threadly.browser.run@1'
 export const requestType = 'threadly.browser.dom@1'
 export const replyCapacity = 64 * 1024
 
-// The host dispatches a closed set of operations. Never follow arbitrary property paths.
+// The default facade dispatches a closed set of operations.
 const documentProperties = [
   'title',
   'URL',
@@ -28,8 +29,8 @@ export type DomOperation =
   | { kind: 'set'; property: 'title'; value: string }
   | { kind: 'set'; property: 'textContent'; id: number; value: string }
 
-export type Operation = DomOperation | EnvironmentOperation | EventOperation
-export type Value = string | number | number[] | null
+export type Operation = DomOperation | EnvironmentOperation | EventOperation | ProxyOperation
+export type Value = ProxyResult | number[]
 export type SyncRequest = (operation: Operation) => Value
 
 function hasElementId(input: object): input is { id: number } {
@@ -57,6 +58,8 @@ export function isOperation(input: unknown): input is Operation {
   if (!input || typeof input !== 'object' || !('kind' in input)) return false
 
   switch (input.kind) {
+    case 'proxy':
+      return isProxyOperation(input)
     case 'event':
       return isEventOperation(input)
     case 'call':

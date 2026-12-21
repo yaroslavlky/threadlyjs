@@ -5,7 +5,12 @@ const update = thread(() => {
   if (!size) throw new Error('Missing output element')
 
   const dimensions = window.innerWidth + ' × ' + window.innerHeight
-  size.textContent = dimensions
+  const value = document.createElement('span')
+  value.classList.add('dimensions')
+  value.style.fontVariantNumeric = 'tabular-nums'
+  value.textContent = dimensions
+  size.replaceChildren(value)
+
   document.title = 'Viewport ' + dimensions
 })
 

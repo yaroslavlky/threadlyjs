@@ -2,20 +2,22 @@ import type { Transport } from '@threadlyjs/scheduler'
 import type { SyncRequest, Value } from './protocol.js'
 
 const eventFrame = 'threadly.browser.event@1'
-const types = ['click', 'visibilitychange', 'load', 'pagehide'] as const
+const pageTypes = ['click', 'visibilitychange', 'load', 'pagehide'] as const
+const types = [...pageTypes, 'input', 'change', 'keydown', 'scroll'] as const
 const maxListeners = 64
+const maxSubscriptions = 64
 
-type Target = 'window' | 'document'
+type Target = 'window' | 'document' | number
 type Listener = (event: BrowserEvent) => void
 
-/** Page events available to a worker with host permission. @experimental */
+/** Input, change, keydown and scroll require a proxy session. @experimental */
 export type BrowserEventType = (typeof types)[number]
 
 /** A read-only snapshot delivered asynchronously, without DOM references. @experimental */
 export interface BrowserEvent {
   /** Event name from the subscription. */
   readonly type: BrowserEventType
-  /** The page object on which the listener was registered. */
+  /** The subscribed page object or session-local numeric element ID in proxy mode. */
   readonly currentTarget: Target
   /** Original timestamp in milliseconds on the page's clock. */
   readonly timeStamp: number
@@ -39,8 +41,8 @@ export interface BrowserEvent {
 export interface BrowserEvents {
   /**
    * Register once per callback for future events. Up to 64 listeners per target and event type.
-   * Each new callback synchronously registers with the page. A thrown error propagates after
-   * the remaining listeners have run.
+   * A session supports up to 64 target and type pairs. Each new callback synchronously
+   * registers with the page. A thrown error propagates after the remaining listeners run.
    */
   addEventListener(type: BrowserEventType, listener: Listener): void
 
@@ -59,6 +61,14 @@ function isEventType(type: unknown): type is BrowserEventType {
   return types.some((name) => type === name)
 }
 
+function isElementId(target: unknown): target is number {
+  return typeof target === 'number' && Number.isSafeInteger(target) && target >= 2
+}
+
+function isTarget(target: unknown): target is Target {
+  return target === 'window' || target === 'document' || isElementId(target)
+}
+
 export function isEventOperation(input: unknown): input is EventOperation {
   if (!input || typeof input !== 'object' || !('kind' in input) || input.kind !== 'event') {
     return false
@@ -68,7 +78,7 @@ export function isEventOperation(input: unknown): input is EventOperation {
     'action' in input &&
     (input.action === 'add' || input.action === 'remove') &&
     'target' in input &&
-    (input.target === 'window' || input.target === 'document') &&
+    isTarget(input.target) &&
     'type' in input &&
     isEventType(input.type)
   )
@@ -100,15 +110,35 @@ function snapshot(page: Document, { type, target }: EventOperation, event: Event
   return base
 }
 
-export function hostEvents(page: Document, port: Transport, enabled: boolean) {
+export function hostEvents(
+  page: Document,
+  port: Transport,
+  enabled: boolean,
+  resolve?: (id: number) => EventTarget,
+) {
   const subscriptions = new Map<string, { id: number; stop: () => void }>()
   let sequence = 0
+  let closed = false
+
+  function eventSource(target: Target): EventTarget {
+    if (target === 'document') return page
+
+    const source = target === 'window' ? page.defaultView : resolve?.(target)
+    if (!source) throw new Error('Missing browser event target')
+
+    return source
+  }
 
   function execute(operation: EventOperation): Value {
+    if (closed) throw new Error('Browser events are closed')
     if (!enabled) throw new Error('Browser events are disabled')
     if (!isEventOperation(operation)) throw new TypeError('Invalid event operation')
 
     const { target, type } = operation
+    if (!resolve && (typeof target === 'number' || !pageTypes.some((name) => name === type))) {
+      throw new TypeError('Event subscription requires a proxy session')
+    }
+
     const key = target + ':' + type
     const current = subscriptions.get(key)
 
@@ -124,9 +154,9 @@ export function hostEvents(page: Document, port: Transport, enabled: boolean) {
       return current.id
     }
 
-    const source: EventTarget | null = target === 'document' ? page : page.defaultView
-    if (!source) throw new Error('Document has no window')
+    if (subscriptions.size >= maxSubscriptions) throw new RangeError('Too many event subscriptions')
 
+    const source = eventSource(target)
     const forward = (event: Event) => {
       port.post({ type: eventFrame, id: subscription.id, event: snapshot(page, operation, event) })
     }
@@ -142,6 +172,7 @@ export function hostEvents(page: Document, port: Transport, enabled: boolean) {
   }
 
   function clear() {
+    closed = true
     for (const subscription of subscriptions.values()) subscription.stop()
     subscriptions.clear()
   }
@@ -156,7 +187,7 @@ function isSnapshot(input: unknown): input is BrowserEvent {
     'type' in input &&
     isEventType(input.type) &&
     'currentTarget' in input &&
-    (input.currentTarget === 'document' || input.currentTarget === 'window') &&
+    isTarget(input.currentTarget) &&
     'cancelable' in input &&
     input.cancelable === false &&
     'isTrusted' in input &&
@@ -260,5 +291,11 @@ export function workerEvents(request: SyncRequest) {
     }
   }
 
-  return { window: eventsFor('window'), document: eventsFor('document'), wrap }
+  function forTarget(id: number): BrowserEvents {
+    if (!isElementId(id)) throw new TypeError('Invalid event target')
+
+    return eventsFor(id)
+  }
+
+  return { window: eventsFor('window'), document: eventsFor('document'), forTarget, wrap }
 }

@@ -7,7 +7,7 @@ import {
   type BrowserEvent,
 } from '../../packages/browser/src/events.js'
 
-function setup(enabled = true) {
+function setup(enabled = true, resolve?: (id: number) => EventTarget) {
   const view = new EventTarget()
   const page = Object.assign(new EventTarget(), { defaultView: view, visibilityState: 'hidden' })
   const frames: unknown[] = []
@@ -28,7 +28,7 @@ function setup(enabled = true) {
     async terminate() {},
   }
 
-  const host = hostEvents(page as unknown as Document, port, enabled)
+  const host = hostEvents(page as unknown as Document, port, enabled, resolve)
   const worker = workerEvents((operation) => {
     if (!isEventOperation(operation)) throw new TypeError('Expected event operation')
 
@@ -53,9 +53,111 @@ test('host requires explicit permission and an allowlisted action, target and ty
   const operation = { kind: 'event', action: 'add', type: 'load', target: 'window' }
 
   expect(isEventOperation(operation)).toBe(true)
-  expect(isEventOperation({ ...operation, type: 'keydown' })).toBe(false)
+  expect(isEventOperation({ ...operation, type: 'arbitrary' })).toBe(false)
   expect(isEventOperation({ ...operation, target: 'body' })).toBe(false)
   expect(isEventOperation({ ...operation, action: 'dispatch' })).toBe(false)
+})
+
+test('element subscriptions require proxy mode, a valid reference and explicit permission', () => {
+  const { worker } = setup()
+  const operation = { kind: 'event', action: 'add', type: 'click' }
+
+  for (const target of [-1, 0, 1, 2.5, 2 ** 53, NaN, '2']) {
+    expect(isEventOperation({ ...operation, target })).toBe(false)
+  }
+
+  expect(() => worker.forTarget(1)).toThrow('Invalid event target')
+  expect(() => worker.forTarget(2).addEventListener('click', vi.fn())).toThrow('proxy')
+  expect(() => worker.window.addEventListener('keydown', vi.fn())).toThrow('proxy')
+
+  const resolve = vi.fn(() => {
+    throw new RangeError('Unknown reference')
+  })
+
+  const disabled = setup(false, resolve)
+  expect(() => disabled.worker.forTarget(2).addEventListener('click', vi.fn())).toThrow('disabled')
+  expect(resolve).not.toHaveBeenCalled()
+
+  const enabled = setup(true, resolve)
+  expect(() => enabled.worker.forTarget(2).addEventListener('click', vi.fn())).toThrow(
+    'Unknown reference',
+  )
+  expect(resolve).toHaveBeenCalledExactlyOnceWith(2)
+})
+
+test('element subscriptions preserve callback identity and event ordering across targets', () => {
+  const first = new EventTarget()
+  const second = new EventTarget()
+  const { host, worker, frames, deliver } = setup(true, (id) => (id === 2 ? first : second))
+  const subscribe = vi.spyOn(first, 'addEventListener')
+  const unsubscribe = vi.spyOn(first, 'removeEventListener')
+  const callback = vi.fn<(event: BrowserEvent) => void>()
+
+  worker.forTarget(2).addEventListener('click', callback)
+  worker.forTarget(2).addEventListener('click', callback)
+  worker.forTarget(3).addEventListener('click', callback)
+
+  expect(subscribe).toHaveBeenCalledExactlyOnceWith('click', expect.any(Function), {
+    passive: true,
+  })
+
+  first.dispatchEvent(new Event('click'))
+  second.dispatchEvent(new Event('click'))
+  worker.forTarget(2).removeEventListener('click', callback)
+  worker.forTarget(2).addEventListener('click', callback)
+  first.dispatchEvent(new Event('click'))
+
+  expect(frames).toHaveLength(3)
+  deliver()
+  deliver()
+  deliver()
+
+  expect(callback.mock.calls.map(([event]) => event.currentTarget)).toEqual([3, 2])
+  expect(Object.isFrozen(callback.mock.calls[0]![0])).toBe(true)
+
+  host.clear()
+  host.clear()
+  first.dispatchEvent(new Event('click'))
+  second.dispatchEvent(new Event('click'))
+
+  expect(frames).toHaveLength(0)
+  expect(unsubscribe).toHaveBeenCalledTimes(2)
+  expect(() => worker.forTarget(3).addEventListener('change', callback)).toThrow('closed')
+})
+
+test.each(['input', 'change', 'keydown', 'scroll'] as const)(
+  'proxy %s snapshots omit form values and keystrokes',
+  (type) => {
+    const element = new EventTarget()
+    const { worker, deliver } = setup(true, () => element)
+    const callback = vi.fn()
+
+    worker.forTarget(2).addEventListener(type, callback)
+    const event = Object.assign(new Event(type), { key: 'secret', value: 'secret' })
+    element.dispatchEvent(event)
+    deliver()
+
+    expect(callback).toHaveBeenCalledExactlyOnceWith({
+      type,
+      currentTarget: 2,
+      isTrusted: false,
+      cancelable: false,
+      timeStamp: event.timeStamp,
+    })
+  },
+)
+
+test('the session bounds active target and event pairs and frees them after removal', () => {
+  const { worker } = setup(true, () => new EventTarget())
+  const callback = vi.fn()
+
+  for (let id = 2; id < 66; id++) worker.forTarget(id).addEventListener('click', callback)
+
+  expect(() => worker.forTarget(2).addEventListener('click', vi.fn())).not.toThrow()
+  expect(() => worker.window.addEventListener('load', callback)).toThrow(RangeError)
+
+  worker.forTarget(3).removeEventListener('click', callback)
+  expect(() => worker.window.addEventListener('load', callback)).not.toThrow()
 })
 
 test('one passive host subscription delivers frozen snapshots only to the selected target', () => {

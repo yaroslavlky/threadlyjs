@@ -46,6 +46,7 @@ test('a local analytics module receives startup calls and live events in a worke
         cookie: document.cookie,
       }))
 
+      expect(await page.evaluate(() => Reflect.get(window, 'pageOnly'))).toBe('host')
       expect(environment.cookie).toBe('visit=recorded')
       expect(await page.evaluate(() => localStorage.getItem('visitor'))).toBe('local-test')
 

@@ -1,5 +1,6 @@
 import babelGenerate from '@babel/generator'
 import { REACT, THREADLY } from './analysis/bindings.js'
+import type { DomMode } from './analysis/dom.js'
 import { assertWorkerImports } from './analysis/imports.js'
 import { extractEntries } from './extraction/extract.js'
 import { domPermissions } from './generation/dom.js'
@@ -43,17 +44,23 @@ export interface CompileOptions {
   /** Register the default pool for shutdown when the hot module is disposed. */
   hotReload?: boolean
 
-  /** Bind free window and document references in inline browser tasks. Off by default. @experimental */
+  /**
+   * Bind free window and document references in inline browser tasks.
+   * Disabled by default. Set true for read-only access through the DOM proxy.
+   * @experimental
+   */
   dom?:
     | boolean
     | {
-        /** Permit document title and element textContent writes. Defaults to false. */
+        /** Use the dynamic proxy by default or check static members against the limited facade. */
+        mode?: DomMode
+        /** Permit DOM writes within the selected mode. Defaults to false. */
         allowWrites?: boolean
         /** Allow reading and writing script-visible cookies. Defaults to false. */
         cookies?: boolean
         /** Allow reading and changing page storage. Defaults to false. */
         storage?: boolean
-        /** Maximum nodes held per job, including a batch. Defaults to 1,024. */
+        /** Maximum page objects held per job, including a batch. Defaults to 1,024. */
         maxElements?: number
       }
 }
@@ -84,7 +91,8 @@ export function compile(
 
   const ast = parseModule(source, filename)
   const dom = domPermissions(options.dom)
-  const entries = extractEntries(ast, source, filename, Boolean(dom))
+  const mode = typeof dom === 'object' ? dom.mode : undefined
+  const entries = extractEntries(ast, source, filename, dom && (mode ?? 'proxy'))
   if (!entries) return null
 
   assertWorkerImports(filename, entries.imports.keys())

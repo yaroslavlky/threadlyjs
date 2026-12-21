@@ -2,15 +2,31 @@ const { window, document } = globalThis
 
 if (window.document !== document) throw new Error('Unexpected document')
 
+if (window.self !== window || window.top !== window || window.parent !== window) {
+  throw new Error('Expected an isolated browsing context')
+}
+
+if (window.history.length < 1) throw new Error('Missing page history')
+
+const hints = window.navigator.userAgentData
+if (Boolean(hints) !== Boolean(globalThis.navigator.userAgentData)) {
+  throw new Error('Unexpected client hints capability')
+}
+if (hints) await hints.getHighEntropyValues([])
+
+if (window.pageOnly !== undefined) throw new Error('Unexpected page global')
+window.pageOnly = { initialized: true }
+if (!window.pageOnly.initialized) throw new Error('Expected a worker-owned global')
+
 const root = document.documentElement
 if (root !== document.querySelector('html')) throw new Error('Unstable root element')
 if (root.getAttribute('data-tag') !== 'local') throw new Error('Missing tag attribute')
 if (root.getAttribute('data-missing') !== null) throw new Error('Unexpected attribute')
 
-const scripts = document.scripts
+const scripts = Array.from(document.scripts)
 const marker = document.querySelector('#analytics-marker')
-if (!Object.isFrozen(scripts) || !marker || scripts.at(-1) !== marker) {
-  throw new Error('Expected a frozen snapshot with the same script reference')
+if (!marker || scripts.at(-1) !== marker) {
+  throw new Error('Expected a script snapshot with the same script reference')
 }
 
 if (!window.isFinite(window.performance.now())) throw new Error('Missing page clock')
@@ -26,7 +42,7 @@ await new Promise((resolve) => {
 window.ym = (...args) => window.dataLayer.push(['ym', ...args])
 window.gtag = (...args) => {
   if (args[1] === 'close') {
-    const current = document.scripts
+    const current = Array.from(document.scripts)
     if (scripts.at(-1) !== marker || current.includes(marker) || current[0] !== scripts[0]) {
       throw new Error('Expected a fresh script snapshot after removal')
     }

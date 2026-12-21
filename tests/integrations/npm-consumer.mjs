@@ -47,7 +47,7 @@ async function checkBrowserPackage(root, page, { build, preview }, example) {
       await page.getByRole('button').click()
       await page.waitForFunction(() => globalThis.document.title === 'Viewport 900 × 600')
 
-      assert.equal(await page.locator('output').textContent(), '900 × 600')
+      assert.equal(await page.locator('output > span.dimensions').textContent(), '900 × 600')
       return
     }
 

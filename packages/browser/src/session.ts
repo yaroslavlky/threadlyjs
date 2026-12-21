@@ -25,6 +25,7 @@ export function createSession<Input, Output>(
   scripts: string[],
   forward: readonly ForwardName[],
   timeoutMs: number,
+  mode: 'proxy' | 'facade' = 'proxy',
 ): BrowserSession<Input, Output> {
   let running = false
   let pending = 0
@@ -73,7 +74,7 @@ export function createSession<Input, Output>(
     void close(error)
   }
 
-  const ready = invoke(setupKey, scripts, Date.now()).then(() => {})
+  const ready = invoke(setupKey, { scripts, mode }, Date.now()).then(() => {})
   ready.catch(fail)
   let tail = ready
 

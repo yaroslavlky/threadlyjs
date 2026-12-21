@@ -1,7 +1,7 @@
 # @threadlyjs/browser
 
 Run trusted module workers on cross-origin isolated pages. This package follows the shared Threadly release version. Its browser APIs are experimental.
-A worker can read the page title, look up an element and optionally update its text synchronously.
+The default DOM proxy supports synchronous reads, method calls and optional DOM writes.
 The host remains asynchronous. Event subscriptions, private storage, script imports and page hooks
 are separate opt-ins. The package runs only trusted code.
 
@@ -54,13 +54,59 @@ enables writes. Resize the page, then click **Read viewport** to update the outp
   grant. One batch shares one grant and element budget. Success, failure, cancellation and timeout
   revoke it. An old view in a reused worker cannot access the next task's page. Return plain data
   from tasks and finish all page work before returning.
-- `dom: { allowWrites: true, maxElements: 32 }` allows title and element text changes. `storage`
-  and `cookies` are independent opt-ins. These settings apply to **every** automatic DOM task
-  in this build. Prefer explicit handles when tasks need different permissions.
-- Only the supported subset of `TaskDom` and `DomDocument` is available. The compiler checks
-  direct, statically named accesses such as `document.createElement`. TypeScript's built-in DOM
-  declarations cover more APIs. Aliases, dynamic keys and nested values still require care.
-  Use an explicit handle for registered handlers and actors, and a dedicated session for events.
+- `dom: true`, `dom: {}`, `createDomBridge()` and `browserWorker(source)` all use proxy mode.
+  The page checks permissions at runtime. Options apply to **every** automatic DOM task in
+  the build. Prefer explicit handles when tasks need different permissions.
+- Use `dom: { mode: 'facade' }` to opt into the fixed API with compiler diagnostics on
+  unsupported direct members. The same mode is available on an explicit bridge or session.
+  A worker can pass a mode to `serveBrowser(handler, { mode: 'facade' })` to check the
+  session configuration at startup.
+
+## Dynamic DOM proxy
+
+Enable `dom: { allowWrites: true }` in a trusted browser build to run this task.
+
+```ts
+import { thread } from '@threadlyjs/core'
+
+const addButton = thread((label: string) => {
+  const button = document.createElement('button')
+  button.textContent = label
+  button.classList.add('primary')
+  button.dataset.source = 'worker'
+  button.style.padding = '8px'
+  document.body.appendChild(button)
+
+  return {
+    width: button.getBoundingClientRect().width,
+    display: window.getComputedStyle(button).display,
+    labels: Array.from(document.querySelectorAll('button'), (item) => item.textContent),
+  }
+})
+
+console.log(await addButton('Continue'))
+```
+
+The proxy resolves string keys dynamically. The host calls methods on their original receiver.
+Within a view, two paths to the same page object yield the same proxy. Live references work
+as arguments, including inside arrays and plain option objects. References from another view
+are rejected. Indexed collections support iteration and worker-local `forEach` callbacks where
+the collection provides them. Return the **data** you need, such as a rectangle's width, rather
+than the proxy itself. Each write completes before the next read. Calls have a transport cost,
+so avoid repeated layout queries in tight loops.
+
+- The default read grant permits property reads and [known query methods](src/proxy/access.ts).
+  Enable `allowWrites` for element creation, attribute and style updates, and tree mutations.
+  This permission is broad. Only run code that you trust with page access.
+- The proxy supports synchronous DOM operations. It cannot reproduce the full browser runtime.
+  Remote constructors, arbitrary callbacks, cross-frame traversal, script creation, HTML
+  injection through `innerHTML` and promises from page methods are unsupported. An async method
+  can already have started work when the bridge rejects its result.
+- Worker-local timers, analytics globals and client hints stay in the worker. Use a dedicated
+  session for passive events. Neither mode provides a security sandbox.
+- Native DOM typings describe more than the proxy implements. With WebWorker-only declarations
+  the package exposes the narrower types. The page enforces every grant independently of
+  worker types and compiler settings.
 
 ## Use the DOM in a task or actor
 
@@ -88,7 +134,7 @@ compiler, import `getDom` in a worker module and register a handler with `regist
 
 - Call `getDom(handle)` in a worker. It returns a view with `document` and the page APIs below.
   Keep the view for repeated access within the task. The page starts no additional worker.
-- Each bridge has its own `allowWrites`, `storage`, `cookies` and `maxElements`. The element
+- Each bridge has its own `allowWrites`, `storage`, `cookies` and `maxElements`. The object
   budget is shared across all users of that bridge. Only trusted workers should receive a
   handle. A task may save or copy it. Returning from a task does not revoke access.
 - Call `bridge.dispose()` to revoke every copy, including views saved by actors. Later page
@@ -183,12 +229,12 @@ window.gtag = (...args) => window.dataLayer.push(args)
 
 Use a dedicated module worker for each session. The page supplies an ordered list of trusted
 entry URLs. HTTPS and same-origin HTTP are accepted. Duplicate URLs and embedded credentials
-are rejected. A nonempty list exposes the facade as worker-local `window` and `document`.
+are rejected. A nonempty list exposes the selected view as worker-local `window` and `document`.
 The worker imports the modules sequentially using native ESM. Browser CSP, CORS and isolation
 policies still apply. The URL checks cover entry modules only. Review their imports and redirects.
 There is no code evaluation from strings, automatic fallback or retry.
 
-The facade is a subset of browser APIs. It does not implement script insertion, a full DOM,
+The bridge covers a subset of browser APIs. It does not implement script insertion, a full DOM,
 or a replacement for the worker's own global object. Test each integration. The fixtures
 exercise the calling conventions of `gtag`, `ym` and `dataLayer.push` with local code.
 They do not establish compatibility with the production Google Analytics or Yandex Metrica tags.
@@ -237,8 +283,10 @@ them. Test delivery separately with a test property and the site's actual consen
   both `window.localStorage` and `window.sessionStorage`. Clearing affects the entire selected
   area. `cookies: true` separately enables reading and assigning `document.cookie`.
 - `events: true` enables `addEventListener` and `removeEventListener` on the worker's window
-  and document for click, visibilitychange, load and pagehide. Each target and type supports
-  up to 64 callbacks. The worker receives frozen snapshots asynchronously. Events are passive
+  and document for click, visibilitychange, load and pagehide. Proxy mode also supports
+  element targets and input, change, keydown and scroll. Element snapshots identify the
+  subscribed target with a numeric ID. Window and document snapshots use their names.
+  Sessions support 64 target and type pairs with up to 64 callbacks per pair. The worker receives frozen snapshots asynchronously. Events are passive
   and cannot be cancelled. Each new callback requires one host round trip and receives only
   future events. If a listener throws, the remaining listeners still run before the error
   propagates. An uncaught worker error closes the session.
@@ -267,12 +315,13 @@ A user handler error rejects its run and leaves the session available.
   `tagName`, `getAttribute` and `textContent`. Missing elements and attributes return `null`. The root element
   shares the same identity and limit as a selector result. Host errors preserve their name and
   message. A reference keeps the original node even if detached. A replacement gets a distinct
-  identity. Reading `document.scripts` returns a fresh frozen array of live element references.
-  The entire array must fit the node and reply limits.
-- `allowWrites` defaults to false. Enabling it allows changing the document title and replacing
-  the children of **any** selected element via `textContent`. Treat worker code as trusted page code. This is not a security sandbox.
-- `maxElements` defaults to 1,024 distinct nodes per session. A new node beyond this limit raises
-  `RangeError`. Dispose the session to release retained nodes and stop the worker. Repeated disposal
+  identity. In proxy mode `document.scripts` is a live collection. Use `Array.from` for
+  a snapshot. Facade mode returns a frozen array.
+- `allowWrites` defaults to false. In facade mode it covers document title and element text.
+  In proxy mode it also enables permitted mutating methods and nested property writes.
+- `maxElements` defaults to 1,024 distinct objects per session, excluding window and document.
+  Proxy mode counts collections, styles and rectangles too. Exceeding the limit raises
+  `RangeError`. Dispose the session to release retained objects and stop the worker. Repeated disposal
   is safe. Pending and future calls reject on close.
 - `timeoutMs` defaults to 10,000 ms for startup and each submitted call, including time spent
   in the queue. A run's budget includes cloning its input. Expiry closes the session.
@@ -298,9 +347,10 @@ The host retains no page registrations after disposal. The service stays availab
 stale requests. The compiler emits browser imports only for inline tasks that use page globals.
 Core manages the lifetime of each submission. The scheduler stays independent of DOM APIs.
 
-The document facade only depends on the synchronous request contract. A future synchronous
-transport can use the same operations and host registry. An asynchronous transport would require
-different calling semantics. Explicit accessors keep the supported API visible and avoid arbitrary
-property traversal. Additional transports and validation against real analytics SDKs remain open work.
+The two modes share the synchronous transport. The proxy uses a registry of page objects and
+caches references and method wrappers within one view. It reads live values from the page.
+The fixed facade uses explicit operations. The page rejects a request for the wrong mode.
+Disposal drops the registry and releases subscriptions. Neither mode blocks the main thread
+waiting for a worker response.
 
 Run `pnpm exec vitest run tests/browser` after building, with Chrome and Playwright Firefox and WebKit installed.

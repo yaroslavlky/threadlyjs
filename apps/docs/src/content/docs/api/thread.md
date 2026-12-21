@@ -42,7 +42,7 @@ console.log(await read())
 
 The compiler detects free `document` and `window` references in inline tasks. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
 
-DOM access defaults to off. The value `true` permits a read-only subset of the page APIs. Set `dom: { allowWrites: true }` for document title and element text changes. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
+DOM access defaults to off. With `dom: true`, the default proxy reads live properties and allows query methods such as `document.querySelectorAll`. Set `dom: { allowWrites: true }` to create elements, edit styles and update the tree. Choose `dom: { mode: 'facade' }` for the limited API with static member checks. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
 
 ## Errors and cancellation
 

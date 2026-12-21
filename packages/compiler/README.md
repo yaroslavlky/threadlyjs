@@ -21,7 +21,12 @@ references in inline `thread` callbacks trigger the generated host and worker im
 host opens a grant at submission. The worker binds the requested names outside the original
 callback so nested scopes and default parameters work normally. Access expires at job completion.
 
-The compiler checks direct static members against the task facade. It cannot infer an arbitrary
-computed key or track every alias. The page checks each operation and enforces the configured
-permissions. A plain task needs no DOM grant. Node loader and CLI transforms, React hooks and
-actors keep the existing capture rules.
+With `dom: true` or `dom: { mode: 'proxy' }`, the worker resolves members dynamically through
+the page proxy. Calls such as `document.querySelectorAll('button')` need no compiler support
+for individual methods. An options object without a mode also uses the proxy. The page enforces
+permissions at runtime. Writes, cookies and storage require separate opt-ins.
+
+Use `dom: { mode: 'facade' }` for the limited API with compile-time checks on direct static
+members. Those checks cannot infer an arbitrary computed key or track every alias.
+A plain task needs no DOM grant. Node loader and CLI transforms, React hooks and actors keep
+the existing capture rules.

@@ -1,7 +1,7 @@
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 import { REACT, importBinding, threadlyImport, unwrap, type WorkerImports } from './bindings.js'
-import { checkDomAccess, type DomName } from './dom.js'
+import { checkDomAccess, type DomMode, type DomName } from './dom.js'
 import { workerGlobals } from './globals.js'
 import { captureKind, initializerKind } from './initializers.js'
 
@@ -46,7 +46,13 @@ export function collectCaptures(
   call: NodePath,
   imports: WorkerImports,
   fail: (node: t.Node, reason: string) => never,
-  { dependencies, dom }: { dependencies?: ReadonlySet<string>; dom?: Set<DomName> } = {},
+  {
+    dependencies,
+    dom,
+  }: {
+    dependencies?: ReadonlySet<string>
+    dom?: { names: Set<DomName>; mode: DomMode }
+  } = {},
 ): t.Identifier[] {
   const captures = new Map<Binding, t.Identifier>()
 
@@ -76,8 +82,9 @@ export function collectCaptures(
       const binding = path.scope.getBinding(name)
       if (!binding) {
         if (dom && (name === 'document' || name === 'window')) {
-          checkDomAccess(path, name, fail)
-          dom.add(name)
+          if (dom.mode === 'facade') checkDomAccess(path, name, fail)
+
+          dom.names.add(name)
           return
         }
 

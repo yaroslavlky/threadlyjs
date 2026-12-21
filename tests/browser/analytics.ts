@@ -7,6 +7,8 @@ const page = window as typeof window & {
   dataLayer: unknown[]
 }
 
+Object.assign(window, { pageOnly: 'host' })
+
 const marker = document.createElement('script')
 marker.type = 'application/json'
 marker.id = 'analytics-marker'

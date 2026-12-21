@@ -3,6 +3,7 @@ import type * as t from '@babel/types'
 import { isExpressionWrapper, staticKey } from './bindings.js'
 
 export type DomName = 'window' | 'document'
+export type DomMode = 'proxy' | 'facade'
 
 // Keep these lists in sync with TaskDom and DomDocument without importing the browser package.
 export const taskMembers = {

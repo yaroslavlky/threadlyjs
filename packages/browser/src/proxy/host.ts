@@ -1,0 +1,156 @@
+import type { EnvironmentOptions } from '../environment.js'
+import { checkCall, checkKey, checkWrite, visibleWindowKey } from './access.js'
+import {
+  documentId,
+  windowId,
+  type Argument,
+  type ProxyOperation,
+  type ProxyResult,
+} from './protocol.js'
+
+type Permissions = EnvironmentOptions & { allowWrites: boolean }
+
+export function createProxyRegistry(page: Document, permissions: Permissions, limit: number) {
+  const view = page.defaultView
+  if (!view) throw new Error('Browser document has no window')
+
+  const ids = new WeakMap<object, number>([
+    [view, windowId],
+    [page, documentId],
+  ])
+  const objects: object[] = [view, page]
+  const stores = new WeakSet<object>()
+
+  function lookup(id: number) {
+    const target = objects[id]
+    if (!target) throw new RangeError('Unknown browser object')
+
+    return target
+  }
+
+  function resolveTarget(id: number) {
+    const target = lookup(id)
+    if (!(target instanceof EventTarget)) throw new TypeError('Expected a browser event target')
+
+    return target
+  }
+
+  function encode(value: unknown): ProxyResult {
+    if (value === undefined) return { kind: 'undefined' }
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+    if (typeof value === 'number') {
+      if (Object.is(value, -0)) return { kind: 'number', value: '-0' }
+      return Number.isFinite(value) ? value : { kind: 'number', value: String(value) }
+    }
+
+    if (typeof value !== 'object') throw new TypeError('Unsupported browser result')
+    if (typeof Storage !== 'undefined' && value instanceof Storage && !permissions.storage) {
+      throw new Error('Browser storage is disabled')
+    }
+
+    if (typeof Window !== 'undefined' && value instanceof Window && value !== view) {
+      throw new TypeError('Cross-window references are unsupported')
+    }
+
+    if (value instanceof Promise) {
+      // The worker is synchronously waiting and cannot adopt a page promise.
+      void value.catch(() => {})
+      throw new TypeError('Asynchronous browser methods are unsupported')
+    }
+
+    let id = ids.get(value)
+    if (id === undefined) {
+      if (objects.length - 2 >= limit) throw new RangeError('Browser object limit exceeded')
+
+      id = objects.length
+      objects.push(value)
+      ids.set(value, id)
+    }
+
+    return {
+      kind: 'ref',
+      id,
+      eventTarget: value instanceof EventTarget,
+      iterable: Symbol.iterator in value && 'length' in value,
+    }
+  }
+
+  function decode(value: Argument): unknown {
+    if (value === null || typeof value !== 'object') return value
+    if (Array.isArray(value)) return value.map(decode)
+    if (value.kind === 'ref') return lookup(value.id)
+
+    return Object.fromEntries(
+      Object.entries(value.fields).map(([key, item]) => [key, decode(item)]),
+    )
+  }
+
+  function execute(operation: ProxyOperation): ProxyResult {
+    const target = lookup(operation.id)
+    if (operation.action === 'keys') {
+      const keys = Object.keys(target)
+      if (!view || target !== view) return { kind: 'keys', keys }
+
+      return { kind: 'keys', keys: keys.filter((key) => visibleWindowKey(view, key)) }
+    }
+
+    const { key } = operation
+    checkKey(key)
+
+    if (view && target === view && !visibleWindowKey(view, key)) {
+      if (operation.action === 'get') return { kind: 'undefined' }
+      if (operation.action === 'has' || operation.action === 'own') return false
+      throw new TypeError('Unsupported page global')
+    }
+
+    if (operation.action === 'own') return Object.hasOwn(target, key)
+    const store = target === view && (key === 'localStorage' || key === 'sessionStorage')
+    if (store && !permissions.storage) throw new Error('Browser storage is disabled')
+    if (key === 'cookie' && !permissions.cookies) throw new Error('Browser cookies are disabled')
+
+    if (operation.action === 'has') return Reflect.has(target, key)
+    if (operation.action === 'get') {
+      const value: unknown = Reflect.get(target, key)
+      if (typeof value === 'function') return { kind: 'method' }
+      if (store && typeof value === 'object' && value) stores.add(value)
+
+      return encode(value)
+    }
+
+    if (
+      target === view?.location ||
+      (typeof History !== 'undefined' && target instanceof History) ||
+      (view && target === Reflect.get(view, 'navigation')) ||
+      (typeof Location !== 'undefined' && target instanceof Location)
+    ) {
+      if (operation.action !== 'call' || key !== 'toString') {
+        throw new TypeError('Browser navigation is disabled')
+      }
+    }
+
+    const writes = permissions.allowWrites || stores.has(target)
+    if (operation.action === 'call') {
+      const args = operation.args.map(decode)
+      checkCall(key, args, writes, target === view)
+
+      const method: unknown = Reflect.get(target, key)
+      if (typeof method !== 'function') throw new TypeError('Expected a browser method')
+
+      return encode(Reflect.apply(method, target, args))
+    }
+
+    checkWrite(key, writes || (target === page && key === 'cookie'))
+    if (target === view) throw new TypeError('Cannot write page globals')
+    if (operation.action === 'delete') return Reflect.deleteProperty(target, key)
+
+    return Reflect.set(target, key, decode(operation.value))
+  }
+
+  return {
+    execute,
+    resolveTarget,
+    clear() {
+      objects.length = 0
+    },
+  }
+}
