@@ -12,6 +12,12 @@ const recoveryBaseDelayMs = 10
 
 /** Controls cancellation, deadlines and ownership for a single submission. */
 export interface RunOptions {
+  /**
+   * Use a fresh worker for this submission and retire it on completion.
+   * The default permits reuse. A batch shares one worker across all its calls.
+   * Isolation does not revoke shared memory or undo external side effects.
+   */
+  isolation?: 'dedicated'
   /** Abort queued or active work. A running handler may still produce side effects. */
   signal?: AbortSignal
   /**
@@ -41,7 +47,7 @@ export interface PoolOptions {
   idleMs?: number
   /** Milliseconds allowed for each worker to announce its registry. Defaults to 10,000. */
   startupTimeoutMs?: number
-  /** Post one extra call per busy worker when neither call has a signal or deadline. Defaults to false. */
+  /** Post one extra call when both allow reuse and have no signal or deadline. Defaults to false. */
   pipeline?: boolean
 }
 
@@ -58,6 +64,7 @@ export interface PoolStats {
 }
 
 type Job<S> = {
+  dedicated: boolean
   pipeline: boolean
   source: S
   key: string
@@ -165,7 +172,7 @@ export class Scheduler<S> {
     source: S,
     key: string,
     input: unknown,
-    { signal, timeoutMs, transfer = [] }: RunOptions = {},
+    { isolation, signal, timeoutMs, transfer = [] }: RunOptions = {},
   ): Promise<unknown> {
     if (this.closing) {
       throw new ThreadlyError('POOL_CLOSED', 'Pool is closed')
@@ -175,6 +182,13 @@ export class Scheduler<S> {
     if (timeoutMs !== undefined) {
       validateLimit(timeoutMs, 1, maxTimerDelayMs, 'task timeout')
     }
+
+    if (isolation !== undefined && isolation !== 'dedicated') {
+      throw new TypeError('Invalid task isolation')
+    }
+
+    const dedicated = isolation === 'dedicated'
+    const canShare = !dedicated && !signal && timeoutMs === undefined
 
     let occupied = 0
     for (const slot of this.slots) occupied += slot.jobs.length || Number(!!slot.retiring)
@@ -191,7 +205,7 @@ export class Scheduler<S> {
     try {
       // An idle, ready connection posts before run() returns. Recheck availability
       // after inspection because user objects may re-enter the scheduler.
-      if (!signal && timeoutMs === undefined && !transfer.length && !this.queue.length) {
+      if (canShare && !transfer.length && !this.queue.length) {
         const idle = this.slots.find((slot) => slot.source === source && isAvailable(slot))
         if (
           idle?.connection?.isReady &&
@@ -221,7 +235,8 @@ export class Scheduler<S> {
     const result = Promise.withResolvers<unknown>()
     let timer: ReturnType<typeof setTimeout> | undefined
     const job: Job<S> = {
-      pipeline: this.pipeline && !signal && timeoutMs === undefined,
+      dedicated,
+      pipeline: this.pipeline && canShare,
       source,
       key,
       ...payload,
@@ -280,7 +295,10 @@ export class Scheduler<S> {
   private dispatchQueuedJobs() {
     while (this.queue.length) {
       const next = this.queue.first!
-      const preferred = this.slots.find((slot) => isAvailable(slot) && slot.source === next.source)
+      const preferred = this.slots.find((slot) => {
+        if (!isAvailable(slot)) return false
+        return next.dedicated ? !slot.connection : slot.source === next.source
+      })
       let slot = preferred ?? this.slots.find(isAvailable)
       if (!slot && this.slots.length < this.size) {
         slot = { failures: 0, jobs: [] }
@@ -316,8 +334,14 @@ export class Scheduler<S> {
   }
 
   private async execute(slot: Slot<S>, job: Job<S>) {
+    let value: unknown
+    let failure: { error: unknown } | undefined
+
     try {
-      if (slot.connection && slot.source !== job.source) await this.retire(slot)
+      if (slot.connection && (job.dedicated || slot.source !== job.source)) {
+        await this.retire(slot)
+      }
+
       if (!slot.jobs.includes(job)) return
 
       if (!slot.connection) {
@@ -333,31 +357,40 @@ export class Scheduler<S> {
         )
       }
 
-      const result = await slot.connection.run(
-        job.key,
-        job.input,
-        job.transfer,
-        slot.jobs.length > 1,
-      )
+      value = await slot.connection.run(job.key, job.input, job.transfer, slot.jobs.length > 1)
       slot.failures = 0
-      job.result.resolve(result)
     } catch (error) {
       if (!slot.connection && !slot.retiring && slot.jobs.includes(job)) {
         slot.failures++
         void this.retire(slot)
       }
-      job.result.reject(error)
-    } finally {
-      if (slot.jobs.includes(job)) {
-        clearTimeout(job.cancellationTimer)
-        job.cleanup()
-        slot.jobs.splice(slot.jobs.indexOf(job), 1)
-        if (slot.connection && !slot.jobs.length) {
-          slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
+      failure = { error }
+    }
+
+    // Forced cancellation has already settled the job and released its slot.
+    if (!slot.jobs.includes(job)) return
+
+    clearTimeout(job.cancellationTimer)
+    job.cleanup()
+    slot.jobs.splice(slot.jobs.indexOf(job), 1)
+
+    if (slot.connection && !slot.jobs.length) {
+      if (job.dedicated) {
+        // With maxQueue: 0 the next submission needs this slot as soon as the caller resumes.
+        try {
+          await this.retire(slot)
+        } catch (error) {
+          failure ??= { error }
         }
-        this.dispatchQueuedJobs()
+      } else {
+        slot.idle = setTimeout(() => void this.retire(slot), this.idleMs)
       }
     }
+
+    if (failure) job.result.reject(failure.error)
+    else job.result.resolve(value)
+
+    this.dispatchQueuedJobs()
   }
 
   private retire(slot: Slot<S>) {

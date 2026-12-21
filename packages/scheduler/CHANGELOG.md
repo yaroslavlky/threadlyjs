@@ -1,5 +1,11 @@
 # @threadlyjs/scheduler
 
+## 0.2.0
+
+### Minor Changes
+
+- Add `isolation: 'dedicated'` to run a submission in a fresh worker within the existing pool limits. Dedicated workers skip pipelining and retire after one job.
+
 ## 0.1.1
 
 ### Patch Changes

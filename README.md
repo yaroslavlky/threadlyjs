@@ -95,6 +95,8 @@ For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to y
 
 Call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. A transferred buffer detaches when the scheduler takes ownership, even if the request has to wait.
 
+Use `countOrders.run(['777'], { isolation: 'dedicated' })` for a fresh worker that the pool retires after one job.
+
 Try the [photo histogram](examples/exposure) with your own image. It transfers RGBA bytes, runs one analysis at a time and cancels obsolete results when you select another file.
 
 ## Design goals
@@ -113,11 +115,14 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 | [@threadlyjs/scheduler](packages/scheduler) | Scheduling, RPC, cancellation and lifecycle                       |
 | [@threadlyjs/runtime](packages/runtime)     | Capability detection and host-specific worker transports          |
 | [@threadlyjs/memory](packages/memory)       | Standalone shared layouts, views and atomics                      |
+| [@threadlyjs/browser](packages/browser)     | DOM access in tasks and actors, page events and module loading    |
 | [@threadlyjs/compiler](packages/compiler)   | Binding analysis, worker extraction and source maps               |
 | [@threadlyjs/react](packages/react)         | Experimental React hooks for tasks, reducers and shared snapshots |
 | [@threadlyjs/unplugin](packages/unplugin)   | Worker builds for six bundlers                                    |
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
+
+The [browser package](packages/browser) gives trusted module workers a [dynamic DOM proxy](packages/browser#dynamic-dom-proxy) on cross-origin isolated pages. It supports nested objects, collections and optional writes. Enable [automatic DOM access](packages/browser#automatic-dom-access-in-thread) to use `thread(() => document.title)` in a browser build. For explicit control, pass a [DOM handle](packages/browser#use-the-dom-in-a-task-or-actor) to an ordinary task, pool or actor. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. A private `MessagePort` carries session traffic. Modules in one session share worker globals. Compatibility with production analytics tags still needs verification.
 
 ## Compatibility
 
@@ -133,6 +138,9 @@ pnpm exec playwright install --with-deps firefox webkit
 pnpm build
 pnpm exec vite examples/vite
 pnpm exec vite examples/react
+pnpm exec vite examples/dom
+pnpm exec vite examples/browser
+pnpm exec vite examples/analytics
 ```
 
 Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) on the port Astro reports. Use the production preview to test search.
@@ -140,7 +148,7 @@ Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) 
 | Command                              | Purpose                                            |
 | ------------------------------------ | -------------------------------------------------- |
 | `pnpm dev` or `pnpm docs:dev`        | Start Starlight development                        |
-| `pnpm build`                         | Build seven ESM packages and their declarations    |
+| `pnpm build`                         | Build eight ESM packages and their declarations    |
 | `pnpm test`                          | Run Vitest                                         |
 | `pnpm lint`                          | Check JavaScript and TypeScript with ESLint        |
 | `pnpm typecheck`                     | Check tests, packages and Astro files              |

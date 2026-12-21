@@ -1,0 +1,128 @@
+import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
+import { actor, parallel, pool, shutdown, thread } from '@threadlyjs/core'
+import { hasDomGlobals, readRetained, remember } from './retained.js'
+
+const title = thread((handle: DomHandle) => getDom(handle).document.title)
+
+const update = thread((handle: DomHandle, value: string | null) => {
+  const target = getDom(handle).document.querySelector('#target')
+  if (!target) throw new Error('Missing target')
+
+  if (value !== null) target.textContent = value
+
+  return { text: target.textContent, origin: performance.timeOrigin }
+})
+
+const selector = '#target'
+const inspect = thread(async (label: string) => {
+  await Promise.resolve()
+
+  if (window.document !== document || window.location !== document.location) {
+    throw new Error('Inconsistent page identity')
+  }
+
+  if (document.getElementById('target') !== document.querySelector(selector)) {
+    throw new Error('Inconsistent element identity')
+  }
+
+  return label + document.querySelector(selector)!.textContent
+})
+
+const write = thread(() => {
+  document.querySelector('#target')!.textContent = 'Forbidden'
+})
+
+const cookie = thread(() => document.cookie)
+const storage = thread(() => window.localStorage.length)
+
+const save = thread(() => remember(document))
+const previous = thread(() => readRetained())
+const clean = thread(() => hasDomGlobals())
+
+async function failure(call: () => Promise<unknown>) {
+  try {
+    await call()
+    return 'unexpected success'
+  } catch (error) {
+    if (!(error instanceof Error)) throw error
+    return error.message
+  }
+}
+
+async function exercise() {
+  const reader = createDomBridge()
+  const writer = createDomBridge({ allowWrites: true })
+  const copy = structuredClone(writer.handle)
+  const workers = pool({ size: 1, idleMs: 30000 })
+
+  try {
+    const direct = await inspect('direct: ')
+    const concurrent = await parallel(['a: ', 'b: '], inspect)
+
+    const initial = await title(reader.handle)
+    const titles = await parallel([reader.handle, copy], title)
+    const inspector = await actor(
+      class Inspector {
+        #view
+
+        constructor(handle: DomHandle) {
+          this.#view = getDom(handle)
+        }
+
+        path() {
+          return this.#view.location.pathname
+        }
+      },
+      copy,
+    )
+
+    try {
+      const path = await inspector.path()
+      const [written, observed] = await workers.batch(update, [
+        [writer.handle, 'Shared text'],
+        [reader.handle, null],
+      ])
+
+      const live = await workers.batch(inspect, [['first: '], ['second: ']])
+      const blocked = [await failure(write), await failure(cookie), await failure(storage)]
+
+      await workers.run(save, [])
+      const expired = await failure(() => workers.run(previous, []))
+      const leaked = await workers.run(clean, [])
+
+      const denied = await failure(() => workers.run(update, [reader.handle, 'Forbidden']))
+
+      writer.dispose()
+
+      const revokedActor = await failure(() => inspector.path())
+      const revokedTask = await failure(() => workers.run(update, [copy, 'Revoked']))
+      const next = await workers.run(update, [reader.handle, null])
+
+      const isolated = await failure(() => workers.run(previous, [], { isolation: 'dedicated' }))
+      const fresh = await inspect.run(['isolated: '], { isolation: 'dedicated' })
+
+      return {
+        isolated,
+        fresh,
+        automatic: { direct, concurrent, live, blocked, expired, leaked },
+        initial,
+        titles,
+        path,
+        batch: [written!.text, observed!.text],
+        denied,
+        revokedActor,
+        revokedTask,
+        recovered: next.text,
+        reusedWorker: written!.origin === next.origin,
+      }
+    } finally {
+      await inspector.dispose()
+    }
+  } finally {
+    writer.dispose()
+    reader.dispose()
+    await Promise.all([workers.close(), shutdown()])
+  }
+}
+
+document.querySelector('output')!.textContent = JSON.stringify(await exercise())

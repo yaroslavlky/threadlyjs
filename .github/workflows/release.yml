@@ -77,12 +77,24 @@ jobs:
             latest) [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ;;
             *) exit 1 ;;
           esac
-          for package in scheduler memory runtime core compiler react unplugin; do
+          packages=(scheduler memory runtime core compiler react unplugin browser)
+          for package in "${packages[@]}"; do
             tar -xOf "threadlyjs-$package-$version.tgz" package/package.json |
               jq -e --arg name "@threadlyjs/$package" --arg version "$version" --arg tag "$CHANNEL" \
                 '.name == $name and .version == $version and .publishConfig.tag == $tag'
+
+            # Check every package name before publishing any part of the fixed release.
+            status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@threadlyjs%2f$package")
+            case "$status" in
+              200) ;;
+              404)
+                echo "::error::Register @threadlyjs/$package on npm and configure Trusted Publishing for release.yml before publishing. See CONTRIBUTING.md."
+                exit 1
+                ;;
+              *) echo "Unexpected registry status $status for @threadlyjs/$package" >&2; exit 1 ;;
+            esac
           done
-          for package in scheduler memory runtime core compiler react unplugin; do
+          for package in "${packages[@]}"; do
             archive="threadlyjs-$package-$version.tgz"
             status=$(curl -sS -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/@threadlyjs%2f$package/$version")
             case "$status" in

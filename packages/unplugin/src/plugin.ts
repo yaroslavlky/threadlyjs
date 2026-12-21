@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, resolve } from 'node:path'
 import type { RspackPluginInstance } from '@rspack/core'
-import { compile } from '@threadlyjs/compiler'
+import { compile, type CompileOptions } from '@threadlyjs/compiler'
 import type { Plugin as EsbuildPlugin } from 'esbuild'
 import type { Plugin as RolldownPlugin } from 'rolldown'
 import type { Plugin as RollupPlugin } from 'rollup'
@@ -10,6 +10,7 @@ import type { UnpluginOptions } from 'unplugin'
 import type { Connect, Plugin as VitePlugin } from 'vite'
 import type { WebpackPluginInstance } from 'webpack'
 import type { ViteOptions } from './adapters/vite.js'
+import type { PluginOptions } from './options.js'
 import { esbuildWorkerUrl, setupEsbuild, type WorkerEntry } from './workers/esbuild.js'
 import { clean, nativeQuery, urlQuery, workerId } from './workers/requests.js'
 import { webpackPlugin } from './workers/webpack.js'
@@ -37,15 +38,15 @@ interface ThreadlyPlugin {
   /** Use Vite module workers in development and production. */
   vite(options?: ViteOptions): VitePlugin
   /** Emit worker modules as separate ESM chunks. */
-  rollup(): RollupPlugin
+  rollup(options?: PluginOptions): RollupPlugin
   /** Emit worker modules as separate ESM chunks. */
-  rolldown(): RolldownPlugin
+  rolldown(options?: PluginOptions): RolldownPlugin
   /** Use bundled ESM output with an output directory for worker assets. */
-  esbuild(): EsbuildPlugin
+  esbuild(options?: PluginOptions): EsbuildPlugin
   /** Let Webpack 5 resolve worker URLs and emit separate chunks. */
-  webpack(): WebpackPluginInstance
+  webpack(options?: PluginOptions): WebpackPluginInstance
   /** Let Rspack 2 resolve worker URLs and emit separate chunks. */
-  rspack(): RspackPluginInstance
+  rspack(options?: PluginOptions): RspackPluginInstance
 }
 
 /**
@@ -59,8 +60,11 @@ interface ThreadlyPlugin {
  * ```
  */
 const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>((options, meta) => {
+  const dom = options?.dom ?? false
+
   if (meta.framework === 'webpack' || meta.framework === 'rspack') {
-    return webpackPlugin(name)
+    const { compiler } = meta.framework === 'webpack' ? meta.webpack : meta.rspack
+    return webpackPlugin(name, compiler.options.target, dom)
   }
 
   const workers = new Map<string, WorkerEntry>()
@@ -73,7 +77,7 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
     return workers.get(path) ?? (root ? workers.get(resolve(root, `.${path}`)) : undefined)
   }
 
-  function transform(code: string, id: string, hotReload = false) {
+  function transform(code: string, id: string, settings: CompileOptions) {
     if (
       !isAbsolute(id) ||
       !sourceExtension.test(id) ||
@@ -83,13 +87,10 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
       return
     }
 
-    const result = compile(code, id, `./${basename(id)}${query}`, {
-      workerConstructor: vite,
-      hotReload,
-    })
+    const result = compile(code, id, `./${basename(id)}${query}`, settings)
     if (!result) return
 
-    workers.set(workerId(id), { filename: id, output: result })
+    workers.set(workerId(id), { filename: id, settings, output: result })
     return { code: result.code, map: result.map }
   }
 
@@ -100,7 +101,8 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
 
     // During development, the worker URL may be requested before the updated host module.
     const output =
-      entry.output ?? compile(await readFile(entry.filename, 'utf8'), entry.filename, '')
+      entry.output ??
+      compile(await readFile(entry.filename, 'utf8'), entry.filename, '', entry.settings)
     return output ? { code: output.workerCode, map: output.workerMap } : 'export {}'
   }
 
@@ -144,7 +146,11 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
       }
     },
     transform(code, id) {
-      return transform(code, id)
+      const context = this.getNativeBuildContext?.()
+      const node =
+        context?.framework === 'esbuild' && context.build.initialOptions.platform === 'node'
+
+      return transform(code, id, { dom: node ? false : dom })
     },
   }
 
@@ -170,7 +176,13 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
       },
 
       transform(code, id, options) {
-        return transform(code, id, this.environment.mode === 'dev' && !options.ssr)
+        const server = options.ssr || this.environment.config.consumer === 'server'
+
+        return transform(code, id, {
+          workerConstructor: true,
+          hotReload: this.environment.mode === 'dev' && !server,
+          dom: server ? false : dom,
+        })
       },
 
       hotUpdate({ file, timestamp }) {
@@ -188,7 +200,17 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
     }
   } else if (meta.framework === 'rollup' || meta.framework === 'rolldown') {
     plugin.rollup = { load: loadChunk }
-    plugin.rolldown = { load: loadChunk }
+
+    let node = false
+    plugin.rolldown = {
+      load: loadChunk,
+      buildStart(options) {
+        node = options.platform === 'node'
+      },
+      transform(code, id) {
+        return transform(code, id, { dom: node ? false : dom })
+      },
+    }
   } else if (meta.framework === 'esbuild') {
     plugin.load = (id) => {
       const entry = lookup(id)

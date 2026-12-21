@@ -1,14 +1,14 @@
 import type { WorkerSource } from '@threadlyjs/runtime'
 import type { RunOptions } from '@threadlyjs/scheduler'
 import { snapshotCaptures } from '../worker/codec.js'
-import { entry, taskCaptures, type Callable, type Entry } from './entry.js'
+import { entry, taskBindings, type Callable, type Entry, type TaskScope } from './entry.js'
 import { pool, type Pool } from './pool.js'
 
 /** A worker function bound to its entry and the captures taken at definition time. */
 export interface Task<F extends Callable> {
   /** Call the task on the default pool. */
   (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
-  /** Use the default pool with per-call cancellation, timeout or ownership transfer. */
+  /** Use the default pool with cancellation, a deadline, ownership transfer or a fresh worker. */
   run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
   /** The underlying worker registration. Pass the task itself to an explicit pool. */
   readonly entry: Entry<F>
@@ -64,9 +64,20 @@ export function shutdown(): Promise<void> {
   return defaultPoolClosing
 }
 
-/** Generated host modules snapshot captures once when binding an inline task. */
-export function bindTask(source: WorkerSource, key: string, values: unknown[]) {
+/**
+ * Generated host modules snapshot captures once when binding an inline task.
+ * The optional factory runs once per submission, including a whole batch.
+ * Its handle follows the captured values. The host disposes the scope before
+ * the submission settles, including on failure, cancellation or timeout.
+ */
+export function bindTask(
+  source: WorkerSource,
+  key: string,
+  values: unknown[],
+  acquire?: () => TaskScope,
+) {
   const task = entry<(...args: unknown[]) => unknown>(source, key)
-  taskCaptures.set(task, snapshotCaptures(values))
+  taskBindings.set(task, { captures: snapshotCaptures(values), acquire })
+
   return thread(task)
 }

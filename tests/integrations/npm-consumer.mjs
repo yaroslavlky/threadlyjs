@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -14,7 +22,46 @@ const packages = directory
       .filter((file) => file.endsWith('.tgz'))
       .map((file) => resolve(directory, file))
   : ['@threadlyjs/core', '@threadlyjs/unplugin']
-if (directory) assert.equal(packages.length, 7)
+if (directory) assert.equal(packages.length, 8)
+
+// Exercise the installed browser archive without relying on workspace aliases or source files.
+async function checkBrowserPackage(root, page, { build, preview }, example) {
+  const project = mkdtempSync(join(root, `${example}-`))
+
+  for (const file of readdirSync(join('examples', example))) {
+    if (/\.(ts|html)$/.test(file)) {
+      copyFileSync(join('examples', example, file), join(project, file))
+    }
+  }
+
+  const config = { root: project, logLevel: 'error' }
+  await build(config)
+  const server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
+
+  try {
+    await page.goto(server.resolvedUrls.local[0])
+
+    if (example === 'dom') {
+      await page.waitForFunction(() => globalThis.document.title.startsWith('Viewport '))
+      await page.setViewportSize({ width: 900, height: 600 })
+      await page.getByRole('button').click()
+      await page.waitForFunction(() => globalThis.document.title === 'Viewport 900 × 600')
+
+      assert.equal(await page.locator('output > span.dimensions').textContent(), '900 × 600')
+      return
+    }
+
+    await page
+      .locator('output')
+      .filter({ hasText: 'Threadly browser bridge / P' })
+      .waitFor({ timeout: 15000 })
+
+    assert.equal(await page.locator('#status').textContent(), 'Updated by a worker')
+  } finally {
+    await server.close()
+  }
+}
+
 const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
 const tutorial = readFileSync('apps/docs/src/content/docs/getting-started/quick-start.md', 'utf8')
 const root = mkdtempSync(join(tmpdir(), 'threadly-npm-'))
@@ -58,6 +105,11 @@ try {
         timeout: 15000,
       })
       await Promise.all([count, page.goto(server.resolvedUrls.local[0])])
+
+      if (directory) {
+        await checkBrowserPackage(root, page, { build, preview }, 'browser')
+        await checkBrowserPackage(root, page, { build, preview }, 'dom')
+      }
     } finally {
       await browser.close()
     }

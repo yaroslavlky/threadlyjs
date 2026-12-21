@@ -125,3 +125,8 @@ export function capabilities(): Capabilities {
     parallelism: availableParallelism(),
   }
 }
+
+/** Browser worker services are unavailable on the Node transport. @experimental */
+export function registerWorkerService(): never {
+  throw new Error('Worker services require a browser host')
+}

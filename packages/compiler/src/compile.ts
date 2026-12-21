@@ -2,6 +2,7 @@ import babelGenerate from '@babel/generator'
 import { REACT, THREADLY } from './analysis/bindings.js'
 import { assertWorkerImports } from './analysis/imports.js'
 import { extractEntries } from './extraction/extract.js'
+import { domPermissions } from './generation/dom.js'
 import { transformHostModule } from './generation/host.js'
 import { buildWorkerModule } from './generation/worker.js'
 import { parseModule } from './module.js'
@@ -41,6 +42,24 @@ export interface CompileOptions {
   workerUrl?: boolean
   /** Register the default pool for shutdown when the hot module is disposed. */
   hotReload?: boolean
+
+  /**
+   * Bind free window and document references in inline browser tasks.
+   * Disabled by default. Set true for read-only access through the DOM proxy.
+   * @experimental
+   */
+  dom?:
+    | boolean
+    | {
+        /** Permit DOM writes and mutating methods for trusted tasks. Defaults to false. */
+        allowWrites?: boolean
+        /** Allow reading and writing script-visible cookies. Defaults to false. */
+        cookies?: boolean
+        /** Allow reading and changing page storage. Defaults to false. */
+        storage?: boolean
+        /** Maximum page objects held per job, including a batch. Defaults to 1,024. */
+        maxElements?: number
+      }
 }
 
 /**
@@ -68,12 +87,13 @@ export function compile(
   if (!source.includes(THREADLY) && !source.includes(REACT) && !source.includes('\\')) return null
 
   const ast = parseModule(source, filename)
-  const entries = extractEntries(ast, source, filename)
+  const dom = domPermissions(options.dom)
+  const entries = extractEntries(ast, source, filename, Boolean(dom))
   if (!entries) return null
 
   assertWorkerImports(filename, entries.imports.keys())
   const worker = buildWorkerModule(ast.program, entries, filename)
-  transformHostModule(ast.program, entries, filename, workerSpecifier, options)
+  transformHostModule(ast.program, entries, filename, workerSpecifier, { ...options, dom })
 
   const generatorOptions = { sourceMaps: true, sourceFileName: filename }
   const host = generate(ast, generatorOptions, source)

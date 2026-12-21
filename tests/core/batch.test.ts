@@ -65,3 +65,22 @@ test('the batch preserves shared input references and compiler captures', async 
     await workers.close()
   }
 })
+
+test('dedicated batches share state internally and retire on success and failure', async () => {
+  const workers = pool({ size: 1, maxQueue: 0, pipeline: true })
+  const options = { isolation: 'dedicated' } as const
+
+  try {
+    expect(await workers.run(step, [10])).toBe(10)
+    expect(await workers.batch(step, [[1], [2]], options)).toEqual([1, 3])
+    expect(workers.stats()).toEqual({ active: 0, queued: 0, workers: 0, retiring: 0 })
+
+    await expect(workers.batch(step, [[7], [-1]], options)).rejects.toThrow('negative')
+    expect(await workers.run(step, [0])).toBe(0)
+
+    expect(await workers.run(step, [3], options)).toBe(3)
+    expect(await workers.run(step, [0])).toBe(0)
+  } finally {
+    await workers.close()
+  }
+})

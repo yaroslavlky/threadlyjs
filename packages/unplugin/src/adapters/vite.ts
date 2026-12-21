@@ -1,8 +1,9 @@
 import type { Plugin } from 'vite'
+import type { PluginOptions } from '../options.js'
 import threadly from '../plugin.js'
 
 /** Browser policies applied by the Vite adapter. */
-export interface ViteOptions {
+export interface ViteOptions extends PluginOptions {
   /** Send COOP and COEP on the dev and preview servers. Off by default. */
   crossOriginIsolation?: boolean
 }

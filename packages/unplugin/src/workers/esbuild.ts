@@ -1,9 +1,10 @@
 import { dirname, extname, resolve } from 'node:path'
-import type { Compilation } from '@threadlyjs/compiler'
+import type { Compilation, CompileOptions } from '@threadlyjs/compiler'
 import type { UnpluginOptions } from 'unplugin'
 
 export type WorkerEntry = {
   filename: string
+  settings: CompileOptions
   output?: Pick<Compilation, 'workerCode' | 'workerMap'> | undefined
 }
 

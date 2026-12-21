@@ -2,13 +2,23 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { siteLocation } from '../apps/docs/src/site'
 
-const packages = ['core', 'scheduler', 'runtime', 'react', 'memory', 'compiler', 'unplugin']
+const packages = [
+  'core',
+  'scheduler',
+  'runtime',
+  'react',
+  'memory',
+  'compiler',
+  'unplugin',
+  'browser',
+]
 const version = JSON.parse(readFileSync('packages/core/package.json', 'utf8')).version
 
-test('only the seven libraries share a public release', () => {
+test('only the listed libraries share a public release', () => {
   for (const path of ['package.json', 'apps/docs/package.json']) {
     expect(JSON.parse(readFileSync(path, 'utf8')).private).toBe(true)
   }
+
   const config = JSON.parse(readFileSync('.changeset/config.json', 'utf8'))
   expect(config.access).toBe('public')
   expect(config.fixed).toEqual([
@@ -32,6 +42,7 @@ test.each(packages)('%s retains its public ESM package boundary', (folder) => {
       registry: 'https://registry.npmjs.org/',
     },
   })
+
   if (!['compiler', 'unplugin'].includes(folder)) {
     const deps = {
       ...manifest.dependencies,

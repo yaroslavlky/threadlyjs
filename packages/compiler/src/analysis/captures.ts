@@ -4,6 +4,8 @@ import { REACT, importBinding, threadlyImport, unwrap, type WorkerImports } from
 import { workerGlobals } from './globals.js'
 import { captureKind, initializerKind } from './initializers.js'
 
+export type DomName = 'window' | 'document'
+
 export function collectWorkerImport(
   binding: Binding,
   identifier: t.Identifier,
@@ -45,7 +47,7 @@ export function collectCaptures(
   call: NodePath,
   imports: WorkerImports,
   fail: (node: t.Node, reason: string) => never,
-  dependencies?: ReadonlySet<string>,
+  { dependencies, dom }: { dependencies?: ReadonlySet<string>; dom?: Set<DomName> } = {},
 ): t.Identifier[] {
   const captures = new Map<Binding, t.Identifier>()
 
@@ -74,6 +76,11 @@ export function collectCaptures(
       const { name } = path.node
       const binding = path.scope.getBinding(name)
       if (!binding) {
+        if (dom && (name === 'document' || name === 'window')) {
+          dom.add(name)
+          return
+        }
+
         if (name === 'arguments' && localReceiver(path, root, true)) return
         if (!workerGlobals.has(name)) {
           fail(

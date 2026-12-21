@@ -1,7 +1,7 @@
 import { Scheduler, type PoolOptions, type PoolStats, type RunOptions } from '@threadlyjs/scheduler'
 import { capabilities, createTransport } from '@threadlyjs/runtime'
 import { pack, unpackResult } from '../worker/codec.js'
-import { taskCaptures, type Callable, type Entry } from './entry.js'
+import { taskBindings, type Callable, type Entry, type TaskScope } from './entry.js'
 import type { Task } from './thread.js'
 
 type PoolSource = string | (() => Worker)
@@ -10,7 +10,7 @@ type PoolSource = string | (() => Worker)
 export type Pool = {
   /**
    * Submit an entry or a task returned by thread(). The result rejects on failure,
-   * cancellation or a full queue.
+   * cancellation or a full queue. Set `isolation: 'dedicated'` to use a fresh worker.
    * Transferable buffers move at submission, including when the task has to wait.
    */
   run<F extends Callable>(
@@ -23,6 +23,7 @@ export type Pool = {
    * Submit argument tuples in one message. One worker runs them in order and
    * returns one array. Inputs, captures and results can alias across the batch.
    * Cancellation, deadlines, ownership and errors apply to the entire job.
+   * With `isolation: 'dedicated'` one fresh worker serves the whole batch.
    * The first error stops the batch without rolling back earlier effects.
    */
   batch<F extends Callable>(
@@ -44,16 +45,23 @@ export type Pool = {
 function resolveTask<F extends Callable>(task: Entry<F> | Task<F>) {
   const registration = typeof task === 'function' ? task.entry : task
   if (!registration) throw new TypeError('Expected an entry() or thread() task')
+
   const { source, key } = registration
-  const captures = taskCaptures.get(registration) ?? []
+
   return {
     source: typeof source === 'function' ? source : source.href,
     key,
-    encode: (args: Parameters<F>) => ({
-      count: captures.length,
-      values: [...captures, ...pack(args)],
-    }),
+    binding: taskBindings.get(registration),
   }
+}
+
+function createEncoder(captures: ReturnType<typeof pack> = [], scope?: TaskScope) {
+  const inputs = scope ? [...captures, ...pack([scope.handle])] : captures
+
+  return (args: readonly unknown[]) => ({
+    count: inputs.length,
+    values: [...inputs, ...pack(args)],
+  })
 }
 
 /**
@@ -85,10 +93,18 @@ export function pool(options: PoolOptions = {}): Pool {
       args: Parameters<F>,
       options?: RunOptions,
     ): Promise<Awaited<ReturnType<F>>> {
-      const { source, key, encode } = resolveTask(task)
-      const input = encode(args)
-      const result = await scheduler.run(source, key, input, options)
-      return unpackResult(result, input.values) as Awaited<ReturnType<F>>
+      const { source, key, binding } = resolveTask(task)
+      const scope = binding?.acquire?.()
+
+      try {
+        const encode = createEncoder(binding?.captures, scope)
+        const input = encode(args)
+        const result = await scheduler.run(source, key, input, options)
+
+        return unpackResult(result, input.values) as Awaited<ReturnType<F>>
+      } finally {
+        scope?.dispose()
+      }
     },
 
     async batch<F extends Callable>(
@@ -96,15 +112,24 @@ export function pool(options: PoolOptions = {}): Pool {
       calls: readonly Parameters<F>[],
       options?: RunOptions,
     ): Promise<Awaited<ReturnType<F>>[]> {
-      const { source, key, encode } = resolveTask(task)
-      const batch = calls.map(encode)
-      const results = await scheduler.run(source, key, { batch }, options)
-      if (!Array.isArray(results) || results.length !== batch.length) {
-        throw new TypeError('Invalid batch response')
+      const { source, key, binding } = resolveTask(task)
+      const scope = binding?.acquire?.()
+
+      try {
+        const encode = createEncoder(binding?.captures, scope)
+        const batch = calls.map(encode)
+        const results = await scheduler.run(source, key, { batch }, options)
+
+        if (!Array.isArray(results) || results.length !== batch.length) {
+          throw new TypeError('Invalid batch response')
+        }
+
+        return batch.map(
+          (call, index) => unpackResult(results[index], call.values) as Awaited<ReturnType<F>>,
+        )
+      } finally {
+        scope?.dispose()
       }
-      return batch.map(
-        (call, index) => unpackResult(results[index], call.values) as Awaited<ReturnType<F>>,
-      )
     },
 
     stats: () => scheduler.stats(),

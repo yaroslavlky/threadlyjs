@@ -8,7 +8,7 @@ import {
   unwrap,
   type WorkerImports,
 } from '../analysis/bindings.js'
-import { collectCaptures } from '../analysis/captures.js'
+import { collectCaptures, type DomName } from '../analysis/captures.js'
 import { extractHook } from './hooks.js'
 import { actorMethods, classTarget, validateActor } from './actor.js'
 import { ThreadlyCompileError } from '../module.js'
@@ -26,7 +26,7 @@ type Entry = {
   factory: t.ArrowFunctionExpression
 }
 
-type Task = Entry & { kind: 'task' }
+type Task = Entry & { kind: 'task'; dom?: ReadonlySet<DomName> }
 export type Actor = Entry & { kind: 'actor'; methods: string[] }
 
 export interface Extraction {
@@ -42,10 +42,18 @@ export interface Extraction {
     hookReducer: t.Identifier
     expose: t.Identifier
     shutdown: t.Identifier
+    createDomBridge: t.Identifier
+    getDom: t.Identifier
+    domHandle: t.Identifier
   }
 }
 
-export function extractEntries(ast: t.File, source: string, filename: string): Extraction | null {
+export function extractEntries(
+  ast: t.File,
+  source: string,
+  filename: string,
+  enableDom: boolean,
+): Extraction | null {
   const tasks: Task[] = []
   const actors: Actor[] = []
   const imports: WorkerImports = new Map()
@@ -67,6 +75,9 @@ export function extractEntries(ast: t.File, source: string, filename: string): E
         hookReducer: path.scope.generateUidIdentifier('hookReducer'),
         expose: path.scope.generateUidIdentifier('expose'),
         shutdown: path.scope.generateUidIdentifier('shutdown'),
+        createDomBridge: path.scope.generateUidIdentifier('createDomBridge'),
+        getDom: path.scope.generateUidIdentifier('getDom'),
+        domHandle: path.scope.generateUidIdentifier('domHandle'),
       }
     },
 
@@ -120,12 +131,21 @@ export function extractEntries(ast: t.File, source: string, filename: string): E
           fail(call.node, 'Extracted tasks accept exactly one function.')
         }
 
-        const captures = collectCaptures(argument, call, imports, fail)
+        const dom = new Set<DomName>()
+        const captures = collectCaptures(argument, call, imports, fail, enableDom ? { dom } : {})
+
         const factory = t.arrowFunctionExpression(
           captures.map(({ name }) => t.identifier(name)),
           t.cloneNode(argument.node),
         )
-        tasks.push({ kind: 'task', id: `task${tasks.length}_${revision}`, call, captures, factory })
+        tasks.push({
+          kind: 'task',
+          id: `task${tasks.length}_${revision}`,
+          call,
+          captures,
+          factory,
+          dom,
+        })
         return
       }
 

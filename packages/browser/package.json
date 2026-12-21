@@ -1,0 +1,47 @@
+{
+  "name": "@threadlyjs/browser",
+  "version": "0.2.0",
+  "description": "Synchronous DOM access, page events and analytics forwarding for dedicated Threadly workers",
+  "license": "MIT",
+  "author": "Yaroslav",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yaroslavlky/threadlyjs.git",
+    "directory": "packages/browser"
+  },
+  "homepage": "https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser#readme",
+  "bugs": {
+    "url": "https://github.com/yaroslavlky/threadlyjs/issues"
+  },
+  "keywords": [
+    "threadly",
+    "web-workers",
+    "typescript",
+    "browser",
+    "dom",
+    "analytics"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --dts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@threadlyjs/runtime": "workspace:*",
+    "@threadlyjs/scheduler": "workspace:*"
+  }
+}
