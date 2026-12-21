@@ -132,3 +132,26 @@ test('cancelled middle and tail jobs release capacity and preserve FIFO order', 
     await pool.close()
   }
 })
+
+test('startup timeouts are configurable and separate from task deadlines', async () => {
+  const delayed = new URL('../fixtures/slow-start-worker.mjs', import.meta.url)
+  expect(() => new Scheduler(createTransport, 1, { startupTimeoutMs: 0 })).toThrow(RangeError)
+  const impatient = new Scheduler(createTransport, 1, { startupTimeoutMs: 1 })
+  try {
+    await expect(impatient.run(delayed, 'echo', null)).rejects.toMatchObject({
+      code: 'STARTUP_TIMEOUT',
+    })
+  } finally {
+    await impatient.close()
+  }
+
+  const patient = new Scheduler(createTransport, 1, { startupTimeoutMs: 30_000 })
+  try {
+    await expect(patient.run(delayed, 'echo', 42, { timeoutMs: 1 })).rejects.toMatchObject({
+      name: 'TimeoutError',
+    })
+    await expect(patient.run(delayed, 'echo', 42)).resolves.toBe(42)
+  } finally {
+    await patient.close()
+  }
+})

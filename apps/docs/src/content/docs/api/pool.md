@@ -51,12 +51,13 @@ Pass a [thread()](../thread/) task or an [entry()](../entry/) reference to `work
 
 ## Pool options
 
-| Option     | Default                                    | Effect                                                                  |
-| ---------- | ------------------------------------------ | ----------------------------------------------------------------------- |
-| `size`     | Host parallelism minus one, clamped to 1–4 | Maximum workers. Set an integer from 1 to 1,024.                        |
-| `maxQueue` | `2 * size`                                 | Extra places for waiting jobs. Use 0 to reject excess work immediately. |
-| `idleMs`   | 1,000 ms                                   | Time an idle worker can stay alive for reuse.                           |
-| `pipeline` | `false`                                    | Allow one additional posted call per busy worker.                       |
+| Option             | Default                                    | Effect                                                                  |
+| ------------------ | ------------------------------------------ | ----------------------------------------------------------------------- |
+| `size`             | Host parallelism minus one, clamped to 1–4 | Maximum workers. Set an integer from 1 to 1,024.                        |
+| `maxQueue`         | `2 * size`                                 | Extra places for waiting jobs. Use 0 to reject excess work immediately. |
+| `idleMs`           | 1,000 ms                                   | Time an idle worker can stay alive for reuse.                           |
+| `startupTimeoutMs` | 10,000 ms                                  | Maximum time for each worker to announce its registry.                  |
+| `pipeline`         | `false`                                    | Allow one additional posted call per busy worker.                       |
 
 With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If all three are outstanding, the fourth rejects with `ThreadlyError: Worker queue is full`. For long lists, bound submissions with [parallel()](../parallel/).
 
@@ -74,23 +75,23 @@ With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If al
 
 ## Errors
 
-A non-boolean `pipeline` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `timeoutMs` for a task is an integer from 1 to 2³¹ − 1 ms.
+A non-boolean `pipeline` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `startupTimeoutMs` and `timeoutMs` for a task are integers from 1 to 2³¹ − 1 ms. The startup limit does not extend task deadlines.
 
 An abort rejects with its reason. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. A task exception comes back as an `Error` with its original name and message. [Cancellation](../../guide/cancellation/) cannot return a transferred buffer.
 
 Scheduler and connection failures use `ThreadlyError` from `@threadlyjs/core`. Its `code` has type `ThreadlyErrorCode`.
 
-| Code                           | Condition                                                               |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `QUEUE_FULL`                   | Capacity exhausted before transfer. The caller still owns the buffer.   |
-| `POOL_CLOSED`                  | Shutdown has started.                                                   |
-| `SHUTDOWN_TIMEOUT`             | Accepted work exceeded the drain deadline.                              |
-| `WORKER_FAILED`                | The transport reported a failure. Inspect `cause`. No automatic replay. |
-| `RECOVERY_EXHAUSTED`           | Repeated failures rejected the waiting jobs for the affected module.    |
-| `STARTUP_TIMEOUT`              | The worker failed to send its registry within ten seconds.              |
-| `UNKNOWN_TASK`                 | The registry lacks this key. Check deployed module versions.            |
-| `INVALID_PROTOCOL`             | A response failed format or version validation.                         |
-| `WORKER_BUSY`, `WORKER_CLOSED` | A direct `Connection` call found the connection busy or closed.         |
+| Code                           | Condition                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `QUEUE_FULL`                   | Capacity exhausted before transfer. The caller still owns the buffer.                              |
+| `POOL_CLOSED`                  | Shutdown has started.                                                                              |
+| `SHUTDOWN_TIMEOUT`             | Accepted work exceeded the drain deadline.                                                         |
+| `WORKER_FAILED`                | The transport reported a failure. Inspect `cause`. No automatic replay.                            |
+| `RECOVERY_EXHAUSTED`           | Repeated failures rejected the waiting jobs for the affected module.                               |
+| `STARTUP_TIMEOUT`              | The worker failed to send its registry within the pool’s startup timeout (ten seconds by default). |
+| `UNKNOWN_TASK`                 | The registry lacks this key. Check deployed module versions.                                       |
+| `INVALID_PROTOCOL`             | A response failed format or version validation.                                                    |
+| `WORKER_BUSY`, `WORKER_CLOSED` | A direct `Connection` call found the connection busy or closed.                                    |
 
 ## TypeScript
 
@@ -123,6 +124,7 @@ interface PoolOptions {
   size?: number
   maxQueue?: number
   idleMs?: number
+  startupTimeoutMs?: number
   pipeline?: boolean
 }
 

@@ -1,6 +1,6 @@
 # @threadlyjs/scheduler
 
-`Scheduler` owns worker slots and a bounded FIFO. The default size is the host parallelism hint minus one, clamped to 1–4, with two waiting places per worker. Idle workers expire after one second. A retiring slot still counts against capacity.
+`Scheduler` owns worker slots and a bounded FIFO. The default size is the host parallelism hint minus one, clamped to 1–4, with two waiting places per worker. Idle workers expire after one second. The registry handshake has a 10-second limit; set `startupTimeoutMs` on a pool for slower worker initialization. Task deadlines are independent. A retiring slot still counts against capacity.
 
 `Connection` validates protocol version and registry keys before sending one request at a time. `serve` accepts a static map of handlers receiving input and an AbortSignal. Generated registry keys include a source revision. Manual keys are application contracts, so version them when you change behavior. A registry cannot detect changed code under an unchanged key.
 

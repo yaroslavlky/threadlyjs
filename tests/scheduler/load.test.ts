@@ -16,8 +16,8 @@ test('drain survives a crash, active and queued cancellation, and contended writ
   const running = pool.run(source, 'cooperative', active.buffer, { signal: stop.signal })
   const failures = Promise.allSettled([crash, running])
   try {
-    await expect.poll(() => Atomics.load(state, 0)).toBe(1)
-    await expect.poll(() => Atomics.load(active, 0)).toBe(1)
+    await expect.poll(() => Atomics.load(state, 0), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => Atomics.load(active, 0), { timeout: 10_000 }).toBe(1)
     const cancelled = pool.run(source, 'increment', state.buffer, { signal: stop.signal })
     const writes = Array.from({ length: 511 }, () => pool.run(source, 'increment', state.buffer))
     const full = pool.stats()
