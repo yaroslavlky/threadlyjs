@@ -5,7 +5,7 @@ npm install @threadlyjs/core
 npm install -D @threadlyjs/unplugin
 ```
 
-Extracts inline `thread()` tasks and supported `actor()` classes into worker entries. Import the adapter for your bundler to load only its TypeScript declarations.
+Extracts inline tasks, `thread(fn)` with a top-level function in the same module, and supported `actor()` classes into worker entries. Import the adapter for your bundler to load only its TypeScript declarations.
 
 ```ts
 import { defineConfig } from 'vite'
@@ -53,7 +53,7 @@ const readPage = thread(() => ({
 console.log(await readPage())
 ```
 
-With `dom: true`, free `document` and `window` references in inline tasks use a read-only proxy. The page resolves members and checks permissions at runtime. Keep synchronous DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
+With `dom: true`, free `document` and `window` references in tasks and their local helpers use a read-only proxy. The page resolves members and checks permissions at runtime. Keep synchronous DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
 
 Use `dom: { allowWrites: true, maxElements: 32 }` to permit DOM writes and limit retained page objects per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. All three permissions default to false. Enable them only for trusted tasks. For events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
 

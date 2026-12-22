@@ -2,7 +2,7 @@
 title: 'thread()'
 ---
 
-Run a registered function in the default pool. With the compiler, pass an inline function to generate the worker module and registration. Use the [quick start configuration](../../getting-started/quick-start/) for this example.
+Run a registered function in the default pool. The compiler accepts an inline callback or a [top-level function from the same module](../../guide/captures/#reuse-a-local-function). Use the [quick start configuration](../../getting-started/quick-start/) for this example.
 
 ```ts title="task.ts"
 import { pool, shutdown, thread } from '@threadlyjs/core'
@@ -23,7 +23,7 @@ try {
 
 ## How it works
 
-`task` is a function expression extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
+`task` is a function extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
 
 Arguments cross the worker boundary at each call. The compiler snapshots ordinary captures when binding the function. Pass changing values as arguments and see the [data rules](../../guide/data/) for shared handles and unsupported values.
 
@@ -41,7 +41,7 @@ console.log(await read())
 console.log(await read.run([], { isolation: 'dedicated' }))
 ```
 
-The compiler detects free `document` and `window` references in inline tasks. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
+The compiler detects free `document` and `window` references in tasks and their helpers. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
 
 The pool can reuse a worker after access ends. Timers, module state and copied data can outlive a call. Use `isolation: 'dedicated'` to start a fresh worker for one submission. A [batch](../pool/) shares one worker across all calls in that submission. Pool limits still apply. Shared memory and changes to the page can outlive the worker.
 
@@ -55,7 +55,7 @@ Calling `thread(fn)` without the transform throws `TypeError` synchronously. A w
 
 | API                        | Contract                                                     |
 | -------------------------- | ------------------------------------------------------------ |
-| `task`                     | Inline function with the transform, or a registered entry.   |
+| `task`                     | Inline callback, same-module function or registered entry.   |
 | `task(...args)`            | Run in the default pool and return a promise for the result. |
 | `task.run(args, options?)` | Run with [pool options](../pool/#run-options).               |
 | `task.entry`               | Read-only reference to the worker source and key.            |

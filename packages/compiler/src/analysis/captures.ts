@@ -1,16 +1,15 @@
 import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
 import { REACT, importBinding, threadlyImport, unwrap, type WorkerImports } from './bindings.js'
-import { workerGlobals } from './globals.js'
 import { captureKind, initializerKind } from './initializers.js'
 
-export type DomName = 'window' | 'document'
+export type Fail = (node: t.Node, reason: string) => never
 
 export function collectWorkerImport(
   binding: Binding,
   identifier: t.Identifier,
   imports: WorkerImports,
-  fail: (node: t.Node, reason: string) => never,
+  fail: Fail,
   reactHook: boolean,
 ) {
   const imported = importBinding(binding)
@@ -42,15 +41,34 @@ export function collectWorkerImport(
   return true
 }
 
-export function collectCaptures(
+export function checkCapture(
+  binding: Binding,
+  identifier: t.Identifier,
+  call: NodePath,
+  fail: Fail,
+  dependencies?: ReadonlySet<Binding>,
+) {
+  const { name } = identifier
+  if (call.scope.getBinding(name) !== binding) {
+    fail(identifier, `Cannot capture "${name}" through a shadowed binding at the call site.`)
+  }
+  const explicit = binding.constant && dependencies?.has(binding)
+  const kind = captureKind(binding, call)
+  if ((!kind && !explicit) || (kind === 'react state' && !dependencies)) {
+    fail(
+      identifier,
+      `Cannot capture "${name}". Use an initialized immutable primitive, plain literal data with read-only field access, a shared record, or an explicit argument.`,
+    )
+  }
+}
+
+export function visitReferences(
   root: NodePath,
   call: NodePath,
-  imports: WorkerImports,
-  fail: (node: t.Node, reason: string) => never,
-  { dependencies, dom }: { dependencies?: ReadonlySet<string>; dom?: Set<DomName> } = {},
-): t.Identifier[] {
-  const captures = new Map<Binding, t.Identifier>()
-
+  fail: Fail,
+  reference: (path: NodePath<t.Identifier>, binding: Binding | undefined) => void,
+  owner?: Binding,
+) {
   const checkWrite = (path: NodePath, target: t.Node) => {
     for (const identifier of writtenIdentifiers(target)) {
       const binding = path.scope.getBinding(identifier.name)
@@ -75,38 +93,10 @@ export function collectCaptures(
       if (!path.isIdentifier() || typePosition(path, root)) return
       const { name } = path.node
       const binding = path.scope.getBinding(name)
-      if (!binding) {
-        if (dom && (name === 'document' || name === 'window')) {
-          dom.add(name)
-          return
-        }
-
-        if (name === 'arguments' && localReceiver(path, root, true)) return
-        if (!workerGlobals.has(name)) {
-          fail(
-            path.node,
-            `Unknown worker binding "${name}". Pass it as an argument or import a worker-safe module.`,
-          )
-        }
-        return
-      }
-      if (inside(binding.path, root)) return
-
-      if (collectWorkerImport(binding, path.node, imports, fail, dependencies !== undefined)) return
-
-      if (captures.has(binding)) return
-      if (call.scope.getBinding(name) !== binding) {
-        fail(path.node, `Cannot capture "${name}" through a shadowed binding at the call site.`)
-      }
-      const explicit = binding.constant && dependencies?.has(name)
-      const kind = captureKind(binding, call)
-      if ((!kind && !explicit) || (kind === 'react state' && !dependencies)) {
-        fail(
-          path.node,
-          `Cannot capture "${name}". Use an initialized immutable primitive, plain literal data with read-only field access, a shared record, or an explicit argument.`,
-        )
-      }
-      captures.set(binding, path.node)
+      if (!binding && name === 'arguments' && localReceiver(path, root, true)) return
+      if (owner && binding?.path === root) return reference(path, owner)
+      if (binding && inside(binding.path, root)) return
+      reference(path, binding)
     },
 
     AssignmentExpression(path) {
@@ -153,8 +143,6 @@ export function collectCaptures(
       fail(path.node, 'JSX is unsupported in extracted workers.')
     },
   })
-
-  return [...captures.values()]
 }
 
 function inside(path: NodePath, root: NodePath): boolean {

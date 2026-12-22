@@ -26,7 +26,7 @@ describe('source maps and diagnostics', () => {
 
   it.each([
     ['let value = 2; thread(() => value)', 'Cannot capture "value"'],
-    ['const value = () => 2; thread(() => value())', 'Cannot capture "value"'],
+    ['let value = () => 2; thread(() => value())', 'Cannot capture "value"'],
     ['const value = { get n() { return 2 } }; thread(() => value.n)', 'Cannot capture "value"'],
     ['const value = { n: 2 }; value.n = 3; thread(() => value.n)', 'Cannot capture "value"'],
     [

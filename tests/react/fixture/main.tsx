@@ -10,6 +10,11 @@ import {
 import { taskSignal } from '@threadlyjs/core'
 import { applyAction } from './reduce.js'
 
+function checkedDouble(input: number) {
+  if (input < 0) throw new Error('Invalid input')
+  return input * 2
+}
+
 function App() {
   const [query, setQuery] = useState('first')
   const [actions, setActions] = useState('')
@@ -41,10 +46,10 @@ function App() {
   }, [query])
 
   const task = useThread((input: number) => {
-    if (input < 0) throw new Error('Invalid input')
+    const result = checkedDouble(input)
     for (let i = 1; i <= 100; i++) state.progress = i
     state.completed = true
-    return input * 2
+    return result
   })
 
   async function submit() {

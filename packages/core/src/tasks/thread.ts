@@ -20,7 +20,7 @@ let defaultPoolClosing: Promise<void> | undefined
 /**
  * Create a task that uses the default pool when called directly.
  * Pass it to Pool.run to choose a different pool for a single call.
- * Inline functions require the Threadly compiler.
+ * Inline callbacks and top-level functions from the same module require the Threadly compiler.
  * Use {@link entry} for a registered task. Arguments are cloned on submission.
  * Pass shared handles directly to preserve shared storage.
  *

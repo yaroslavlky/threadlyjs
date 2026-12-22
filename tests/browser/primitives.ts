@@ -14,6 +14,11 @@ const update = thread((handle: DomHandle, value: string | null) => {
 })
 
 const selector = '#target'
+
+function readTarget() {
+  return document.querySelector(selector)!
+}
+
 const inspect = thread(async (label: string) => {
   await Promise.resolve()
 
@@ -21,11 +26,11 @@ const inspect = thread(async (label: string) => {
     throw new Error('Inconsistent page identity')
   }
 
-  if (document.getElementById('target') !== document.querySelector(selector)) {
+  if (document.getElementById('target') !== readTarget()) {
     throw new Error('Inconsistent element identity')
   }
 
-  return label + document.querySelector(selector)!.textContent
+  return label + readTarget().textContent
 })
 
 const write = thread(() => {

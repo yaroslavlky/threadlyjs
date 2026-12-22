@@ -49,8 +49,9 @@ export function transformHostModule(
     (a, b) => (b.call.node.start ?? 0) - (a.call.node.start ?? 0),
   )
   for (const entry of replacements) {
-    const { kind, id, call, captures, hook } = entry
-    const values = t.arrayExpression(captures.map((capture) => t.cloneNode(capture)))
+    const { kind, id, call, captures, hook, hostRead } = entry
+    const array = t.arrayExpression(captures.map((capture) => t.cloneNode(capture)))
+    const values = hostRead ? t.sequenceExpression([t.cloneNode(hostRead), array]) : array
     if (hook) {
       // Keep React's hook call and dependency array intact on the host.
       call.node.arguments[0] = t.objectExpression([

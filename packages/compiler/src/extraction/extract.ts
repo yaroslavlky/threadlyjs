@@ -8,7 +8,8 @@ import {
   unwrap,
   type WorkerImports,
 } from '../analysis/bindings.js'
-import { collectCaptures, type DomName } from '../analysis/captures.js'
+import { moduleFunction, type DomName, type WorkerScope } from '../analysis/dependencies.js'
+import { extractFactory } from '../generation/factory.js'
 import { extractHook } from './hooks.js'
 import { actorMethods, classTarget, validateActor } from './actor.js'
 import { ThreadlyCompileError } from '../module.js'
@@ -22,6 +23,7 @@ type Entry = {
   id: string
   hook?: boolean
   call: NodePath<t.CallExpression>
+  hostRead: t.Identifier | undefined
   captures: t.Identifier[]
   factory: t.ArrowFunctionExpression
 }
@@ -33,6 +35,7 @@ export interface Extraction {
   tasks: Task[]
   actors: Actor[]
   imports: WorkerImports
+  helpers: WorkerScope['helpers']
   bindings: {
     source: t.Identifier
     worker: t.Identifier
@@ -63,6 +66,8 @@ export function extractEntries(
   const fail = (node: t.Node, reason: string): never => {
     throw new ThreadlyCompileError(filename, node, reason)
   }
+
+  const worker: WorkerScope = { imports, helpers: new Set(), fail }
 
   traverse(ast, {
     Program(path) {
@@ -96,7 +101,7 @@ export function extractEntries(
 
       if (hook) {
         if (hook !== 'useThread' && hook !== 'useThreadMemo' && hook !== 'useThreadReducer') return
-        const result = extractHook(hook, call, argument, imports, fail)
+        const result = extractHook(hook, call, argument, worker)
         if (!result) {
           return fail(
             argument.node,
@@ -125,25 +130,24 @@ export function extractEntries(
       }
 
       if (api === 'thread') {
-        if (!argument.isArrowFunctionExpression() && !argument.isFunctionExpression()) return
-        if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
+        if (argument.isIdentifier()) {
+          if (!moduleFunction(argument.scope.getBinding(argument.node.name))) return
+        } else if (argument.isArrowFunctionExpression() || argument.isFunctionExpression()) {
+          if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
+        } else {
+          return
+        }
         if (call.node.arguments.length !== 1) {
           fail(call.node, 'Extracted tasks accept exactly one function.')
         }
 
         const dom = new Set<DomName>()
-        const captures = collectCaptures(argument, call, imports, fail, enableDom ? { dom } : {})
-
-        const factory = t.arrowFunctionExpression(
-          captures.map(({ name }) => t.identifier(name)),
-          t.cloneNode(argument.node),
-        )
+        const result = extractFactory(argument, call, worker, enableDom ? { api, dom } : { api })
         tasks.push({
           kind: 'task',
           id: `task${tasks.length}_${revision}`,
           call,
-          captures,
-          factory,
+          ...result,
           dom,
         })
         return
@@ -157,24 +161,18 @@ export function extractEntries(
       }
 
       validateActor(target.node, filename)
-      const captures = collectCaptures(target, call, imports, fail)
+      const result = extractFactory(target, call, worker, { api: 'actor' })
       const methods = actorMethods(target.node, filename)
-      const expression = t.toExpression(t.cloneNode(target.node))
-      const factory = t.arrowFunctionExpression(
-        captures.map(({ name }) => t.identifier(name)),
-        expression,
-      )
       actors.push({
         kind: 'actor',
         id: `actor${actors.length}_${revision}`,
         call,
-        captures,
-        factory,
+        ...result,
         methods,
       })
     },
   })
 
   if (!bindings || (!tasks.length && !actors.length)) return null
-  return { tasks, actors, imports, bindings }
+  return { tasks, actors, imports, helpers: worker.helpers, bindings }
 }

@@ -1,5 +1,6 @@
 import * as t from '@babel/types'
 import { domFactory } from './dom.js'
+import { helperDeclarations } from './factory.js'
 import type { Actor, Extraction } from '../extraction/extract.js'
 import { namedImport, ThreadlyCompileError } from '../module.js'
 
@@ -15,7 +16,7 @@ function actorRegistration({ id, factory, methods, hook }: Actor, reducer: t.Ide
 
 export function buildWorkerModule(
   program: t.Program,
-  { tasks, actors, imports, bindings }: Extraction,
+  { tasks, actors, imports, helpers: moduleHelpers, bindings }: Extraction,
   filename: string,
 ) {
   const workerImports: t.ImportDeclaration[] = []
@@ -68,6 +69,7 @@ export function buildWorkerModule(
     [
       ...workerImports,
       namedImport([['expose', bindings.expose]]),
+      ...helperDeclarations(moduleHelpers),
       t.expressionStatement(t.callExpression(bindings.expose, registries)),
     ],
     [],

@@ -19,7 +19,7 @@ flowchart TB
   accTitle: The compiler emits separate host and worker modules
   accDescr: The transform resolves the thread import and analyzes the callback bindings. The host keeps a binding with its captures. The worker registers a factory with the same key. Both modules have source maps, and the bundler resolves the worker asset.
   S["Source module with thread(fn)"] --> B["Resolve imports and lexical bindings"]
-  B --> C["Classify captures and worker imports"]
+  B --> C["Resolve helpers, captures and imports"]
   C --> H["Host: bindTask(source, key, captures)"]
   C --> W["Worker: expose(key to factory)"]
   H --> E["Bundler: host module and worker asset"]
@@ -39,6 +39,12 @@ In the example, `value` is local to the callback. `multiplier` is a capture init
 | Mutable outer binding, lexical `this` or `document` | Reports a diagnostic at the original location | Pass current data as arguments and keep DOM operations on the host.                                                                   |
 
 [Allowed and rejected examples](../../guide/captures/)
+
+## Where local functions run
+
+The compiler follows lexical bindings from each task, actor or hook. It visits each reachable function once per entry, including recursive groups. It copies declarations in source order without running unrelated initializers or importing the host module.
+
+A helper that reads a snapshot or a DOM binding lives inside the factory alongside its callers. This keeps each submission’s state separate. Helpers used only as calls and independent of those values can share one declaration in the worker module. Functions passed to other code as values stay local to the factory.
 
 ## What the adapter adds
 

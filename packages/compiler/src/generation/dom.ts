@@ -1,5 +1,5 @@
 import * as t from '@babel/types'
-import type { DomName } from '../analysis/captures.js'
+import type { DomName } from '../analysis/dependencies.js'
 import type { CompileOptions } from '../compile.js'
 import type { Extraction } from '../extraction/extract.js'
 
@@ -61,13 +61,12 @@ export function domFactory(
   }
 
   // Bind outside the callback so default parameters, recursion and local shadows work unchanged.
-  if (!t.isExpression(factory.body)) throw new TypeError('Expected an inline task factory')
+  const body = t.isBlockStatement(factory.body)
+    ? factory.body.body
+    : [t.returnStatement(factory.body)]
 
   return t.arrowFunctionExpression(
     [...factory.params, t.cloneNode(domHandle)],
-    t.blockStatement([
-      t.variableDeclaration('const', declarations),
-      t.returnStatement(factory.body),
-    ]),
+    t.blockStatement([t.variableDeclaration('const', declarations), ...body]),
   )
 }
