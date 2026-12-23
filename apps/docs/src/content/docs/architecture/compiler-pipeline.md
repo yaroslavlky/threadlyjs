@@ -53,3 +53,9 @@ The compiler emits code and maps for both modules. The bundler adapter gives the
 React hooks keep host calls and dependencies on the React side. The compiler extracts the worker callback and registers it with `@threadlyjs/react/worker`. This lets `useThreadMemo` reevaluate on host dependency changes without importing React or rendering a component in the worker. [React state semantics](../state-and-coordination/#react-task-results-and-progress)
 
 Choose the plugin when a small callback has explicit, analyzable dependencies. For worker-specific initialization or handler contracts you version independently, register a module directly. That gives you control over the worker's imports and versioned keys without asking the compiler to guess which host code should move.
+
+## Worker dependency checks
+
+Adapters check the imports and re-exports resolved by the bundler. A path back to the host entry stops the build. Vite dev checks dependencies as requests are transformed. The CLI and Node loader check relative static imports on disk.
+
+Even with no import path back to the host, a `manualChunks` rule can put a shared helper and the host in one chunk. Loading that chunk would run host initialization again. The adapter checks output membership before writing. If a grouping rule causes this error, exclude the host from the group. External modules and code injected by later plugins must be safe to run in workers.

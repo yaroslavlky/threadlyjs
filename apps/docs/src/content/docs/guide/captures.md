@@ -15,6 +15,8 @@ Use a named import of `thread` from `@threadlyjs/core` and pass an inline callba
 | Call `import('./helper.js')`                               | `Dynamic imports are unsupported`                     | Use a static import of a worker-safe helper.                                                                  |
 | Increment a recognized shared capture with `state.count++` | Diagnostic containing `not atomic`                    | Use `atomic.add(state, 'count', 1)`.                                                                          |
 
+A chain of top-level `const` aliases can refer to a local function. For example, after `const calculate = sum` you can call `thread(calculate)`. Initialize each alias after its target. An imported identifier may be a registered entry. To call an imported function, use `thread(x => imported(x))`.
+
 ## Reuse a local function
 
 A task can use a top-level function declaration or a `const` initialized with an arrow or function expression. The original function stays available on the host. Both `thread(sum)` and `thread(n => sum(n))` use the same dependency rules.

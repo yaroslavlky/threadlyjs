@@ -25,6 +25,14 @@ export default defineConfig({ plugins: [threadly()] })
 
 For configurations that use multiple bundlers, the package root exports the corresponding `.vite()`, `.rollup()`, `.rolldown()`, `.esbuild()`, `.webpack()` and `.rspack()` factories with their native types.
 
+### Worker dependencies
+
+A local function can have a top-level alias such as `const calculate = sum`. Pass it directly to `thread(calculate)`. The compiler follows immutable aliases and preserves captured values. For imported helpers, write `thread(x => helper(x))`.
+
+Keep the host entry out of worker imports. Threadly checks resolved imports, including aliases and re-exports. Rollup, Rolldown and Vite builds also check emitted chunks. Webpack and Rspack inspect worker chunk groups. esbuild checks the worker build's input and output metadata. Vite dev checks dependencies as the server transforms them. A custom chunk rule that groups the host with a worker dependency can execute host initialization twice. Put the helper in a separate chunk or remove that grouping rule.
+
+These checks cover dependencies and output visible to the adapter. Keep external packages, other plugins and runtime-loaded code safe for independent worker initialization. Avoid nesting extracted tasks inside worker imports. Threadly rejects nested worker generation in resolved source modules. In esbuild, custom loaders that supply source must provide worker-ready code. In esbuild watch mode, changes to files loaded by the worker trigger a rebuild. A child plugin's extra watch directories and auxiliary files are outside the worker metafile.
+
 Webpack and Rspack use the default worker loader and apply `output.workerPublicPath` to generated workers when configured. Watch mode tracks the task source and its worker imports. Use your bundler's TypeScript loader for TypeScript sources.
 
 ## DOM access in inline tasks
