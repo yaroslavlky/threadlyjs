@@ -5,6 +5,12 @@ description: Experimental APIs, open questions about shared storage and plans fo
 
 Threadly `0.2.0` covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
 
+## Next compiler release
+
+The compiler now follows [same-module functions](../../guide/captures/#reuse-a-local-function) from tasks, actors and React hooks. Regression checks cover direct task references, recursion, initialization order and calls shared with the host.
+
+The compiler follows local `const` aliases. Adapters check [worker dependencies and output chunks](../../architecture/compiler-pipeline/) for paths that would run host initialization again.
+
 ## Browser package
 
 The [`@threadlyjs/browser` package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives a trusted module worker synchronous access to selected DOM and browser APIs on a cross-origin isolated page. The optional `dom` compiler setting supplies scoped `window` and `document` bindings to inline tasks. The DOM proxy resolves nested objects, methods and collections dynamically. A task or batch can request a fresh worker with `isolation: 'dedicated'`. Pass an explicit, revocable DOM handle to a task, pool or actor. Dedicated sessions use a private `MessagePort` for Threadly calls and events. Scripts in one session share the same worker globals. Storage, cookies, passive events, module loading and call forwarding are opt-in. The [analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) uses a local test module. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.

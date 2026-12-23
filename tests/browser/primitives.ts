@@ -1,6 +1,6 @@
 import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
 import { actor, parallel, pool, shutdown, thread } from '@threadlyjs/core'
-import { hasDomGlobals, readRetained, remember } from './retained.js'
+import { hasDomGlobals, readRetained, recordUpdate, remember } from './retained.js'
 
 const title = thread((handle: DomHandle) => getDom(handle).document.title)
 
@@ -10,10 +10,15 @@ const update = thread((handle: DomHandle, value: string | null) => {
 
   if (value !== null) target.textContent = value
 
-  return { text: target.textContent, origin: performance.timeOrigin }
+  return { text: target.textContent, sequence: recordUpdate() }
 })
 
 const selector = '#target'
+
+function readTarget() {
+  return document.querySelector(selector)!
+}
+
 const inspect = thread(async (label: string) => {
   await Promise.resolve()
 
@@ -21,11 +26,11 @@ const inspect = thread(async (label: string) => {
     throw new Error('Inconsistent page identity')
   }
 
-  if (document.getElementById('target') !== document.querySelector(selector)) {
+  if (document.getElementById('target') !== readTarget()) {
     throw new Error('Inconsistent element identity')
   }
 
-  return label + document.querySelector(selector)!.textContent
+  return label + readTarget().textContent
 })
 
 const write = thread(() => {
@@ -113,7 +118,7 @@ async function exercise() {
         revokedActor,
         revokedTask,
         recovered: next.text,
-        reusedWorker: written!.origin === next.origin,
+        workerSequence: [written!.sequence, observed!.sequence, next.sequence],
       }
     } finally {
       await inspector.dispose()

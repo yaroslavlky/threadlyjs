@@ -34,6 +34,10 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./bundler": {
+      "types": "./dist/bundler.d.mts",
+      "import": "./dist/bundler.mjs"
+    },
     "./register": "./dist/register.mjs"
   },
   "scripts": {

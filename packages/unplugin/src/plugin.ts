@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, resolve } from 'node:path'
 import type { RspackPluginInstance } from '@rspack/core'
-import { compile, type CompileOptions } from '@threadlyjs/compiler'
+import type { CompileOptions } from '@threadlyjs/compiler'
+import { compileForBundler } from '@threadlyjs/compiler/bundler'
 import type { Plugin as EsbuildPlugin } from 'esbuild'
 import type { Plugin as RolldownPlugin } from 'rolldown'
 import type { Plugin as RollupPlugin } from 'rollup'
@@ -13,6 +14,8 @@ import type { ViteOptions } from './adapters/vite.js'
 import type { PluginOptions } from './options.js'
 import { esbuildWorkerUrl, setupEsbuild, type WorkerEntry } from './workers/esbuild.js'
 import { clean, nativeQuery, urlQuery, workerId } from './workers/requests.js'
+import { workerGraph } from './workers/graph.js'
+import { devWorkerImports, viteHostMatcher } from './workers/vite.js'
 import { webpackPlugin } from './workers/webpack.js'
 
 const name = '@threadlyjs/unplugin'
@@ -77,33 +80,42 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
     return workers.get(path) ?? (root ? workers.get(resolve(root, `.${path}`)) : undefined)
   }
 
+  function sourceModule(id: string) {
+    return (
+      isAbsolute(id) &&
+      sourceExtension.test(id) &&
+      !/[/\\]node_modules[/\\]/.test(id) &&
+      !workers.has(id)
+    )
+  }
+
   function transform(code: string, id: string, settings: CompileOptions) {
-    if (
-      !isAbsolute(id) ||
-      !sourceExtension.test(id) ||
-      /[/\\]node_modules[/\\]/.test(id) ||
-      workers.has(id)
-    ) {
-      return
+    if (!sourceModule(id)) return
+
+    const result = compileForBundler(code, id, `./${basename(id)}${query}`, settings)
+    const worker = workerId(id)
+    // An SSR transform must not replace the live browser worker or its DOM settings.
+    if (settings.hotReload || !workers.get(worker)?.settings.hotReload) {
+      if (result) workers.set(worker, { filename: id, settings, output: result })
+      else workers.delete(worker)
     }
-
-    const result = compile(code, id, `./${basename(id)}${query}`, settings)
     if (!result) return
-
-    workers.set(workerId(id), { filename: id, settings, output: result })
     return { code: result.code, map: result.map }
   }
 
   async function loadWorker(this: WatchContext, id: string) {
     const entry = lookup(id)
     if (!entry || id.endsWith(urlQuery) || /[?&]worker(?:&|$)/.test(id)) return
-    this.addWatchFile(entry.filename)
+    // Vite dev treats watched files as imports. hotUpdate invalidates this URL instead.
+    if (!entry.settings.hotReload) this.addWatchFile(entry.filename)
 
     // During development, the worker URL may be requested before the updated host module.
     const output =
       entry.output ??
-      compile(await readFile(entry.filename, 'utf8'), entry.filename, '', entry.settings)
-    return output ? { code: output.workerCode, map: output.workerMap } : 'export {}'
+      compileForBundler(await readFile(entry.filename, 'utf8'), entry.filename, '', entry.settings)
+    return output
+      ? { code: output.workerCode, map: output.workerMap, meta: { threadlyHost: entry.filename } }
+      : 'export {}'
   }
 
   function loadChunk(this: ChunkContext, id: string) {
@@ -128,6 +140,13 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
         if (workers.has(id)) return id
       },
       load: loadWorker,
+      transform(code, id) {
+        if (!sourceModule(id)) return
+        if (compileForBundler(code, id, '', { dom })) {
+          return { code, map: null, meta: { threadlyNested: true } }
+        }
+      },
+      ...workerGraph(viteHostMatcher),
     }
   }
 
@@ -161,6 +180,16 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
         configureServer: enableIsolation,
         configurePreviewServer: enableIsolation,
       }),
+      applyToEnvironment(this: VitePlugin, environment) {
+        if (
+          environment.getTopLevelConfig().command !== 'serve' ||
+          environment.config.consumer === 'server'
+        ) {
+          return true
+        }
+        const { name, resolveId, load, transform, hotUpdate } = this
+        return [{ name, resolveId, load, transform, hotUpdate }, devWorkerImports(name, workers)]
+      },
       config(config) {
         const userPlugins = config.worker?.plugins
         return {
@@ -199,11 +228,12 @@ const threadly: ThreadlyPlugin = createUnplugin<ViteOptions | undefined, false>(
       },
     }
   } else if (meta.framework === 'rollup' || meta.framework === 'rolldown') {
-    plugin.rollup = { load: loadChunk }
+    plugin.rollup = { load: loadChunk, ...workerGraph() }
 
     let node = false
     plugin.rolldown = {
       load: loadChunk,
+      ...workerGraph(),
       buildStart(options) {
         node = options.platform === 'node'
       },

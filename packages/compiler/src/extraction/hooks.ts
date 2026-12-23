@@ -1,31 +1,34 @@
-import type { NodePath } from '@babel/traverse'
+import type { Binding, NodePath } from '@babel/traverse'
 import * as t from '@babel/types'
-import { unwrap, type WorkerImports } from '../analysis/bindings.js'
-import { collectCaptures, collectWorkerImport } from '../analysis/captures.js'
+import { importBinding, unwrap } from '../analysis/bindings.js'
+import { moduleFunction, type WorkerScope } from '../analysis/dependencies.js'
+import { extractFactory } from '../generation/factory.js'
 
 export function extractHook(
   hook: string,
   call: NodePath<t.CallExpression>,
   argument: NodePath,
-  imports: WorkerImports,
-  fail: (node: t.Node, reason: string) => never,
+  worker: WorkerScope,
 ) {
-  const dependencies = new Set<string>()
+  const dependencies = new Set<Binding>()
   if (hook === 'useThreadMemo') {
     const list = call.node.arguments[1]
     if (!t.isArrayExpression(list)) {
-      fail(call.node, 'Use an inline dependency array for useThreadMemo.')
+      return worker.fail(call.node, 'Use an inline dependency array for useThreadMemo.')
     }
     for (const item of list.elements) {
-      if (t.isIdentifier(item)) dependencies.add(item.name)
+      if (!t.isIdentifier(item)) continue
+      const binding = call.scope.getBinding(item.name)
+      if (binding) dependencies.add(binding)
     }
   }
 
+  const options = { api: hook, dependencies }
   if (argument.isIdentifier()) {
     const binding = argument.scope.getBinding(argument.node.name)
     if (!binding) return
-    if (collectWorkerImport(binding, argument.node, imports, fail, true)) {
-      return { captures: [], factory: t.arrowFunctionExpression([], t.cloneNode(argument.node)) }
+    if (importBinding(binding) || moduleFunction(binding, worker)) {
+      return extractFactory(argument, call, worker, options)
     }
     if (!binding.constant) return
     if (binding.path.isFunctionDeclaration()) {
@@ -42,12 +45,6 @@ export function extractHook(
   ) {
     return
   }
-  if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
-  const captures = collectCaptures(argument, call, imports, fail, { dependencies })
-  const callback = t.toExpression(t.cloneNode(argument.node))
-  const factory = t.arrowFunctionExpression(
-    captures.map(({ name }) => t.identifier(name)),
-    callback,
-  )
-  return { captures, factory }
+  if (argument.node.generator) worker.fail(argument.node, 'Generator tasks are unsupported.')
+  return extractFactory(argument, call, worker, options)
 }

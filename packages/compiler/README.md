@@ -7,7 +7,13 @@ npm install -D @threadlyjs/compiler
 
 `compile(source, filename, workerSpecifier, options)` resolves named imports and lexical bindings with Babel. It returns host and worker modules with source maps, or `null` if no eligible calls exist. Use the [bundler adapters](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin) or the [Node example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/node).
 
-An inline task may use worker-safe static imports, supported initialized constants and shared handles. Capture snapshots are taken at binding and copied per call. Imports initialize independently in each worker. Keep initialization side effects and dependencies on the host entry out of the worker graph. The compiler rejects ambiguous closures, lexical receivers and unsafe compound updates on recognized shared captures. No string evaluation is required.
+Pass a top-level function to `thread(fn)` or call it from an inline task. The compiler copies reachable function declarations and `const` functions into the worker. Tasks, actor methods and React callbacks can call the same helpers. Their imports and captures follow the rules below. A diagnostic includes the dependency chain when a helper cannot be extracted.
+
+An initialized module alias such as `const calculate = sum` works with `thread(calculate)` when the chain ends in an eligible local function. Initialize each alias after its target. Imported identifiers can also denote registered entries. To call an imported function, use `thread(x => imported(x))`.
+
+Standalone `compile()`, the CLI and the Node loader check relative static imports and re-exports against the host file. They cannot see custom resolver mappings. The adapter entry `compileForBundler` from `@threadlyjs/compiler/bundler` returns the same module pair and leaves import and output validation to the bundler. Use it only in an adapter that performs both checks.
+
+A task may use worker-safe static imports, supported initialized constants and shared handles. Capture snapshots are taken at binding and copied per call. Imports initialize independently in each worker. Keep initialization side effects and dependencies on the host entry out of the worker graph. The compiler rejects ambiguous closures, lexical receivers and unsafe compound updates on recognized shared captures. No string evaluation is required.
 
 Named [React hooks](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/react) keep their calls on the host. The compiler replaces the callback with a worker reference and captures. For `useThreadMemo`, an inline dependency array can explicitly supply props and state by identifier. The generated worker uses `@threadlyjs/react/worker` without importing React.
 
@@ -17,7 +23,7 @@ For Node 24, `node --import @threadlyjs/compiler/register` transforms `*.threadl
 
 Pass `{ dom: true }` to `compile` or the browser bundler adapter and install
 [`@threadlyjs/browser`](../browser). The default is off. Only free `window` and `document`
-references in inline `thread` callbacks trigger the generated host and worker imports. The
+references in `thread` callbacks and their helpers trigger the generated host and worker imports. The
 host opens a grant at submission. The worker binds the requested names outside the original
 callback so nested scopes and default parameters work normally. Access expires at job completion.
 

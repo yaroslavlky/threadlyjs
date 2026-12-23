@@ -44,7 +44,7 @@ export interface CompileOptions {
   hotReload?: boolean
 
   /**
-   * Bind free window and document references in inline browser tasks.
+   * Bind free window and document references in browser tasks and their helpers.
    * Disabled by default. Set true for read-only access through the DOM proxy.
    * @experimental
    */
@@ -63,7 +63,7 @@ export interface CompileOptions {
 }
 
 /**
- * Extract inline tasks and actors into a separate worker module.
+ * Extract tasks, actors and their same-module functions into a separate worker module.
  * Resolve relative imports from the original file when emitting both modules.
  *
  * @param source - JavaScript or TypeScript module text.
@@ -84,6 +84,16 @@ export function compile(
   workerSpecifier: string,
   options: CompileOptions = {},
 ): Compilation | null {
+  return transform(source, filename, workerSpecifier, options, assertWorkerImports)
+}
+
+export function transform(
+  source: string,
+  filename: string,
+  workerSpecifier: string,
+  options: CompileOptions,
+  validateImports?: typeof assertWorkerImports,
+): Compilation | null {
   if (!source.includes(THREADLY) && !source.includes(REACT) && !source.includes('\\')) return null
 
   const ast = parseModule(source, filename)
@@ -91,7 +101,7 @@ export function compile(
   const entries = extractEntries(ast, source, filename, Boolean(dom))
   if (!entries) return null
 
-  assertWorkerImports(filename, entries.imports.keys())
+  validateImports?.(filename, entries.imports.keys())
   const worker = buildWorkerModule(ast.program, entries, filename)
   transformHostModule(ast.program, entries, filename, workerSpecifier, { ...options, dom })
 
