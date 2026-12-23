@@ -1,3 +1,4 @@
+import { detachedTag, materialize, validTree } from '../detached-host.js'
 import type { EnvironmentOptions } from '../environment.js'
 import { checkCall, checkKey, checkWrite, visibleWindowKey } from './access.js'
 import {
@@ -52,6 +53,19 @@ export function createProxyRegistry(
     return target
   }
 
+  function register(value: object) {
+    let id = ids.get(value)
+    if (id === undefined) {
+      if (objects.size - 2 >= limit) throw new RangeError('Browser object limit exceeded')
+
+      id = nextId++
+      objects.set(id, value)
+      ids.set(value, id)
+    }
+
+    return id
+  }
+
   function encode(value: unknown): ProxyResult {
     if (value === undefined) return { kind: 'undefined' }
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
@@ -75,18 +89,9 @@ export function createProxyRegistry(
       throw new TypeError('Asynchronous browser methods are unsupported')
     }
 
-    let id = ids.get(value)
-    if (id === undefined) {
-      if (objects.size - 2 >= limit) throw new RangeError('Browser object limit exceeded')
-
-      id = nextId++
-      objects.set(id, value)
-      ids.set(value, id)
-    }
-
     return {
       kind: 'ref',
-      id,
+      id: register(value),
       eventTarget: value instanceof EventTarget,
       iterable: Symbol.iterator in value && 'length' in value,
     }
@@ -120,6 +125,18 @@ export function createProxyRegistry(
       return null
     }
 
+    if (operation.action === 'materialize') {
+      if (target !== page || !permissions.allowWrites) {
+        throw new Error('Browser writes are disabled')
+      }
+      if (!validTree(operation.nodes)) throw new TypeError('Unsupported detached DOM content')
+      const count = operation.nodes.filter((node) => node.exposed).length
+      if (objects.size - 2 + count > limit) throw new RangeError('Browser object limit exceeded')
+
+      const nodes = materialize(page, operation.nodes)
+      return { kind: 'materialized', ids: nodes.map(register) }
+    }
+
     if (operation.action === 'keys') {
       const keys = Object.keys(target)
       if (!view || target !== view) return { kind: 'keys', keys }
@@ -128,7 +145,9 @@ export function createProxyRegistry(
     }
 
     const { key } = operation
-    checkKey(key)
+    if (key !== 'onLine' || target !== view?.navigator || operation.action === 'call') {
+      checkKey(key)
+    }
 
     if (operation.action === 'instance') {
       if (!view || !domInterfaces.includes(key)) throw new TypeError('Unknown DOM interface')
@@ -159,6 +178,8 @@ export function createProxyRegistry(
 
     if (operation.action === 'has') return Reflect.has(target, key)
     if (operation.action === 'get') {
+      // document.all's legacy falsy behaviour cannot survive a round trip through a Proxy.
+      if (target === page && key === 'all') return { kind: 'undefined' }
       const value: unknown = Reflect.get(target, key)
       if (typeof value === 'function') return { kind: 'method' }
       if (store && typeof value === 'object' && value) stores.add(value)
@@ -185,6 +206,16 @@ export function createProxyRegistry(
       const method: unknown = Reflect.get(target, key)
       if (typeof method !== 'function') throw new TypeError('Expected a browser method')
 
+      // A page override owns its behavior, including exceptions and side effects.
+      if (target === page && !Object.hasOwn(page, key)) {
+        const tag = detachedTag(key, args)
+        if (tag) return { kind: 'detached', tag, text: tag === '#text' ? String(args[0]) : '' }
+      }
+
+      if (key === 'createHTMLDocument' && target === page.implementation) {
+        return { kind: 'detached', tag: '#document', text: String(args[0] ?? '') }
+      }
+
       const result: unknown = Reflect.apply(method, target, args)
 
       // Layout queries return snapshots. Do not retain a new object for each measurement.
@@ -209,6 +240,7 @@ export function createProxyRegistry(
   return {
     execute,
     resolveTarget,
+    encodeTarget: (target: Node) => encode(target),
     clear() {
       objects.clear()
     },

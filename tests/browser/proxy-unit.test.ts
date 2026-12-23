@@ -172,6 +172,15 @@ test('argument limits bound repeated subtrees before sending data to the host', 
   expect(page.body.scrollIntoView).not.toHaveBeenCalled()
 })
 
+test('unsupported async operations cannot start page actions with a write grant', () => {
+  const { page, document } = setup({ allowWrites: true })
+  const requestFullscreen = vi.fn(async () => {})
+  Object.assign(page.body, { requestFullscreen })
+
+  expect(() => Reflect.get(document.body, 'requestFullscreen')()).toThrow(/Unsupported/)
+  expect(requestFullscreen).not.toHaveBeenCalled()
+})
+
 test('the object budget counts distinct non-root objects and disposal revokes saved references', () => {
   const { registry, document } = setup({ allowWrites: false }, 1)
   const body = document.body

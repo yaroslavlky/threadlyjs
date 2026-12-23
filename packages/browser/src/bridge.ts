@@ -4,16 +4,24 @@ import type { DomDocument } from './dom.js'
 import type { BrowserEnvironment, EnvironmentOptions } from './environment.js'
 import { createProxyRegistry } from './proxy/host.js'
 import { createProxyWindow } from './proxy/worker.js'
+import type { BrowserEvents } from './events.js'
+import { taskEventClient, taskEventHost } from './task-events.js'
 import type { SyncRequest } from './protocol.js'
 
 const service = 'threadly.service.dom@1'
-const pages = new Map<string, SyncRequest>()
+const pages = new Map<
+  string,
+  { execute: SyncRequest; events: ReturnType<typeof taskEventHost> | undefined }
+>()
 let registered = false
 
 /** Host permissions and resource limits for one DOM bridge. @experimental */
 export interface DomOptions extends EnvironmentOptions {
   /** Allow DOM writes and mutating methods for trusted code. Defaults to false. */
   allowWrites?: boolean
+
+  /** Permit passive page events, animation frames and observers. Defaults to false. */
+  events?: boolean
 
   /** Maximum distinct remote objects retained until disposal. Defaults to 1,024. */
   maxElements?: number
@@ -34,14 +42,20 @@ export interface DomBridge {
   dispose(): void
 }
 
-/** Live page APIs in an ordinary worker, without session event listeners or scripts. @experimental */
-export interface TaskDom extends BrowserEnvironment {
+/** Live page APIs for a worker using an active DOM handle. @experimental */
+export interface TaskDom extends BrowserEnvironment, BrowserEvents {
   /** Synchronous document access using the permissions attached to this handle. */
   readonly document: DomDocument
+
+  /** Schedule a one-shot page animation frame. Requires the events grant. */
+  requestAnimationFrame(callback: (timeMs: number) => void): number
+
+  /** Cancel a pending frame scheduled on this view. Unknown handles are ignored. */
+  cancelAnimationFrame(id: number): void
 }
 
 // WebWorker-only consumers do not have the DOM library in their type environment.
-/** Native DOM typings where available. Only synchronous, permitted members work. @experimental */
+/** Native DOM typings where available. Only permitted members work. @experimental */
 export type ProxyWindow = (typeof globalThis extends { window: infer W } ? W : unknown) & TaskDom
 
 export function positiveInteger(value: number, name: string) {
@@ -72,11 +86,16 @@ export function createPage(options: DomOptions, dedicated = false) {
     return registry.execute(operation)
   }
 
-  return { execute, clear: registry.clear, resolveTarget: registry.resolveTarget }
+  return {
+    execute,
+    clear: registry.clear,
+    resolveTarget: registry.resolveTarget,
+    encodeTarget: registry.encodeTarget,
+  }
 }
 
 // The router stays available to reject revoked handles without failing the pool's RPC channel.
-function route(message: unknown) {
+function route(message: unknown, signal: AbortSignal) {
   respond(message, (operation) => {
     if (
       !message ||
@@ -87,16 +106,22 @@ function route(message: unknown) {
       throw new TypeError('Invalid DOM handle')
     }
 
-    const execute = pages.get(message.token)
-    if (!execute) throw new Error('Browser DOM bridge closed')
+    const page = pages.get(message.token)
+    if (!page) throw new Error('Browser DOM bridge closed')
 
-    return execute(operation)
+    if (operation.kind === 'event') {
+      if (!page.events) throw new Error('Browser events are disabled')
+      return page.events.connect(message, signal, operation)
+    }
+
+    return page.execute(operation)
   })
 }
 
 /**
  * Grant explicit page access to ordinary Threadly workers. Dispose after the last user.
  * Requires cross-origin isolation. Each handle has independent permissions and node limits.
+ * Event subscriptions live until removal, worker termination or bridge disposal.
  * @experimental
  * @example
  * const bridge = createDomBridge()
@@ -111,13 +136,15 @@ export function createDomBridge(options: DomOptions = {}): DomBridge {
   }
 
   const token = crypto.randomUUID()
-  pages.set(token, page.execute)
+  const events = options.events === true ? taskEventHost(page) : undefined
+  pages.set(token, { execute: page.execute, events })
 
   return {
     handle: Object.freeze({ token }),
     dispose() {
       pages.delete(token)
       page.clear()
+      events?.clear()
     },
   }
 }
@@ -143,5 +170,5 @@ export function getDom(handle: DomHandle): ProxyWindow {
 
   const request = atomicsRequest(parentTransport(), 5000, { type: service, token })
 
-  return createProxyWindow(request) as ProxyWindow
+  return createProxyWindow(request, taskEventClient(service, token)) as ProxyWindow
 }

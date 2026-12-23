@@ -29,9 +29,10 @@ callback so nested scopes and default parameters work normally. Access expires a
 
 The proxy resolves members dynamically on the page. Calls such as
 `document.querySelectorAll('button')` need no compiler support for individual methods.
-The page checks each operation at runtime. Writes, cookies and storage require separate
+The page checks each operation at runtime. Writes, events, cookies and storage require separate
 opt-ins. For example, `{ dom: { allowWrites: true, maxElements: 32 } }` permits DOM writes
-and limits the number of retained page objects per job.
+and limits the number of retained page objects per job. Use `dom: { events: true }` to
+subscribe to page events, animation frames and observers for the duration of a job.
 
 A plain task needs no DOM grant. Node loader and CLI transforms, React hooks and actors keep
 the existing capture rules.

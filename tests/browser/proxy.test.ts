@@ -37,6 +37,22 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
 
+        const requests: string[] = []
+        await page.route('**/detached-track', async (route) => {
+          requests.push(route.request().url())
+          await route.abort()
+        })
+        await page.addInitScript(() => {
+          customElements.define(
+            'threadly-custom',
+            class extends HTMLElement {
+              constructor() {
+                super()
+                throw new Error('A custom element ran during detached parsing')
+              }
+            },
+          )
+        })
         const beacons: (string | null)[] = []
         await page.route('**/threadly-beacon', async (route) => {
           beacons.push(route.request().postData())
@@ -63,6 +79,16 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
             iterated: ['first', 'second', 'created'],
             visited: ['0-first', '1-second', '2-created'],
           },
+          tree: {
+            forms: true,
+            retained: true,
+            writes: true,
+            native: true,
+            local: true,
+            live: true,
+            rejected: [true, true, true, true, true],
+            blocked: true,
+          },
           restricted: { write: true, append: true, cookies: true, storage: true, text: 'Second' },
           before: 'Threadly DOM proxy',
           revoked: true,
@@ -75,6 +101,8 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           'Second',
           'Created in a worker',
         ])
+        expect(await page.locator('div:has(strong.name)').textContent()).toBe('Updated!')
+        expect(requests).toEqual([])
         const button = page.locator('#created.primary.active')
         expect(await button.getAttribute('data-source')).toBe('thread')
         expect(await button.getAttribute('aria-pressed')).toBe('true')

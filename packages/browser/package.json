@@ -30,18 +30,24 @@
     "dist"
   ],
   "type": "module",
+  "sideEffects": [
+    "./dist/classic.js"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    }
+    },
+    "./classic.js": "./dist/classic.js",
+    "./classic-runtime.js": "./dist/classic-runtime.js"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts",
+    "build": "tsdown src/index.ts src/detached-dom.js --format esm --dts && esbuild src/classic.ts --bundle --external:./classic-runtime.js --outfile=dist/classic.js && esbuild src/classic-runtime.ts --bundle --format=esm --outfile=dist/classic-runtime.js",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@threadlyjs/runtime": "workspace:*",
-    "@threadlyjs/scheduler": "workspace:*"
+    "@threadlyjs/scheduler": "workspace:*",
+    "linkedom": "^0.18.15"
   }
 }

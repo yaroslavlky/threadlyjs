@@ -49,8 +49,47 @@ export interface BrowserEnvironment {
     readonly hash: string
   }
 
-  /** Read the host browser's language and user agent. */
-  readonly navigator: Readonly<Record<'language' | 'userAgent', string>>
+  /** Read the host browser's language, user agent and connectivity hint. */
+  readonly navigator: Readonly<{ language: string; userAgent: string; onLine: boolean }>
+
+  /** Worker fetch. Relative strings use the page base URL. Requests retain their URL. */
+  readonly fetch: typeof fetch
+
+  /** Worker XMLHttpRequest. Relative URLs passed to open use the page base URL. */
+  readonly XMLHttpRequest: typeof XMLHttpRequest
+
+  /** The worker's own IndexedDB factory, subject to browser storage restrictions. */
+  readonly indexedDB: IDBFactory
+
+  /** Worker-local binary data constructor. */
+  readonly Blob: typeof Blob
+
+  /** Worker-local file constructor. */
+  readonly File: typeof File
+
+  /** Worker-local file list interface. */
+  readonly FileList: typeof FileList
+
+  /** Read file data in the worker. */
+  readonly FileReader: typeof FileReader
+
+  /** Construct multipart data in the worker. */
+  readonly FormData: typeof FormData
+
+  /** Construct headers in the worker. */
+  readonly Headers: typeof Headers
+
+  /** Native worker constructor. Relative URLs use the worker base URL. */
+  readonly Request: typeof Request
+
+  /** Construct a response in the worker. */
+  readonly Response: typeof Response
+
+  /** Cancel worker requests from worker code. */
+  readonly AbortController: typeof AbortController
+
+  /** The worker's native abort signal interface. */
+  readonly AbortSignal: typeof AbortSignal
 
   /** Read the host screen dimensions in CSS pixels. */
   readonly screen: Readonly<Record<'width' | 'height', number>>

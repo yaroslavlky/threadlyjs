@@ -36,6 +36,19 @@ const forbidden = new Set([
   'indexedDB',
   'caches',
   'serviceWorker',
+  'customElements',
+  'requestFullscreen',
+  'exitFullscreen',
+  'requestPointerLock',
+  'requestStorageAccess',
+  'clipboard',
+  'mediaDevices',
+  'wakeLock',
+  'persist',
+  'requestStorageAccessFor',
+  'requestPictureInPicture',
+  'exitPictureInPicture',
+  'share',
   'addEventListener',
   'removeEventListener',
 ])
@@ -103,7 +116,7 @@ const queries = new Set([
   'join',
 ])
 
-const windowCalls = new Set([
+export const windowCalls = new Set([
   'getComputedStyle',
   'matchMedia',
   'getSelection',
@@ -112,7 +125,7 @@ const windowCalls = new Set([
   'scrollBy',
 ])
 
-const windowFields = new Set([
+export const windowFields = new Set([
   'document',
   'location',
   'navigator',
@@ -166,7 +179,7 @@ export function checkCall(key: string, args: unknown[], writes: boolean, window:
 export function checkWrite(key: string, writes: boolean) {
   if (!writes) throw new Error('Browser writes are disabled')
 
-  if (['location', 'innerHTML', 'outerHTML', 'srcdoc'].includes(key)) {
+  if (['location', 'innerHTML', 'outerHTML', 'srcdoc', 'onLine'].includes(key)) {
     throw new TypeError('Unsupported browser write: ' + key)
   }
 }

@@ -1,4 +1,4 @@
-const { window, document } = globalThis
+/* global window, document */
 let clicks = 0
 
 document.addEventListener('click', () => {

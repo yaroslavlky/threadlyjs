@@ -463,3 +463,79 @@ test('event frames are independent of scheduler messages', () => {
   expect(errors[2]?.message).toContain('Invalid browser event receipt')
   expect(tasks).toEqual([task, task])
 })
+
+test('beforeunload snapshots cannot cancel navigation and disappear on disposal', () => {
+  const { worker, host, view, frames, deliver } = setup()
+  const callback = vi.fn()
+  worker.window.addEventListener('beforeunload', callback)
+
+  expect(view.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  deliver()
+  expect(callback).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: 'beforeunload', cancelable: false }),
+  )
+  host.clear()
+  view.dispatchEvent(new Event('beforeunload'))
+  expect(frames).toHaveLength(0)
+})
+
+test('animation frames survive a burst and cancelled ones never fire', () => {
+  const { worker, view, frames, deliver } = setup()
+  const pending: FrameRequestCallback[] = []
+  Object.assign(view, {
+    requestAnimationFrame: (callback: FrameRequestCallback) => pending.push(callback),
+    cancelAnimationFrame: vi.fn(),
+  })
+  const callback = vi.fn()
+
+  worker.window.addEventListener('click', () => {})
+  for (let i = 0; i < 64; i++) view.dispatchEvent(new Event('click'))
+  const cancelled = worker.window.requestAnimationFrame(callback)
+  worker.window.requestAnimationFrame(callback)
+  pending[0]!(12)
+  pending[1]!(13)
+  worker.window.cancelAnimationFrame(cancelled)
+
+  expect(frames).toHaveLength(64)
+  while (frames.length) deliver()
+  expect(callback).toHaveBeenCalledExactlyOnceWith(13)
+})
+
+test('finished animation frames count toward the limit until delivered or cancelled', () => {
+  const { worker, view, deliver } = setup()
+  const pending: FrameRequestCallback[] = []
+  Object.assign(view, {
+    requestAnimationFrame: (callback: FrameRequestCallback) => pending.push(callback),
+    cancelAnimationFrame: vi.fn(),
+  })
+
+  for (let i = 0; i < 64; i++) {
+    worker.window.requestAnimationFrame(() => {})
+    pending[i]!(i)
+  }
+  expect(() => worker.window.requestAnimationFrame(() => {})).toThrow(/Too many/)
+  deliver()
+  expect(() => worker.window.requestAnimationFrame(() => {})).not.toThrow()
+})
+
+test('observer requests reject malformed options before calling the host', () => {
+  const operation = {
+    kind: 'event',
+    action: 'observe',
+    type: 'mutation',
+    id: 0,
+    target: 1,
+    options: { childList: true },
+  }
+  expect(isEventOperation(operation)).toBe(true)
+  expect(isEventOperation({ ...operation, type: 'unknown' })).toBe(false)
+  expect(isEventOperation({ ...operation, id: -1 })).toBe(false)
+  expect(isEventOperation({ ...operation, target: 0 })).toBe(false)
+  expect(isEventOperation({ ...operation, options: { root: {} } })).toBe(false)
+  expect(isEventOperation({ ...operation, options: { threshold: Array(1025).fill(0) } })).toBe(
+    false,
+  )
+
+  const { host } = setup(false)
+  expect(() => host.execute({ kind: 'event', action: 'frame' })).toThrow('disabled')
+})

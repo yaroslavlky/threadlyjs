@@ -1,5 +1,7 @@
+import { detachedDOM } from '../detached.js'
 import type { workerEvents } from '../events.js'
 import type { SyncRequest } from '../protocol.js'
+import { scriptNodesFor } from '../script-nodes.js'
 import {
   argumentBudget,
   depthLimit,
@@ -37,6 +39,10 @@ function timer(schedule: Window['setTimeout']) {
 }
 
 export function createProxyWindow(send: SyncRequest, events?: Events) {
+  // Classic sessions install page-facing accessors on the worker global after setup.
+  const navigator = globalThis.navigator
+  const fetch = globalThis.fetch.bind(globalThis)
+  const XHR = globalThis.XMLHttpRequest
   const proxies = new Map<number, object>()
   const ids = new WeakMap<object, number>()
   const stable = new Map<string, object>()
@@ -48,7 +54,11 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
   const retired: number[] = []
   let finalizer: FinalizationRegistry<number> | undefined
 
-  if (events && typeof FinalizationRegistry !== 'undefined' && typeof WeakRef !== 'undefined') {
+  if (
+    events?.dedicated &&
+    typeof FinalizationRegistry !== 'undefined' &&
+    typeof WeakRef !== 'undefined'
+  ) {
     finalizer = new FinalizationRegistry<number>((id) => {
       // The same object may have acquired a new proxy before this callback ran.
       const current = temporary.get(id)
@@ -69,6 +79,31 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
   }
 
   const globals = Object.assign(Object.create(null) as Record<string, unknown>, {
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) =>
+      fetch(input instanceof Request ? input : pageURL(input), init),
+    XMLHttpRequest:
+      XHR &&
+      class extends XHR {
+        override open(
+          method: string,
+          url: string | URL,
+          async = true,
+          username?: string | null,
+          password?: string | null,
+        ) {
+          super.open(method, pageURL(url), async, username, password)
+        }
+      },
+    Blob,
+    File,
+    FileList: globalThis.FileList,
+    FileReader: globalThis.FileReader,
+    FormData,
+    Headers,
+    Request,
+    Response,
+    AbortController,
+    AbortSignal,
     Date,
     Math,
     isFinite,
@@ -100,10 +135,22 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
     ym: undefined,
   })
 
+  function pageURL(url: string | URL) {
+    return new URL(url, (window as Window).document.baseURI)
+  }
+
+  // Some browser privacy settings throw on access to indexedDB.
+  Object.defineProperty(globals, 'indexedDB', {
+    configurable: true,
+    enumerable: true,
+    get: () => globalThis.indexedDB,
+  })
+
   // Match actual page interfaces without forwarding constructors or sharing prototypes.
   function matches(value: unknown, key: string) {
     if (!value || typeof value !== 'object') return false
 
+    if (detached.matches(value, key)) return true
     const id = ids.get(value)
     return id !== undefined && request({ kind: 'proxy', action: 'instance', id, key }) === true
   }
@@ -152,6 +199,7 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
 
       if (typeof value !== 'object') throw new TypeError('Unsupported browser argument')
 
+      detached.promote(value)
       const id = ids.get(value)
       if (id !== undefined) return { kind: 'ref', id }
       if (remote.has(value)) throw new TypeError('Foreign browser reference')
@@ -192,6 +240,8 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
           value: (index: number) => rects[index >>> 0] ?? null,
         })
       }
+      case 'detached':
+        return detached.create(value.tag, value.text)
       case 'ref':
         return reference(value)
       case 'undefined':
@@ -220,8 +270,21 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
       const cached = methods.get(key)
       if (cached) return cached
 
-      const call = (...args: unknown[]) =>
-        decode(
+      const call = (...args: unknown[]) => {
+        const scripts = scriptNodesFor(window)
+        if (
+          scripts &&
+          id === documentId &&
+          key === 'createElement' &&
+          String(args[0]).toLowerCase() === 'script'
+        ) {
+          return scripts.create()
+        }
+        if (scripts && (key === 'appendChild' || key === 'insertBefore') && scripts.owns(args[0])) {
+          return scripts.insert(args[0], proxy)
+        }
+
+        return decode(
           request({
             kind: 'proxy',
             action: 'call',
@@ -231,6 +294,7 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
             args: encode(args) as Argument[],
           }),
         )
+      }
 
       methods.set(key, call)
       return call
@@ -242,10 +306,14 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
         if (key === Symbol.toPrimitive) return () => method('toString')()
         if (typeof key !== 'string' || key === 'then') return undefined
         if (id === windowId && key === 'postMessage') return undefined
+        if (id === documentId && (key === 'currentScript' || key === 'defaultView')) {
+          const scripts = scriptNodesFor(window)
+          if (scripts) return key === 'currentScript' ? scripts.currentScript : globalThis
+        }
 
         // High-entropy hints return a Promise. Only offer the worker's own implementation.
         if (id === navigatorId && key === 'userAgentData') {
-          return Reflect.get(globalThis.navigator, key)
+          return Reflect.get(navigator, key)
         }
 
         if (id === windowId && stable.has(key)) return stable.get(key)
@@ -302,7 +370,7 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
       has(_, key) {
         if (key === Symbol.iterator) return iterable
         if (id === windowId && key === 'postMessage') return false
-        if (id === navigatorId && key === 'userAgentData') return key in globalThis.navigator
+        if (id === navigatorId && key === 'userAgentData') return key in navigator
         if (Object.hasOwn(local, key)) return true
         return (
           typeof key === 'string' && request({ kind: 'proxy', action: 'has', id, key }) === true
@@ -363,6 +431,34 @@ export function createProxyWindow(send: SyncRequest, events?: Events) {
     }
 
     return proxy
+  }
+
+  const document = reference({ kind: 'ref', id: documentId, eventTarget: true, iterable: false })
+  const detached = detachedDOM(
+    document,
+    request,
+    (wrapper, id) => {
+      const target = reference({ kind: 'ref', id, eventTarget: true, iterable: false })
+      ids.set(wrapper, id)
+      proxies.set(id, wrapper)
+      return target
+    },
+    remote,
+  )
+
+  if (events) {
+    Object.assign(
+      globals,
+      events.observers(
+        {
+          get(node: object) {
+            detached.promote(node)
+            return ids.get(node)
+          },
+        },
+        decode,
+      ),
+    )
   }
 
   const window = reference({ kind: 'ref', id: windowId, eventTarget: true, iterable: false })

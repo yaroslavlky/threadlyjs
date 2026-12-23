@@ -6,6 +6,7 @@ if (!(document instanceof Document) || !(document.body instanceof Node)) {
 }
 
 if (document.currentScript !== null) throw new Error('Unexpected current script in a module')
+if (typeof document.all !== 'undefined') throw new Error('Unexpected legacy document.all')
 
 // Keep listening after the handshake so any leaked RPC or event frame changes the call log.
 await new Promise((resolve) => {

@@ -1,14 +1,10 @@
-import { capabilities, type WorkerSource } from '@threadlyjs/runtime'
-import { serve, type Transport } from '@threadlyjs/scheduler'
-import { atomicsRequest, withDom } from './atomics.js'
-import { createPage, positiveInteger, type DomOptions, type ProxyWindow } from './bridge.js'
-import { acceptChannel, openChannel } from './channel.js'
-import type { BrowserWindow } from './dom.js'
-import { hostEvents, workerEvents } from './events.js'
+import type { WorkerSource } from '@threadlyjs/runtime'
+import { withDom } from './atomics.js'
+import { createPage, positiveInteger, type DomOptions } from './bridge.js'
+import { openChannel } from './channel.js'
+import { hostEvents } from './events.js'
 import type { ForwardName } from './forward.js'
-import { forwardKey, setupKey, taskKey } from './protocol.js'
-import { createProxyWindow } from './proxy/worker.js'
-import { forwardCall, loadScripts, scriptUrls } from './scripts.js'
+import { scriptPlan, type ScriptOptions } from './scripts.js'
 import { createSession, type BrowserSession } from './session.js'
 
 export {
@@ -25,15 +21,11 @@ export type { BrowserEnvironment, BrowserStorage, EnvironmentOptions } from './e
 export type { BrowserEvent, BrowserEvents, BrowserEventType } from './events.js'
 export type { ForwardName } from './forward.js'
 export type { BrowserSession } from './session.js'
+export type { BrowserScript } from './scripts.js'
+export { serveBrowser } from './classic-runtime.js'
 
-/** Options for a dedicated, trusted module worker. @experimental */
-export interface BrowserOptions extends DomOptions {
-  /** Permit passive events on window, document and proxied event targets. Defaults to false. */
-  events?: boolean
-
-  /** Trusted module URLs to import in order with worker-local window and document. Defaults to none. */
-  scripts?: readonly URL[]
-
+/** Options for a dedicated, trusted browser worker. @experimental */
+export interface BrowserOptions extends DomOptions, ScriptOptions {
   /** Page calls to relay in order to the worker. Defaults to none. */
   forward?: readonly ForwardName[]
 
@@ -42,7 +34,9 @@ export interface BrowserOptions extends DomOptions {
 }
 
 /**
- * Start a dedicated module worker on a cross-origin isolated page.
+ * Start a dedicated worker on a cross-origin isolated page.
+ * `@threadlyjs/browser/classic.js` needs its sibling `classic-runtime.js` at the same path.
+ * This built-in entry supports scripts and forwarding. For run(), supply a serveBrowser entry.
  * The caller owns the session. Input and output types describe the worker contract.
  * @experimental
  * @example
@@ -55,12 +49,12 @@ export function browserWorker<Input = void, Output = unknown>(
 ): BrowserSession<Input, Output> {
   const page = createPage(options, true)
   const timeoutMs = positiveInteger(options.timeoutMs ?? 10_000, 'timeoutMs')
-  const scripts = scriptUrls(options.scripts ?? [], new URL(document.URL))
+  const plan = scriptPlan(options, new URL(document.URL))
   const forward = options.forward ?? []
   const enabled = options.events === true
 
-  const transport = openChannel(source)
-  const events = hostEvents(document, transport, enabled, page.resolveTarget)
+  const transport = openChannel(source, plan.type)
+  const events = hostEvents(document, transport, enabled, page.resolveTarget, page.encodeTarget)
   const port = withDom(events.wrap(transport), (operation) =>
     operation.kind === 'event' ? events.execute(operation) : page.execute(operation),
   )
@@ -70,48 +64,5 @@ export function browserWorker<Input = void, Output = unknown>(
     events.clear()
   }
 
-  return createSession<Input, Output>(port, cleanup, scripts, forward, timeoutMs)
-}
-
-/**
- * Register one handler in a dedicated browser worker. Only the worker may wait.
- * Each synchronous DOM access times out after 5,000 ms. Completed writes are not rolled back.
- * @experimental
- * @example
- * serveBrowser(({ document }) => document.title)
- */
-export function serveBrowser<Input = void, Output = unknown>(
-  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
-): void {
-  if (
-    !globalThis.crossOriginIsolated ||
-    !capabilities().blocking ||
-    typeof document !== 'undefined'
-  ) {
-    throw new Error('serveBrowser requires a cross-origin isolated worker')
-  }
-
-  acceptChannel((port) => startSession(port, handler))
-}
-
-function startSession<Input, Output>(
-  port: Transport,
-  handler: (window: ProxyWindow & BrowserWindow, input: Input) => Output | PromiseLike<Output>,
-) {
-  const request = atomicsRequest(port, 5000)
-  const events = workerEvents(request)
-  const window = createProxyWindow(request, events) as ProxyWindow & BrowserWindow
-
-  serve(events.wrap(port), {
-    [setupKey]: (input) => {
-      const { scripts } = input as { scripts: string[] }
-      return loadScripts(window, scripts)
-    },
-    [forwardKey]: async (input) => {
-      const { name, args } = input as { name: ForwardName; args: unknown[] }
-
-      await forwardCall(window, name, args)
-    },
-    [taskKey]: (input) => handler(window, input as Input),
-  })
+  return createSession<Input, Output>(port, cleanup, plan, forward, timeoutMs)
 }

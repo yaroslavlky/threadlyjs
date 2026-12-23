@@ -47,6 +47,8 @@ The pool can reuse a worker after access ends. Timers, module state and copied d
 
 DOM access defaults to off. With `dom: true`, the proxy reads live properties and allows query methods such as `document.querySelectorAll`. Set `dom: { allowWrites: true }` to create elements, edit styles and update the tree. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
 
+With `dom: { events: true }`, use `window.requestAnimationFrame` or create a `window.MutationObserver`, `window.ResizeObserver` or `window.IntersectionObserver`. Await the callback before returning. Automatic event subscriptions end with the job or batch. With writes enabled, you can also set `innerHTML` on a newly created local div before inserting it. The bridge validates the tree and rejects active markup. Live HTML writes remain disabled. Classic script loading and call forwarding require a dedicated browser session.
+
 ## Errors and cancellation
 
 Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).

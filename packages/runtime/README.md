@@ -20,6 +20,7 @@ A browser cannot reliably report a worker silently closing itself. Use task dead
 with the registered `threadly.service.` type before ordinary transport delivery, once per
 message even with multiple listeners. A service can receive messages from any worker managed
 by this runtime instance. Validate the entire frame and its permissions before acting on it.
+The handler receives the message and an `AbortSignal` that fires when its transport terminates.
 Use a synchronous handler. A thrown error reaches the transport failure listeners.
 Call the returned cleanup function to unregister. Unregistered types pass through as ordinary
 messages. The Node transport does not support service registration.

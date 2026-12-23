@@ -24,7 +24,10 @@ export function domPermissions(options: Options): NonNullable<Options> {
       ) {
         throw new RangeError('Invalid dom.maxElements')
       }
-    } else if (!['allowWrites', 'storage', 'cookies'].includes(key) || typeof value !== 'boolean') {
+    } else if (
+      !['allowWrites', 'events', 'storage', 'cookies'].includes(key) ||
+      typeof value !== 'boolean'
+    ) {
       throw new TypeError('Invalid DOM permission: ' + key)
     }
   }

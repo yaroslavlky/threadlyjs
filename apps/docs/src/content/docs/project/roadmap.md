@@ -13,7 +13,9 @@ The compiler follows local `const` aliases. Adapters check [worker dependencies 
 
 ## Browser package
 
-The [`@threadlyjs/browser` package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives a trusted module worker synchronous access to selected DOM and browser APIs on a cross-origin isolated page. The optional `dom` compiler setting supplies scoped `window` and `document` bindings to inline tasks. The DOM proxy resolves nested objects, methods and collections dynamically. A task or batch can request a fresh worker with `isolation: 'dedicated'`. Pass an explicit, revocable DOM handle to a task, pool or actor. Dedicated sessions use a private `MessagePort` for Threadly calls and events. Scripts in one session share the same worker globals. Storage, cookies, passive events, module loading and call forwarding are opt-in. The [analytics demo](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/analytics) uses a local test module. Further work includes an alternative synchronous transport and compatibility tests with production analytics tags.
+The [browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) gives trusted workers a DOM proxy on a cross-origin isolated page. Automatic DOM access in `thread()` lasts for one job or batch. Tasks, pools and actors can also use revocable handles. With explicit grants, these views support detached HTML trees, passive events, animation frames and observer snapshots.
+
+Dedicated sessions load ES modules by default. A classic session can run trusted scripts and ES modules with a shared worker global and a private port. [Offline compatibility probes](https://github.com/yaroslavlky/threadlyjs/tree/main/tests/browser/compatibility) check specific startup and synthetic event behavior. Account-backed delivery, a second synchronous transport and sustained resource measurements remain open.
 
 ## Experimental features
 

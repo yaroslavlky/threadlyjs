@@ -5,7 +5,7 @@ const connect = 'threadly.browser.connect@1'
 
 // The only session message sent on the public worker channel transfers a private port.
 // Ordinary postMessage traffic from a tag must never enter the scheduler or DOM router.
-function endpoint(port: MessagePort, worker?: Worker): Transport {
+export function endpoint(port: MessagePort, worker?: Worker): Transport {
   let closed = false
 
   return {
@@ -46,8 +46,8 @@ function endpoint(port: MessagePort, worker?: Worker): Transport {
   }
 }
 
-export function openChannel(source: WorkerSource): Transport {
-  const worker = typeof source === 'function' ? source() : new Worker(source, { type: 'module' })
+export function openChannel(source: WorkerSource, type: WorkerType = 'module'): Transport {
+  const worker = typeof source === 'function' ? source() : new Worker(source, { type })
   const { port1, port2 } = new MessageChannel()
 
   try {

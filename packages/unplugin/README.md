@@ -63,7 +63,7 @@ console.log(await readPage())
 
 With `dom: true`, free `document` and `window` references in tasks and their local helpers use a read-only proxy. The page resolves members and checks permissions at runtime. Keep synchronous DOM work small and return cloneable values. The worker receives access for the duration of a job, including a batch.
 
-Use `dom: { allowWrites: true, maxElements: 32 }` to permit DOM writes and limit retained page objects per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. All three permissions default to false. Enable them only for trusted tasks. For events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
+Use `dom: { allowWrites: true, maxElements: 32 }` to permit DOM writes and limit retained page objects per job. The default limit is 1,024. The separate `storage` and `cookies` flags grant read and write access to page storage and script-visible cookies. Use `events: true` inside `dom` for passive page events, frame callbacks and observers until the job ends. All four permissions default to false. Enable them only for trusted tasks. For persistent events, script loading and analytics forwarding, use a [dedicated browser session](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser).
 
 Keep DOM tasks in client modules. Vite SSR and explicit Node targets in esbuild, Rolldown, Webpack and Rspack keep the usual worker binding checks. Rollup has no platform setting, so enable `dom` only in its browser configuration.
 

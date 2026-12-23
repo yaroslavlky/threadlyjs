@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import type { BrowserWindow } from '../../packages/browser/src/dom.js'
-import { forwardCall, loadScripts, scriptUrls } from '../../packages/browser/src/scripts.js'
+import { forwardCall, loadScripts, scriptPlan } from '../../packages/browser/src/scripts.js'
 
 const page = new URL('http://localhost:5173/')
 
@@ -8,10 +8,10 @@ test('script URLs retain order and are snapshotted before startup', () => {
   const local = new URL('/tag.js', page)
   const remote = new URL('https://cdn.example.com/tag.js?id=1')
 
-  const urls = scriptUrls([local, remote], page)
+  const urls = scriptPlan({ scripts: [local, remote] }, page)
   local.pathname = '/other.js'
 
-  expect(urls).toEqual(['http://localhost:5173/tag.js', remote.href])
+  expect(urls.scripts).toEqual(['http://localhost:5173/tag.js', remote.href])
 })
 
 test('script configuration rejects unsafe, ambiguous or duplicate inputs', () => {
@@ -23,19 +23,49 @@ test('script configuration rejects unsafe, ambiguous or duplicate inputs', () =>
     'file:///tag.js',
     'blob:https://example.com/id',
   ]) {
-    expect(() => scriptUrls([new URL(source)], page)).toThrow(TypeError)
+    expect(() => scriptPlan({ scripts: [new URL(source)] }, page)).toThrow(TypeError)
   }
 
   const duplicates = [new URL('/a/../tag.js', page), new URL('/tag.js', page)]
 
-  expect(() => scriptUrls(duplicates, page)).toThrow('Duplicate')
-  expect(() => scriptUrls(['./tag.js' as unknown as URL], page)).toThrow(TypeError)
+  expect(() => scriptPlan({ scripts: duplicates }, page)).toThrow('Duplicate')
+  expect(() => scriptPlan({ scripts: ['./tag.js' as unknown as URL] }, page)).toThrow(TypeError)
+})
+
+test('classic workers accept mixed scripts and require unambiguous dependency grants', () => {
+  const local = new URL('/tag.js', page)
+  const module = new URL('/tag.mjs', page)
+  const dependency = new URL('/extra.js', page)
+  const plan = scriptPlan(
+    {
+      type: 'classic',
+      scripts: [local, { src: module, type: 'module' }],
+      dependencies: [dependency],
+    },
+    page,
+  )
+
+  expect(plan.scripts).toEqual([
+    { src: local.href, type: 'classic' },
+    { src: module.href, type: 'module' },
+  ])
+  expect(plan).toMatchObject({ type: 'classic', dependencies: [dependency.href] })
+  expect(() => scriptPlan({ scripts: [{ src: local, type: 'classic' }] }, page)).toThrow(
+    'classic worker',
+  )
+  expect(() => scriptPlan({ dependencies: [local] }, page)).toThrow('classic worker')
+  expect(() =>
+    scriptPlan({ type: 'classic', scripts: [local], dependencies: [local] }, page),
+  ).toThrow('Duplicate')
+  expect(() =>
+    scriptPlan({ type: 'classic', dependencies: [new URL('data:text/javascript,1')] }, page),
+  ).toThrow('HTTPS')
 })
 
 test('an empty script list leaves globals untouched and existing globals cannot be replaced', async () => {
   const window = {} as BrowserWindow
 
-  await loadScripts(window, [])
+  await loadScripts(window, scriptPlan({}, page))
 
   expect('window' in globalThis).toBe(false)
   expect('document' in globalThis).toBe(false)
@@ -43,7 +73,9 @@ test('an empty script list leaves globals untouched and existing globals cannot 
   vi.stubGlobal('document', {})
 
   try {
-    await expect(loadScripts(window, [page.href])).rejects.toThrow('Cannot replace')
+    await expect(loadScripts(window, scriptPlan({ scripts: [page] }, page))).rejects.toThrow(
+      'Cannot replace',
+    )
     expect('window' in globalThis).toBe(false)
   } finally {
     vi.unstubAllGlobals()

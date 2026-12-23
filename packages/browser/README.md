@@ -1,6 +1,6 @@
 # @threadlyjs/browser
 
-Run trusted module workers on cross-origin isolated pages. This package follows the shared Threadly release version. Its browser APIs are experimental.
+Run trusted module and classic workers on cross-origin isolated pages. This package follows the shared Threadly release version. Its browser APIs are experimental.
 The DOM proxy supports synchronous reads, method calls and optional DOM writes.
 The host remains asynchronous. Enable page events, cookies, storage, script imports and page hooks
 separately. Use these APIs only with code you trust to access your page.
@@ -111,14 +111,38 @@ method again after a layout change to get fresh measurements.
   writes and a supported payload. It uses the page's network policy. A true result indicates
   queuing only.
 - The proxy supports synchronous DOM operations. It cannot reproduce the full browser runtime.
-  Remote constructors, arbitrary callbacks, cross-frame traversal, script creation, HTML
-  injection through `innerHTML` and promises from page methods are unsupported. An async method
-  can already have started work when the bridge rejects its result.
-- Worker-local timers, analytics globals and client hints stay in the worker. Use a dedicated
-  session for passive events.
+  Remote constructors, arbitrary callbacks, cross-frame traversal, live HTML injection and
+  promises from page methods are unsupported. The bridge denies known sensitive operations
+  such as fullscreen requests before invocation. Other methods or custom getters can have
+  side effects before the bridge discovers an unsupported result.
+- Worker-local timers, analytics globals and client hints stay in the worker. Enable
+  `events: true` explicitly to subscribe to page events in tasks or sessions.
 - Native DOM typings describe more than the proxy implements. With WebWorker-only declarations
   the package exposes the narrower types. The page enforces every grant independently of
   worker types and compiler settings.
+
+### Detached HTML
+
+With `allowWrites: true`, a worker can build a detached tree and append it to the page.
+
+```ts
+const addRow = thread(() => {
+  const box = document.createElement('div')
+  box.innerHTML = '<span class="label">Ready</span>'
+  const label = box.querySelector('.label')
+  document.body.appendChild(box)
+  return label === box.firstChild
+})
+```
+
+Threadly uses the worker build of LinkeDOM for [supported structural elements](src/detached-host.ts),
+text nodes and fragments. The page validates the entire tree before creating real nodes.
+Markup containing script elements, event attributes, styles, resource URLs or custom elements
+cannot cross that boundary. Layout, styles, listeners and operations involving real nodes
+can materialize a tree before insertion. After that point, ordinary proxy rules apply and
+assigning `innerHTML` throws. Build markup before requesting host-only properties.
+Other elements such as images use the existing page path. A write grant still permits
+network effects through that path. Only run trusted code.
 
 ## Use the DOM in a task or actor
 
@@ -146,14 +170,14 @@ compiler, import `getDom` in a worker module and register a handler with `regist
 
 - Call `getDom(handle)` in a worker. It returns a view with `document` and the page APIs below.
   Keep the view for repeated access within the task. The page starts no additional worker.
-- Each bridge has its own `allowWrites`, `storage`, `cookies` and `maxElements`. The object
+- Each bridge has its own `allowWrites`, `events`, `storage`, `cookies` and `maxElements`. The object
   budget is shared across all users of that bridge. Only trusted workers should receive a
   handle. A task may save or copy it. Returning from a task does not revoke access.
 - Call `bridge.dispose()` to revoke every copy, including views saved by actors. Later page
   operations throw. Already completed writes remain. Closing a pool and revoking a bridge
   are independent. In an application, call `shutdown()` only when finished with the default pool.
-- The worker gets no global `document` or `window`. Use a dedicated session for persistent
-  event subscriptions, tag loading and forwarding. All bridges require cross-origin isolation.
+- The worker gets no global `document` or `window`. An actor can retain a subscribed view
+  until its worker terminates or the bridge closes. Use a dedicated session for script loading and forwarding. All bridges require cross-origin isolation.
   Keep one matching copy of `@threadlyjs/runtime` on the host.
 
 ## Use a dedicated session
@@ -246,16 +270,60 @@ The worker imports the modules sequentially using native ESM. Browser CSP, CORS 
 policies still apply. The URL checks cover entry modules only. Review their imports and redirects.
 There is no code evaluation from strings, automatic fallback or retry.
 
-The bridge covers a subset of browser APIs. It does not implement script insertion, a full DOM,
-or a replacement for the worker's own global object. Test each integration. The fixtures
-exercise the calling conventions of `gtag`, `ym` and `dataLayer.push` with local code.
-They do not establish compatibility with the production Google Analytics or Yandex Metrica tags.
+### Classic scripts
+
+Module execution remains the default. Choose `type: 'classic'` for scripts that expect top-level
+`this`, `var` and global names such as `fbq` to refer to the same worker environment.
+Copy **both** package assets `@threadlyjs/browser/classic.js` and
+`@threadlyjs/browser/classic-runtime.js` to a shared public directory, preserving their names.
+Serve JavaScript MIME types with the same isolation headers as your other workers.
+
+```ts
+import { browserWorker } from '@threadlyjs/browser'
+
+const url = (path: string) => new URL(path, document.baseURI)
+const session = browserWorker(url('/threadly/classic.js'), {
+  type: 'classic',
+  scripts: [url('/bootstrap.js'), { src: url('/extension.mjs'), type: 'module' }],
+  dependencies: [url('/sdk.js')],
+  events: true,
+})
+
+try {
+  await session.ready
+  // Keep the session alive while the page uses the SDK.
+  await new Promise((resolve) => window.addEventListener('pagehide', resolve, { once: true }))
+} finally {
+  await session.dispose()
+}
+```
+
+The packaged entry registers the private port listener synchronously before importing the
+runtime. It supports scripts and forwarding. Calling `run()` rejects because the entry has no
+user handler. To provide a handler, bundle a worker calling `serveBrowser()` as a classic
+script without static imports. A worker factory must create a worker of the requested type.
+
+A bare script URL inherits the session type. Classic sessions evaluate classic scripts with
+`importScripts()` and modules with `import()` in list order. A module session rejects classic
+descriptors. Inside a classic session, `window === self === globalThis`. Module scope and strict
+mode still apply to ES modules. A virtual `document.currentScript` is set during classic execution.
+
+Virtual script nodes inserted with `appendChild` or `insertBefore` load only external classic
+scripts whose resolved URL is listed in `dependencies`. Each URL is usable once. The worker
+drains the queue after the current script, with at most 64 pending insertions. Successful
+insertions emit `load`. Denied or failed loads emit `error` on the virtual element. A root
+script failure rejects `ready`. No script node is inserted into the page. These checks cover
+the virtual loader only. Native imports, redirects and worker requests still require browser
+policy controls. Use the same origin and credential restrictions as for the entry URLs.
+
+The [offline compatibility probes](../../tests/browser/compatibility) document the tested
+vendor operations. The analytics example exercises local `gtag`, `ym` and `dataLayer.push` shims.
 
 ### Worker isolation
 
 A session uses a private `MessagePort` for Threadly calls, DOM requests and events. Ordinary
 worker `message` listeners installed by an SDK receive no Threadly traffic after setup.
-All modules imported by one session share its globals, timers and access to the page.
+All scripts loaded by one session share its globals, timers and access to the page.
 Use separate `browserWorker()` sessions for SDKs that must keep their state separate. Each
 session needs its own worker. Only one session at a time can own a given forwarding hook.
 
@@ -316,15 +384,30 @@ them. Test delivery separately with a test property and the site's actual consen
 - Read `window.innerWidth`, `window.innerHeight` and `window.devicePixelRatio` from the page.
   `document.location` shares the same read-only view as `window.location`.
 - Read live `window.location` fields (href, origin, protocol, host, hostname, port, pathname,
-  search, hash), `navigator.language`, `navigator.userAgent` and `screen.width` / `screen.height`
+  search, hash), `navigator.language`, `navigator.onLine`, `navigator.userAgent` and screen dimensions
   through the supplied window. URLs may contain private data.
+- `window.fetch` and `window.XMLHttpRequest` run in the worker and resolve relative URLs
+  against `document.baseURI`. A prebuilt Request keeps its URL. In a module worker, bare
+  `fetch` and `XMLHttpRequest` use the native worker base URL. File, Blob, FormData and
+  IndexedDB use worker implementations. The storage grant only controls page Web Storage.
 - `storage: true` permits `length`, `key`, `getItem`, `setItem`, `removeItem` and `clear` on
   both `window.localStorage` and `window.sessionStorage`. Clearing affects the entire selected
   area. `cookies: true` separately enables reading and assigning `document.cookie`.
 - `events: true` enables `addEventListener` and `removeEventListener` on window, document and
-  proxied event targets for click, visibilitychange, load, pagehide, input, change, keydown and
-  scroll. Each frozen snapshot identifies its subscription target by name or numeric ID.
+  proxied event targets for [supported events](src/events.ts), including lifecycle, mouse,
+  connectivity and scroll events. A snapshot identifies its subscription target by name
+  or numeric ID. No past events are replayed. A beforeunload listener can affect the Firefox
+  back/forward cache. Delivery during page shutdown is best effort.
   The worker receives events asynchronously and cannot cancel the original browser action.
+- With the same grant, use `window.requestAnimationFrame`, `window.MutationObserver`,
+  `window.ResizeObserver` and `window.IntersectionObserver`. The bridge returns asynchronous
+  snapshots in batches of at most 64 records. It supports observe, disconnect and unobserve
+  where applicable. Native prototypes, observer properties and takeRecords are unavailable.
+  Each view can have 64 concurrent observer and frame registrations.
+- Automatic DOM tasks use `dom: { events: true }`. Await callbacks before returning. Grant
+  revocation removes listeners and observers. A batch shares the lifetime of its grant.
+  With explicit handles, call removeEventListener or disconnect when done. A bridge supports
+  64 concurrently subscribed views. Disposing the bridge or terminating a worker ends its subscriptions.
 - A session supports 64 target and type pairs with up to 64 callbacks per pair. Each new
   callback requires one host round trip and receives only future events. If a listener throws,
   the remaining listeners still run before the error propagates. An uncaught worker error

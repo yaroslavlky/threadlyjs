@@ -19,6 +19,16 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
       configFile: resolve('examples/browser/vite.config.ts'),
       logLevel: 'silent' as const,
       build: { outDir, rollupOptions: { input: 'tests/browser/primitives.html' } },
+      plugins: [
+        {
+          name: 'echo-worker-requests',
+          configurePreviewServer(server: import('vite').PreviewServer) {
+            server.middlewares.use('/tests/browser/echo', (request, response) => {
+              request.pipe(response)
+            })
+          },
+        },
+      ],
     }
 
     try {
@@ -45,6 +55,15 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
 
         expect(errors).toEqual([])
         expect(JSON.parse((await output.textContent())!)).toEqual({
+          apis: {
+            fetch: 'from worker',
+            echo: 'from XHR',
+            aborted: 'AbortError',
+            file: true,
+            db: true,
+            online: 'boolean',
+            native: 'function',
+          },
           isolated: 'Expected the same worker',
           fresh: 'isolated: Shared text',
           automatic: {

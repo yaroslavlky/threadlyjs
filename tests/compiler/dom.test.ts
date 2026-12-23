@@ -286,6 +286,15 @@ describe('DOM configuration and diagnostics', () => {
     expect(() => extract(source, { dom })).toThrow('Invalid DOM permission: mode')
   })
 
+  it('passes the event grant to the host without installing worker globals', () => {
+    const source =
+      "import { thread } from '@threadlyjs/core'; thread(() => window.requestAnimationFrame(() => {}))"
+    const { code, workerCode } = extract(source, { dom: { events: true } })
+
+    expect(code).toMatch(/events["']?\s*:\s*true/)
+    expect(workerCode).toContain('window.requestAnimationFrame')
+  })
+
   it('keeps generated identifiers distinct from user captures', () => {
     const { code, workerCode } = extract(`
       import { thread } from '@threadlyjs/core'
@@ -306,7 +315,7 @@ describe('DOM configuration and diagnostics', () => {
 
   it.each([
     { unknown: true },
-    { events: true },
+    { events: 'yes' },
     { allowWrites: 'yes' },
     { cookies: 1 },
     { maxElements: 0 },

@@ -14,7 +14,10 @@ export interface BrowserElement {
 }
 
 /** Synchronous subset of the host document available to a worker. @experimental */
-export interface DomDocument {
+export interface DomDocument extends BrowserEvents {
+  /** Resolve relative URLs against the page's current base element or URL. */
+  readonly baseURI: string
+
   /** Access script-visible cookies only when the page grants cookie access. */
   cookie: string
 
@@ -55,8 +58,11 @@ export interface DomDocument {
   querySelector(selector: string): BrowserElement | null
 }
 
-/** The document of a dedicated session also supports passive event subscriptions. @experimental */
-export interface BrowserDocument extends DomDocument, BrowserEvents {}
+/** The document of a dedicated browser session. @experimental */
+export interface BrowserDocument extends DomDocument {
+  /** Active classic script during evaluation. Modules have no current script. */
+  readonly currentScript: (BrowserElement & { readonly src: string }) | null
+}
 
 /** Worker-local view of selected page APIs. @experimental */
 export interface BrowserWindow extends BrowserEnvironment, BrowserEvents {

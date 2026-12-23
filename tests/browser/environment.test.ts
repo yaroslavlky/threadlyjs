@@ -23,7 +23,7 @@ function storageArea() {
 function environment(options: EnvironmentOptions = {}) {
   const view = {
     location: new URL('https://example.test:8443/path?q=1#first'),
-    navigator: { language: 'en', userAgent: 'Threadly' },
+    navigator: { language: 'en', userAgent: 'Threadly', onLine: false },
     screen: { width: 800, height: 600 },
     innerWidth: 700,
     innerHeight: 500,
@@ -56,6 +56,11 @@ test('environment properties read the page on each access and do not expose navi
   expect(() => Reflect.set(browser, 'location', '/other')).toThrow()
   expect(() => Reflect.set(browser.location, 'pathname', '/other')).toThrow()
   expect(browser.navigator.userAgent).toBe(view.navigator.userAgent)
+  expect(browser.navigator.onLine).toBe(false)
+  view.navigator.onLine = true
+  expect(browser.navigator.onLine).toBe(true)
+  expect(() => Reflect.get(browser.navigator, 'onload')).toThrow()
+  expect(() => Reflect.get(browser.document, 'onLine')).toThrow()
   expect(browser.screen.height).toBe(view.screen.height)
 
   expect(browser.innerWidth).toBe(700)

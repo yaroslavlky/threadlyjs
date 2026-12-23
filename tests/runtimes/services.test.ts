@@ -28,7 +28,9 @@ test('services handle each worker event once and leave unrelated transport messa
     send({ type })
     send({ type: 'result' })
 
-    expect(handle).toHaveBeenCalledExactlyOnceWith({ type })
+    expect(handle).toHaveBeenCalledExactlyOnceWith({ type }, expect.any(AbortSignal))
+    const signal = handle.mock.calls[0]![1] as AbortSignal
+    expect(signal.aborted).toBe(false)
     expect(receive).toHaveBeenCalledTimes(2)
     expect(receive).toHaveBeenCalledWith({ type: 'result' })
     expect(fail).not.toHaveBeenCalled()
@@ -36,6 +38,8 @@ test('services handle each worker event once and leave unrelated transport messa
     stop()
     send({ type })
     expect(receive).toHaveBeenCalledTimes(4)
+    await port.terminate()
+    expect(signal.aborted).toBe(true)
   } finally {
     stop()
     await port.terminate()

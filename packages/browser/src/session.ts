@@ -1,10 +1,11 @@
 import { Connection, ThreadlyError, type Transport } from '@threadlyjs/scheduler'
 import { installForwarding, type ForwardName } from './forward.js'
+import type { ScriptPlan } from './scripts.js'
 import { forwardKey, setupKey, taskKey } from './protocol.js'
 
 /** One dedicated worker with live element references. @experimental */
 export interface BrowserSession<Input, Output> {
-  /** Resolves after all configured modules finish loading. */
+  /** Resolves after all configured scripts finish loading. */
   readonly ready: Promise<void>
 
   /** Snapshot cloneable input at submission. Concurrent calls reject with WORKER_BUSY. */
@@ -25,7 +26,7 @@ export interface BrowserSession<Input, Output> {
 export function createSession<Input, Output>(
   port: Transport,
   cleanup: () => void,
-  scripts: string[],
+  plan: ScriptPlan,
   forward: readonly ForwardName[],
   timeoutMs: number,
 ): BrowserSession<Input, Output> {
@@ -85,7 +86,7 @@ export function createSession<Input, Output>(
     }
   }
 
-  const ready = invoke(setupKey, { scripts }, Date.now()).then(() => {})
+  const ready = invoke(setupKey, plan, Date.now()).then(() => {})
   ready.catch(fail)
   let tail = ready
 

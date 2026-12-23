@@ -28,7 +28,7 @@ function start<Input = number>(handlers: Record<string, (input: unknown) => unkn
     terminate,
   }
 
-  const session = createSession<Input, Input>(port, cleanup, [], ['ym'], 5000)
+  const session = createSession<Input, Input>(port, cleanup, { scripts: [] }, ['ym'], 5000)
 
   serve(
     {

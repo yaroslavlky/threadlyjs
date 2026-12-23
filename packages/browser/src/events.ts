@@ -1,13 +1,34 @@
+import {
+  hostObservers,
+  isObservation,
+  isObserverOperation,
+  workerObservers,
+  type Observation,
+  type ObserverOperation,
+} from './observers.js'
 import type { Transport } from '@threadlyjs/scheduler'
+import { documentId } from './proxy/protocol.js'
 import type { SyncRequest, Value } from './protocol.js'
 
 const eventFrame = 'threadly.browser.event@1'
 const eventAck = 'threadly.browser.event.ack@1'
 const types = [
   'click',
+  'mousedown',
+  'mouseup',
+  'contextmenu',
   'visibilitychange',
   'load',
   'pagehide',
+  'beforeunload',
+  'pageshow',
+  'DOMContentLoaded',
+  'readystatechange',
+  'resize',
+  'focus',
+  'blur',
+  'online',
+  'offline',
   'input',
   'change',
   'keydown',
@@ -20,7 +41,7 @@ const maxSubscriptions = 64
 type Target = 'window' | 'document' | number
 type Listener = (event: BrowserEvent) => void
 
-/** Passive page event types supported by a dedicated session. @experimental */
+/** Passive page event types available with the events grant. @experimental */
 export type BrowserEventType = (typeof types)[number]
 
 /** A read-only snapshot delivered asynchronously, without DOM references. @experimental */
@@ -35,25 +56,27 @@ export interface BrowserEvent {
   readonly isTrusted: boolean
   /** A worker cannot cancel the page's original event. */
   readonly cancelable: false
-  /** Click position in CSS pixels from the viewport's left edge. */
+  /** Mouse position in CSS pixels from the viewport's left edge. */
   readonly clientX?: number
-  /** Click position in CSS pixels from the viewport's top edge. */
+  /** Mouse position in CSS pixels from the viewport's top edge. */
   readonly clientY?: number
-  /** Mouse button index on click. */
+  /** Mouse button index for mouse events. */
   readonly button?: number
   /** Page visibility at the time of a visibility change. */
   readonly visibilityState?: 'hidden' | 'visible'
-  /** Whether the page entered the back-forward cache on pagehide. */
+  /** Whether a page transition used the back-forward cache. */
   readonly persisted?: boolean
 }
 
-/** Session-owned subscriptions to page events. @experimental */
+/** Bridge-owned subscriptions to page events. @experimental */
 export interface BrowserEvents {
   /**
    * Register once per callback for future events. Up to 64 listeners per target and event type.
-   * A session supports 64 target and type pairs and 64 frames awaiting dispatch.
+   * Each view supports 64 target and type pairs and 64 frames awaiting dispatch.
    * During overload only the latest scroll per target is retained. Other new events are dropped.
    * A thrown error propagates after the remaining listeners run.
+   * beforeunload observers cannot cancel navigation and may affect back-forward caching.
+   * Delivery as the page closes is best effort.
    */
   addEventListener(type: BrowserEventType, listener: Listener): void
 
@@ -61,7 +84,9 @@ export interface BrowserEvents {
   removeEventListener(type: BrowserEventType, listener: Listener): void
 }
 
-export type EventOperation = {
+export type EventOperation = ObserverOperation | Subscription
+
+type Subscription = {
   kind: 'event'
   action: 'add' | 'remove'
   target: Target
@@ -85,6 +110,8 @@ export function isEventOperation(input: unknown): input is EventOperation {
     return false
   }
 
+  if (isObserverOperation(input)) return true
+
   return (
     'action' in input &&
     (input.action === 'add' || input.action === 'remove') &&
@@ -95,7 +122,7 @@ export function isEventOperation(input: unknown): input is EventOperation {
   )
 }
 
-function snapshot(page: Document, { type, target }: EventOperation, event: Event): BrowserEvent {
+function snapshot(page: Document, { type, target }: Subscription, event: Event): BrowserEvent {
   const base: BrowserEvent = {
     type,
     currentTarget: target,
@@ -104,12 +131,16 @@ function snapshot(page: Document, { type, target }: EventOperation, event: Event
     cancelable: false,
   }
 
-  if (type === 'click' && typeof MouseEvent !== 'undefined' && event instanceof MouseEvent) {
+  if (
+    (type === 'click' || type === 'mousedown' || type === 'mouseup' || type === 'contextmenu') &&
+    typeof MouseEvent !== 'undefined' &&
+    event instanceof MouseEvent
+  ) {
     return { ...base, clientX: event.clientX, clientY: event.clientY, button: event.button }
   }
 
   if (
-    type === 'pagehide' &&
+    (type === 'pagehide' || type === 'pageshow') &&
     typeof PageTransitionEvent !== 'undefined' &&
     event instanceof PageTransitionEvent
   ) {
@@ -126,10 +157,10 @@ function snapshot(page: Document, { type, target }: EventOperation, event: Event
 function eventQueue(port: Transport) {
   const inFlight = new Map<number, string>()
   const scrolling = new Set<string>()
-  const latest = new Map<string, { id: number; event: BrowserEvent }>()
+  const latest = new Map<string, { id: number; event: BrowserEvent | Observation }>()
   let sequence = 0
 
-  function send(key: string, id: number, event: BrowserEvent) {
+  function send(key: string, id: number, event: BrowserEvent | Observation) {
     const full = inFlight.size >= maxInFlight
 
     if (event.type === 'scroll' && (full || scrolling.has(key))) {
@@ -137,6 +168,10 @@ function eventQueue(port: Transport) {
       return
     }
 
+    // An animation frame is a one-shot registration. Dropping it would strand its callback.
+    if (full && event.type === 'animation' && latest.size < 2 * maxInFlight) {
+      latest.set(key, { id, event })
+    }
     if (full) return
 
     const frame = ++sequence
@@ -210,8 +245,21 @@ export function hostEvents(
   port: Transport,
   enabled: boolean,
   resolve?: (id: number) => EventTarget,
+  encodeTarget?: (node: Node) => Value,
 ) {
   const queue = eventQueue(port)
+  const observers = hostObservers(
+    page,
+    (id) => {
+      if (id === documentId) return page
+      return eventSource(id)
+    },
+    (node) => {
+      if (!encodeTarget) throw new TypeError('Expected observer target encoder')
+      return encodeTarget(node)
+    },
+    queue.send,
+  )
   const subscriptions = new Map<string, { id: number; stop: () => void }>()
   let sequence = 0
   let closed = false
@@ -229,6 +277,10 @@ export function hostEvents(
     if (closed) throw new Error('Browser events are closed')
     if (!enabled) throw new Error('Browser events are disabled')
     if (!isEventOperation(operation)) throw new TypeError('Invalid event operation')
+    if (isObserverOperation(operation)) {
+      if (operation.action === 'disconnect') queue.remove('frame:' + operation.id)
+      return observers.execute(operation)
+    }
 
     const { target, type } = operation
     const key = target + ':' + type
@@ -272,6 +324,7 @@ export function hostEvents(
     closed = true
     queue.clear()
     const errors: unknown[] = []
+    observers.clear(errors)
 
     for (const subscription of subscriptions.values()) {
       try {
@@ -309,7 +362,12 @@ function isRegistrationId(id: unknown): id is number {
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 }
 
-export function workerEvents(request: SyncRequest) {
+export function workerEvents(request: SyncRequest, release?: () => void) {
+  const observers = workerObservers(request, releaseIfIdle)
+  function releaseIfIdle() {
+    if (!subscriptions.size && !observers.active()) release?.()
+  }
+
   const subscriptions = new Map<string, { lastId: number; listeners: Map<Listener, number> }>()
 
   function eventsFor(target: Target): BrowserEvents {
@@ -344,6 +402,7 @@ export function workerEvents(request: SyncRequest) {
         }
 
         current.listeners.delete(listener)
+        releaseIfIdle()
       },
     }
   }
@@ -370,7 +429,7 @@ export function workerEvents(request: SyncRequest) {
     if (errors.length > 1) throw new AggregateError(errors, 'Browser event listeners failed')
   }
 
-  function wrap(port: Transport): Transport {
+  function wrap(port: Transport, revoked?: Int32Array): Transport {
     return {
       ...port,
       listen(onMessage, onFailure) {
@@ -389,13 +448,15 @@ export function workerEvents(request: SyncRequest) {
             !isRegistrationId(message.id) ||
             ('frame' in message && !isRegistrationId(message.frame)) ||
             !('event' in message) ||
-            !isSnapshot(message.event)
+            (!isSnapshot(message.event) && !isObservation(message.event))
           ) {
             return onFailure(new Error('Invalid browser event frame'))
           }
 
           try {
-            dispatch(message.id, message.event)
+            if (revoked && Atomics.load(revoked, 0)) return
+            if (isObservation(message.event)) observers.dispatch(message.id, message.event)
+            else dispatch(message.id, message.event)
           } finally {
             if ('frame' in message) port.post({ type: eventAck, frame: message.frame })
           }
@@ -410,5 +471,20 @@ export function workerEvents(request: SyncRequest) {
     return eventsFor(id)
   }
 
-  return { window: eventsFor('window'), document: eventsFor('document'), forTarget, wrap }
+  return {
+    dedicated: !release,
+    clear() {
+      subscriptions.clear()
+      observers.clear()
+    },
+    window: {
+      ...eventsFor('window'),
+      requestAnimationFrame: observers.requestAnimationFrame,
+      cancelAnimationFrame: observers.cancelAnimationFrame,
+    },
+    document: eventsFor('document'),
+    observers: observers.observers,
+    forTarget,
+    wrap,
+  }
 }

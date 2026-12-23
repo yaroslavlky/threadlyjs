@@ -22,14 +22,15 @@ function workerScope() {
   }
 }
 
-type Receiver = (payload: unknown) => void
+type Receiver = (payload: unknown, signal: AbortSignal) => void
 const services = new Map<string, Receiver>()
 
 /**
  * Register a synchronous host handler for browser worker messages with an explicit
  * `threadly.service.` type. Names must be unique in the current runtime instance.
  * The handler must validate its payload and any access grants. Exceptions fail
- * the worker transport. The returned function removes only this registration.
+ * the worker transport. The second argument is aborted on transport termination
+ * so handlers can release worker-owned resources. The returned function removes only this registration.
  * @experimental
  */
 export function registerWorkerService(type: string, receive: Receiver): () => void {
@@ -57,7 +58,11 @@ export function registerWorkerService(type: string, receive: Receiver): () => vo
 // while delivering a service failure to each listener like a worker error.
 const routed = new WeakMap<MessageEvent, Error | null>()
 
-function routeService(event: MessageEvent<unknown>, onFailure: (error: Error) => void): boolean {
+function routeService(
+  event: MessageEvent<unknown>,
+  signal: AbortSignal,
+  onFailure: (error: Error) => void,
+): boolean {
   const prior = routed.get(event)
   if (prior !== undefined) {
     if (prior) onFailure(prior)
@@ -72,7 +77,7 @@ function routeService(event: MessageEvent<unknown>, onFailure: (error: Error) =>
   if (!receive) return false
 
   try {
-    receive(message)
+    receive(message, signal)
     routed.set(event, null)
   } catch (reason) {
     const error = asError(reason)
@@ -88,6 +93,7 @@ function routeService(event: MessageEvent<unknown>, onFailure: (error: Error) =>
  * The caller owns the transport and must terminate it after the last reply.
  */
 export function createTransport(source: WorkerSource): Transport {
+  const lifetime = new AbortController()
   const worker = typeof source === 'function' ? source() : new Worker(source, { type: 'module' })
   let terminated = false
   const listeners = new Set<() => void>()
@@ -100,7 +106,7 @@ export function createTransport(source: WorkerSource): Transport {
     listen(onMessage, onFailure) {
       if (terminated) throw new Error('Cannot listen to a terminated worker')
       const handleMessage = (event: MessageEvent<unknown>) => {
-        if (routeService(event, onFailure)) return
+        if (routeService(event, lifetime.signal, onFailure)) return
 
         onMessage(event.data)
       }
@@ -126,6 +132,7 @@ export function createTransport(source: WorkerSource): Transport {
       if (terminated) return
       terminated = true
       for (const unsubscribe of [...listeners]) unsubscribe()
+      lifetime.abort()
       worker.terminate()
     },
   }

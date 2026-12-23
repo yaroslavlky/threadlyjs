@@ -40,6 +40,33 @@ const write = thread(() => {
 const cookie = thread(() => document.cookie)
 const storage = thread(() => window.localStorage.length)
 
+const workerAPIs = thread(async () => {
+  const file = new window.File(['from worker'], 'sample.txt')
+  const response = await window.fetch('./echo', { method: 'POST', body: file })
+  const xhr = new window.XMLHttpRequest()
+  const echo = await new Promise<string>((resolve, reject) => {
+    xhr.open('POST', './echo')
+    xhr.onload = () => resolve(xhr.responseText)
+    xhr.onerror = () => reject(new Error('XHR failed'))
+    xhr.send('from XHR')
+  })
+  const controller = new AbortController()
+  controller.abort()
+  const aborted = await window
+    .fetch('./echo', { signal: controller.signal })
+    .catch((error) => error.name)
+
+  return {
+    fetch: await response.text(),
+    echo,
+    aborted,
+    file: file instanceof Blob && window.File === File,
+    db: window.indexedDB === indexedDB && typeof window.indexedDB.open === 'function',
+    online: typeof window.navigator.onLine,
+    native: typeof fetch,
+  }
+})
+
 const save = thread(() => remember(document))
 const previous = thread(() => readRetained())
 const clean = thread(() => hasDomGlobals())
@@ -107,6 +134,7 @@ async function exercise() {
       const fresh = await inspect.run(['isolated: '], { isolation: 'dedicated' })
 
       return {
+        apis: await workerAPIs(),
         isolated,
         fresh,
         automatic: { direct, concurrent, live, blocked, expired, leaked },

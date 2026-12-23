@@ -23,6 +23,8 @@ export type ProxyResult =
   | Primitive
   | { kind: 'undefined' | 'method' }
   | { kind: 'number'; value: string }
+  | { kind: 'detached'; tag: string; text: string }
+  | { kind: 'materialized'; ids: number[] }
   | { kind: 'rect'; rect: Rect }
   | { kind: 'rects'; rects: Rect[] }
   | { kind: 'keys'; keys: string[] }
@@ -30,6 +32,7 @@ export type ProxyResult =
 
 export type ProxyOperation = { kind: 'proxy'; id: number } & (
   | { action: 'keys' }
+  | { action: 'materialize'; nodes: unknown[] }
   | { action: 'instance'; key: string }
   | { action: 'release'; ids: readonly number[] }
   | { action: 'get'; key: string }
@@ -53,6 +56,14 @@ export function isProxyOperation(input: object): input is ProxyOperation {
   if (!('kind' in input) || input.kind !== 'proxy') return false
   if (!('id' in input) || !validId(input.id) || !('action' in input)) return false
   if (input.action === 'keys') return true
+  if (input.action === 'materialize') {
+    return (
+      input.id === documentId &&
+      'nodes' in input &&
+      Array.isArray(input.nodes) &&
+      input.nodes.length <= argumentBudget
+    )
+  }
   if (input.action === 'release') {
     return (
       input.id === windowId &&

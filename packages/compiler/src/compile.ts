@@ -53,6 +53,8 @@ export interface CompileOptions {
     | {
         /** Permit DOM writes and mutating methods for trusted tasks. Defaults to false. */
         allowWrites?: boolean
+        /** Enable passive page events, animation frames and observers for the job. Defaults to false. */
+        events?: boolean
         /** Allow reading and writing script-visible cookies. Defaults to false. */
         cookies?: boolean
         /** Allow reading and changing page storage. Defaults to false. */
