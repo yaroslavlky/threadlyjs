@@ -97,3 +97,20 @@ describe('same-module worker function aliases', () => {
     expect(() => transform(`import { thread } from '@threadlyjs/core'; ${body}`)).toThrow(reason)
   })
 })
+
+it.each([
+  'const local = alias; const again = local; return again.value',
+  'let local; local = alias; return local.value',
+  'const { value } = alias; return value',
+  'let value; ({ value } = alias); return value',
+])('rejects reading host properties through %s', (body) => {
+  expect(() =>
+    transform(`
+    import { thread } from '@threadlyjs/core'
+    function f() {}
+    f.value = 5
+    const alias = f
+    thread(() => { ${body} })
+  `),
+  ).toThrow(/properties of function/)
+})

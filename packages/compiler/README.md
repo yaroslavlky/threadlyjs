@@ -9,6 +9,10 @@ npm install -D @threadlyjs/compiler
 
 Pass a top-level function to `thread(fn)` or call it from an inline task. The compiler copies reachable function declarations and `const` functions into the worker. Tasks, actor methods and React callbacks can call the same helpers. Their imports and captures follow the rules below. A diagnostic includes the dependency chain when a helper cannot be extracted.
 
+An initialized module alias such as `const calculate = sum` works with `thread(calculate)` when the chain ends in an eligible local function. Initialize each alias after its target. Imported identifiers can also denote registered entries. To call an imported function, use `thread(x => imported(x))`.
+
+Standalone `compile()`, the CLI and the Node loader check relative static imports and re-exports against the host file. They cannot see custom resolver mappings. The adapter entry `compileForBundler` from `@threadlyjs/compiler/bundler` returns the same module pair and leaves import and output validation to the bundler. Use it only in an adapter that performs both checks.
+
 A task may use worker-safe static imports, supported initialized constants and shared handles. Capture snapshots are taken at binding and copied per call. Imports initialize independently in each worker. Keep initialization side effects and dependencies on the host entry out of the worker graph. The compiler rejects ambiguous closures, lexical receivers and unsafe compound updates on recognized shared captures. No string evaluation is required.
 
 Named [React hooks](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/react) keep their calls on the host. The compiler replaces the callback with a worker reference and captures. For `useThreadMemo`, an inline dependency array can explicitly supply props and state by identifier. The generated worker uses `@threadlyjs/react/worker` without importing React.

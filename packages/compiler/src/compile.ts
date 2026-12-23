@@ -84,6 +84,16 @@ export function compile(
   workerSpecifier: string,
   options: CompileOptions = {},
 ): Compilation | null {
+  return transform(source, filename, workerSpecifier, options, assertWorkerImports)
+}
+
+export function transform(
+  source: string,
+  filename: string,
+  workerSpecifier: string,
+  options: CompileOptions,
+  validateImports?: typeof assertWorkerImports,
+): Compilation | null {
   if (!source.includes(THREADLY) && !source.includes(REACT) && !source.includes('\\')) return null
 
   const ast = parseModule(source, filename)
@@ -91,7 +101,7 @@ export function compile(
   const entries = extractEntries(ast, source, filename, Boolean(dom))
   if (!entries) return null
 
-  assertWorkerImports(filename, entries.imports.keys())
+  validateImports?.(filename, entries.imports.keys())
   const worker = buildWorkerModule(ast.program, entries, filename)
   transformHostModule(ast.program, entries, filename, workerSpecifier, { ...options, dom })
 

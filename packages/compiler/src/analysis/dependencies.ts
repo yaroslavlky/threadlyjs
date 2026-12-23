@@ -63,18 +63,33 @@ function checkHelperUse(binding: Binding, reference: NodePath<t.Identifier>, fai
     fail(reference.node, `Cannot capture "${name}". Use an immutable module function.`)
   }
 
-  // A function declaration alone cannot reproduce properties installed on the host.
-  let value: NodePath = reference
-  while (value.parentPath && unwrap(value.parentPath) === reference) value = value.parentPath
-  const parent = value.parentPath
-  if (
-    value.key === 'object' &&
-    (parent?.isMemberExpression() || parent?.isOptionalMemberExpression())
-  ) {
-    fail(
-      reference.node,
-      `Cannot capture properties of function "${name}". Pass the value as an argument.`,
-    )
+  // Function properties installed on the host are absent from copied declarations.
+  const uses = new Set([reference])
+  for (const use of uses) {
+    let value: NodePath = use
+    while (value.parentPath && unwrap(value.parentPath) === use) value = value.parentPath
+    const parent = value.parentPath
+    let target: t.Node | undefined
+    if (parent?.isVariableDeclarator() && value.key === 'init') target = parent.node.id
+    if (parent?.isAssignmentExpression() && value.key === 'right') target = parent.node.left
+    if (parent && t.isIdentifier(target)) {
+      if (parent.scope.path.isProgram()) continue
+      const local = parent.scope.getBinding(target.name)
+      for (const path of local?.referencePaths ?? []) {
+        if (path.isIdentifier()) uses.add(path)
+      }
+      continue
+    }
+    if (
+      t.isPattern(target) ||
+      (value.key === 'object' &&
+        (parent?.isMemberExpression() || parent?.isOptionalMemberExpression()))
+    ) {
+      fail(
+        use.node,
+        `Cannot capture properties of function "${name}". Pass the value as an argument.`,
+      )
+    }
   }
 }
 
