@@ -67,7 +67,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           revokedActor: 'Browser DOM bridge closed',
           revokedTask: 'Browser DOM bridge closed',
           recovered: 'Shared text',
-          reusedWorker: true,
+          workerSequence: [1, 2, 3],
         })
         expect(await page.locator('#target').textContent()).toBe('Shared text')
       } finally {

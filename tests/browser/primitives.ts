@@ -1,6 +1,6 @@
 import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
 import { actor, parallel, pool, shutdown, thread } from '@threadlyjs/core'
-import { hasDomGlobals, readRetained, remember } from './retained.js'
+import { hasDomGlobals, readRetained, recordUpdate, remember } from './retained.js'
 
 const title = thread((handle: DomHandle) => getDom(handle).document.title)
 
@@ -10,7 +10,7 @@ const update = thread((handle: DomHandle, value: string | null) => {
 
   if (value !== null) target.textContent = value
 
-  return { text: target.textContent, origin: performance.timeOrigin }
+  return { text: target.textContent, sequence: recordUpdate() }
 })
 
 const selector = '#target'
@@ -118,7 +118,7 @@ async function exercise() {
         revokedActor,
         revokedTask,
         recovered: next.text,
-        reusedWorker: written!.origin === next.origin,
+        workerSequence: [written!.sequence, observed!.sequence, next.sequence],
       }
     } finally {
       await inspector.dispose()
