@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/browser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Synchronous DOM access, page events and analytics forwarding for dedicated Threadly workers",
   "license": "MIT",
   "author": "Yaroslav",

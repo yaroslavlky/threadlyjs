@@ -1,5 +1,17 @@
 # @threadlyjs/browser
 
+## 0.3.0
+
+### Minor Changes
+
+- b27f79f: Run classic scripts and ES modules in a dedicated classic browser worker. Use worker-local network and file APIs, parse detached HTML and subscribe to page events, animation frames and observers through the shared DOM bridge. The default worker type remains module. Event delivery requires an explicit grant.
+
+### Patch Changes
+
+- Updated dependencies [b27f79f]
+  - @threadlyjs/runtime@0.3.0
+  - @threadlyjs/scheduler@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

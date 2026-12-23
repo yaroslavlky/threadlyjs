@@ -3,9 +3,9 @@ title: Roadmap
 description: Experimental APIs, open questions about shared storage and plans for a stable release.
 ---
 
-Threadly `0.2.0` covers module workers, bounded scheduling, shared records, JSON snapshots and compiler-assisted tasks. Node.js and Vite examples exercise the integrated API.
+Threadly `0.3.0` adds classic browser sessions, page events for ordinary tasks and automatic extraction of local helper functions. Upgrade all installed `@threadlyjs` packages together. Existing module workers keep their default execution mode.
 
-## Next compiler release
+## Compiler
 
 The compiler now follows [same-module functions](../../guide/captures/#reuse-a-local-function) from tasks, actors and React hooks. Regression checks cover direct task references, recursion, initialization order and calls shared with the host.
 

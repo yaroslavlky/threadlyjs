@@ -1,5 +1,15 @@
 # @threadlyjs/runtime
 
+## 0.3.0
+
+### Minor Changes
+
+- b27f79f: Pass an `AbortSignal` to browser worker service handlers so they can release subscriptions when the worker transport closes.
+
+### Patch Changes
+
+- @threadlyjs/scheduler@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

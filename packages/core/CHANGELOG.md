@@ -1,5 +1,14 @@
 # @threadlyjs/core
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [b27f79f]
+  - @threadlyjs/runtime@0.3.0
+  - @threadlyjs/memory@0.3.0
+  - @threadlyjs/scheduler@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

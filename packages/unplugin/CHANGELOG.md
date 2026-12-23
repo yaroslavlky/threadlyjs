@@ -1,5 +1,20 @@
 # @threadlyjs/unplugin
 
+## 0.3.0
+
+### Minor Changes
+
+- b27f79f: Accept `dom: { events: true }` in browser builds to enable scoped page event and observer subscriptions in tasks. The default remains off.
+- 55b2cc9: Extract eligible same-module functions and their dependencies for tasks, actors and React hooks. Pass a top-level function directly to `thread(fn)` or call it from an inline task. Diagnostics identify the dependency that prevents extraction.
+
+  Follow immutable local function aliases. Validate resolved worker imports and emitted assets in bundler adapters to catch host initialization through aliases, re-exports and chunk grouping. Standalone compilation retains the relative import check.
+
+### Patch Changes
+
+- Updated dependencies [b27f79f]
+- Updated dependencies [55b2cc9]
+  - @threadlyjs/compiler@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
