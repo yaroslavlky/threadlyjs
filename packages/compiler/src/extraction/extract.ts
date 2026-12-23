@@ -67,7 +67,7 @@ export function extractEntries(
     throw new ThreadlyCompileError(filename, node, reason)
   }
 
-  const worker: WorkerScope = { imports, helpers: new Set(), fail }
+  const worker: WorkerScope = { imports, helpers: new Set(), functions: new Map(), fail }
 
   traverse(ast, {
     Program(path) {
@@ -131,7 +131,7 @@ export function extractEntries(
 
       if (api === 'thread') {
         if (argument.isIdentifier()) {
-          if (!moduleFunction(argument.scope.getBinding(argument.node.name))) return
+          if (!moduleFunction(argument.scope.getBinding(argument.node.name), worker)) return
         } else if (argument.isArrowFunctionExpression() || argument.isFunctionExpression()) {
           if (argument.node.generator) fail(argument.node, 'Generator tasks are unsupported.')
         } else {

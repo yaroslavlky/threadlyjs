@@ -27,7 +27,7 @@ export function extractHook(
   if (argument.isIdentifier()) {
     const binding = argument.scope.getBinding(argument.node.name)
     if (!binding) return
-    if (importBinding(binding) || moduleFunction(binding)) {
+    if (importBinding(binding) || moduleFunction(binding, worker)) {
       return extractFactory(argument, call, worker, options)
     }
     if (!binding.constant) return

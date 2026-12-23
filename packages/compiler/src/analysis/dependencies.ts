@@ -9,6 +9,7 @@ export type DomName = 'window' | 'document'
 export interface WorkerScope {
   imports: WorkerImports
   helpers: Set<Binding>
+  functions: Map<Binding, ModuleFunction | undefined>
   fail: Fail
 }
 
@@ -18,15 +19,42 @@ export interface EntryOptions {
   dom?: Set<DomName>
 }
 
-// Recognize the shape separately from eligibility so a mutable function gets
-// a diagnostic, while thread(entry) and imported registrations stay untouched.
-export function moduleFunction(binding: Binding | undefined) {
+type ModuleFunction = NodePath<t.Function> | 'alias cycle'
+
+function functionInitializer(binding: Binding | undefined) {
   if (!binding?.scope.path.isProgram()) return
   const { path } = binding
   if (path.isFunctionDeclaration() && !path.node.declare && path.node.body) return path
   if (!path.isVariableDeclarator() || !t.isIdentifier(path.node.id) || !path.node.init) return
   const init = unwrap(path.get('init') as NodePath)
-  if (init.isArrowFunctionExpression() || init.isFunctionExpression()) return init
+  if (init.isFunction() || init.isIdentifier()) return init
+}
+
+// Cache lexical shape, not eligibility: mutable functions still get a diagnostic,
+// while thread(entry) and imported registrations stay untouched.
+export function moduleFunction(binding: Binding | undefined, { functions }: WorkerScope) {
+  const chain = new Set<Binding>()
+  let result: ModuleFunction | undefined
+  while (binding) {
+    if (functions.has(binding)) {
+      result = functions.get(binding)
+      break
+    }
+    if (chain.has(binding)) {
+      result = 'alias cycle'
+      break
+    }
+    chain.add(binding)
+    const init = functionInitializer(binding)
+    if (init?.isFunction()) {
+      result = init
+      break
+    }
+    if (!init?.isIdentifier()) break
+    binding = init.scope.getBinding(init.node.name)
+  }
+  for (const link of chain) functions.set(link, result)
+  return result
 }
 
 function checkHelperUse(binding: Binding, reference: NodePath<t.Identifier>, fail: Fail) {
@@ -73,13 +101,22 @@ export function resolveDependencies(
   function visitHelper(
     path: NodePath<t.Identifier>,
     binding: Binding,
-    helper: NodePath<t.Function>,
+    helper: ModuleFunction,
+    alias?: Binding,
   ) {
     checkHelperUse(binding, path, fail)
     // A function passed as a value can escape to user code. Keep its identity local.
-    if (path !== root && !(path.parentPath.isCallExpression() && path.key === 'callee')) {
+    if (!alias && path !== root && !(path.parentPath.isCallExpression() && path.key === 'callee')) {
       local.add(binding)
     }
+    if (alias) {
+      // Alias and target must move together when either one needs factory-local identity.
+      callers.get(alias)!.add(binding)
+      if (binding.path.isVariableDeclarator() && !initializedBefore(binding.path, path)) {
+        fail(path.node, `Initialize "${path.node.name}" before alias "${alias.identifier.name}".`)
+      }
+    }
+
     const caller = chain.at(-1)
     const parents = callers.get(binding)
     if (parents) {
@@ -87,8 +124,10 @@ export function resolveDependencies(
       return
     }
 
-    if (path === root && helper.node.generator) fail(path.node, 'Generator tasks are unsupported.')
-    if (binding.path.isVariableDeclarator() && !initializedBefore(binding.path, call)) {
+    if (path === root && helper !== 'alias cycle' && helper.node.generator) {
+      fail(path.node, 'Generator tasks are unsupported.')
+    }
+    if (!alias && binding.path.isVariableDeclarator() && !initializedBefore(binding.path, call)) {
       // A component may run before or after module initialization. For a direct
       // callback the host already reads the identifier, so preserve that TDZ check.
       if (path === root && call.getFunctionParent()) {
@@ -101,11 +140,16 @@ export function resolveDependencies(
     // Record the binding before descending so recursive calls only add an edge.
     callers.set(binding, new Set(caller ? [caller] : []))
     chain.push(binding)
-    visitReferences(helper, call, fail, reference, binding)
+    const init = functionInitializer(binding)
+    if (init?.isIdentifier()) {
+      reference(init, init.scope.getBinding(init.node.name), binding)
+    } else if (init) {
+      visitReferences(init, call, fail, reference, binding)
+    }
     chain.pop()
   }
 
-  function reference(path: NodePath<t.Identifier>, binding: Binding | undefined) {
+  function reference(path: NodePath<t.Identifier>, binding: Binding | undefined, alias?: Binding) {
     const { name } = path.node
     const caller = chain.at(-1)
     if (caller || binding?.scope.path.isProgram()) reserved.add(name)
@@ -126,8 +170,8 @@ export function resolveDependencies(
     if (collectWorkerImport(binding, path.node, worker.imports, fail, dependencies !== undefined)) {
       return
     }
-    const helper = moduleFunction(binding)
-    if (helper) return visitHelper(path, binding, helper)
+    const helper = moduleFunction(binding, worker)
+    if (helper) return visitHelper(path, binding, helper, alias)
 
     if (caller) local.add(caller)
     if (captures.has(binding)) return

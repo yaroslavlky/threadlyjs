@@ -89,7 +89,7 @@ await shutdown()
   }
 }, 30000)
 
-test('Node workers keep helper captures, recursion and caller scopes separate', async () => {
+test('Node workers preserve helper alias identity, captures, recursion and caller scopes', async () => {
   const root = await mkdtemp(resolve('tests/.node-'))
   const file = join(root, 'helpers.threadly.ts')
   try {
@@ -97,24 +97,42 @@ test('Node workers keep helper captures, recursion and caller scopes separate', 
       file,
       `
       import { actor, atomic, shared, shutdown, thread } from '@threadlyjs/core'
+      import { isMainThread } from 'node:worker_threads'
 
       const state = shared({ count: 0 })
       const step = 2
       function even(n: number): number {
-        if (n > 0) return odd(n - 1)
+        if (n > 0) return oddAlias(n - 1)
         atomic.add(state, 'count', 1)
-        return Math.abs(-step)
+        return isMainThread ? -1 : Math.abs(-step)
       }
       const odd = (n: number): number => n > 0 ? even(n - 1) : 0
-      const direct = thread(even)
-      const counter = await actor(class { read() { return even(4) } })
+      const oddAlias = odd
+      function bind() { return thread(checkWorkerAlias) }
+      function checkWorker() { return !isMainThread }
+      let blockedByTDZ = false
+      try {
+        bind()
+      } catch (error) {
+        if (!(error instanceof ReferenceError)) throw error
+        blockedByTDZ = true
+      }
+      const checkWorkerAlias = checkWorker
+      const evenAlias = even, directAlias = evenAlias
+      const direct = thread(directAlias)
+      const counter = await actor(class { read() { return evenAlias(4) } })
 
       try {
         const Math = 10
-        const compute = thread((step: number) => ({ Math, value: even(2) + step }))
+        const compute = thread((step: number) => ({
+          sameFunction: evenAlias === even,
+          Math,
+          value: evenAlias(2) + step,
+        }))
         const result = await compute(3)
         const values = [await direct(3), await direct(2), await counter.read()]
-        console.log(JSON.stringify({ result, values, count: state.count }))
+        const ranOnWorker = await bind()()
+        console.log(JSON.stringify({ result, values, count: state.count, blockedByTDZ, ranOnWorker }))
       } finally {
         await counter.dispose()
         await shutdown()
@@ -124,9 +142,11 @@ test('Node workers keep helper captures, recursion and caller scopes separate', 
 
     const { stdout } = await node(process.execPath, ['--import', loader, file], { timeout: 15000 })
     expect(JSON.parse(stdout)).toEqual({
-      result: { Math: 10, value: 5 },
+      result: { sameFunction: true, Math: 10, value: 5 },
       values: [0, 2, 2],
       count: 3,
+      blockedByTDZ: true,
+      ranOnWorker: true,
     })
   } finally {
     await rm(root, { recursive: true, force: true })
