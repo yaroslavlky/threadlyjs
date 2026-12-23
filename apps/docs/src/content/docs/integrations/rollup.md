@@ -1,14 +1,16 @@
 ---
 title: Rollup, Rolldown and esbuild
-description: Bundle worker modules with Rollup, Rolldown or esbuild.
+description: Build a separate worker file and keep its URL valid after deployment.
 ---
 
-Use the default factory from `@threadlyjs/unplugin/rollup` or `@threadlyjs/unplugin/rolldown` in the bundler's plugins list. Both adapters emit a separate worker chunk. Use ESM and an output directory.
+Install `@threadlyjs/core` and `@threadlyjs/unplugin` as in the [quick start](../getting-started/quick-start.md). Import the default export as `threadly` and add `threadly()` to `plugins`.
+
+| Bundler  | Import from                     | Output settings                              |
+| -------- | ------------------------------- | -------------------------------------------- |
+| Rollup   | `@threadlyjs/unplugin/rollup`   | `output.format: 'es'` and `output.dir`       |
+| Rolldown | `@threadlyjs/unplugin/rolldown` | `output.format: 'es'` and `output.dir`       |
+| esbuild  | `@threadlyjs/unplugin/esbuild`  | `bundle: true`, `format: 'esm'` and `outdir` |
 
 ## Asset resolution
 
-The host resolves the final chunk URL relative to its own module. Deploy the worker and its imports with the host. The integration tests run emitted entries with Node workers.
-
-For esbuild, use `@threadlyjs/unplugin/esbuild` with `bundle: true`, `format: 'esm'` and `outdir`. The worker is emitted as a file asset.
-
-See the [quick start](../../getting-started/quick-start/#backend-with-esbuild) for a complete esbuild configuration targeting Node.js.
+The host resolves the worker URL relative to its own module. Deploy the output directory with all chunks and imports. For a complete Node.js build, see the [esbuild configuration](../getting-started/quick-start.md#backend-with-esbuild).

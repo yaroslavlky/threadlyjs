@@ -1,0 +1,55 @@
+<section class="hero">
+  <div class="intro">
+    <a class="version" href="{{ github }}/releases/tag/v{{ config.extra.version }}"><span></span>Threadly v{{ config.extra.version }} {{ icon('external') }}</a>
+    <h1>JavaScript{{ ',' if not ru }}<br><em>{{ 'в воркерах' if ru else 'in parallel' }}.</em></h1>
+    <p>{% if ru %}Запускайте функции JavaScript и TypeScript в воркерах. Пока идёт расчёт, страница реагирует на ввод, а сервер Node.js принимает запросы.{% else %}Run JavaScript and TypeScript functions in workers. Await the result while your page stays responsive or your Node.js server handles the next request.{% endif %}</p>
+    <div class="actions">
+      <a class="button" href="{{ start }}">{{ 'Начать' if ru else 'Get started' }} {{ icon('arrow') }}</a>
+      <a class="button outline" href="{{ playground }}">Playground {{ icon('external') }}</a>
+    </div>
+  </div>
+  <div class="illustration" aria-hidden="true"><img src="{{ base }}threads.webp" alt="" width="1200" height="1000"></div>
+</section>
+<nav class="tools" aria-label="{{ 'Интеграции' if ru else 'Integrations' }}">
+  <a href="{{ root }}integrations/node/"><svg viewBox="0 0 32 32"><path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z"/><path d="M10 22V10l11 12V10"/></svg>Node.js</a>
+  <a href="{{ root }}integrations/react/"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="2" fill="currentColor"/>{% for angle in [0,60,120] %}<ellipse cx="16" cy="16" rx="15" ry="5.6" transform="rotate({{ angle }} 16 16)"/>{% endfor %}</svg>React</a>
+  <a href="{{ root }}integrations/vite/"><svg viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M0 5 11 7l-2 12 5-1-1.5 7L16 31 32 5l-8 1-3 5h3l-9 13 3-10-6 2 2-14 10-2-6 9h2L15 10 16 5Z"/></svg>Vite</a>
+  <a href="{{ root }}integrations/webpack/"><svg viewBox="0 0 32 32"><path d="M16 1 30 9v15l-14 7-14-7V9Zm0 30V16L2 9m14 7 14-7M16 5l10 5v11l-10 5-10-5V10Z"/></svg>webpack</a>
+  <a href="{{ root }}getting-started/quick-start/#{{ 'бэкенд-на-esbuild' if ru else 'backend-with-esbuild' }}"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="currentColor" stroke="none"/><path stroke="var(--paper)" stroke-width="3" d="m7 9 7 7-7 7m10-14 7 7-7 7"/></svg>esbuild</a>
+  <a href="{{ root }}integrations/rollup/"><svg viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M6 1h10c14 0 16 15 6 20l6 10H7l10-17-12 15V1Z"/></svg>Rollup</a>
+</nav>
+<section class="example" id="demo">
+  <div class="demo-intro">
+    <div class="label">{{ 'Попробуйте в браузере' if ru else 'Try it in your browser' }}</div>
+    <h2>{{ 'Фильтр в воркере' if ru else 'Edit an image in a worker' }}</h2>
+  </div>
+  <div class="demo-copy">
+    <p>{% if ru %}Передвиньте ползунок. Вызов <code>await brighten(pixels, gain)</code> отправит пиксели в воркер. Он изменит их яркость и вернёт буфер для отрисовки.{% else %}Drag the slider. Calling <code>await brighten(pixels, gain)</code> sends the pixels to a worker. It adjusts their brightness and returns the buffer for drawing.{% endif %}</p>
+    <a class="more" href="{{ root }}guide/data/">{{ 'Как передать буфер' if ru else 'How buffer transfers work' }} {{ icon('arrow') }}</a>
+  </div>
+  <div class="demo">
+    <canvas width="1536" height="940" role="img" aria-label="{{ 'Закат в горах' if ru else 'Sunset over mountains' }}" data-source="{{ base }}dusk.webp"></canvas>
+    <div class="controls">
+      <label for="brightness">{{ 'Яркость' if ru else 'Brightness' }}</label>
+      <input id="brightness" type="range" min="25" max="175" value="100" disabled>
+      <output for="brightness">100%</output>
+      <button type="button" disabled>{{ 'Сбросить' if ru else 'Reset' }}</button>
+    </div>
+  </div>
+  {{ config.extra.demo }}
+</section>
+<section class="explore">
+  <h2>{{ 'Что ещё можно сделать' if ru else 'What else can you do?' }}</h2>
+  <div>
+    {% for slug, en, translation in [
+      ('getting-started/concepts', 'Pass data into a worker', 'Передать данные в воркер'),
+      ('guide/data', 'Transfer a buffer without copying it', 'Передать буфер без копирования'),
+      ('guide/cancellation', 'Cancel a search when the input changes', 'Отменить поиск, когда изменился запрос'),
+      ('integrations/browser', 'Read the DOM from a worker', 'Прочитать DOM из воркера'),
+      ('guide/performance', 'Measure when workers help', 'Проверить, когда воркеры ускоряют работу')
+    ] %}
+    <a href="{{ root }}{{ slug }}/">{{ translation if ru else en }} {{ icon('arrow') }}</a>
+    {% endfor %}
+  </div>
+</section>
+<footer>Threadly v{{ config.extra.version }}<a href="{{ github }}">GitHub {{ icon('external') }}</a></footer>

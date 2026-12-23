@@ -4,6 +4,7 @@ import tseslint from 'typescript-eslint'
 
 export default defineConfig(
   globalIgnores([
+    '.venv/**',
     '**/*.threadly-host.mjs',
     '**/*.threadly-worker.mjs',
     '**/dist/**',

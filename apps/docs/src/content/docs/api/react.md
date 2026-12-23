@@ -2,7 +2,7 @@
 title: 'React hooks'
 ---
 
-Experimental client hooks in `@threadlyjs/react`. Supported React versions are 18.2 and 19. Worker callbacks require named imports and the compiler transform. See the [React tutorial](../../integrations/react/).
+**Experimental.** To rerun a search whenever `query` changes, use `useThreadMemo`. These client hooks require React 18.2 or 19. Use named imports and the [Threadly compiler](../integrations/react.md) for worker callbacks.
 
 ```tsx
 import { useThreadMemo } from '@threadlyjs/react'
@@ -23,10 +23,10 @@ export function Matches({ query }: { query: string }) {
 
 ## How it works
 
-- **useThread** uses a one-worker pool. The latest `run` can publish state, and a newer run or unmount requests cancellation. `run` rejects on cancellation or failure. `data` retains the last successful result and initially is `undefined`.
-- **useThreadMemo** compares dependencies with `Object.is` and runs after mount and changes. List captured props and state as identifiers in an inline dependency array. The exposed state includes `error` for the latest failure.
-- **useThreadReducer** opens a dedicated actor at first dispatch and retains the initial reducer and captures. The 64-call mailbox runs actions in order. A failed action rejects its promise and discards the draft. Worker loss invalidates the actor until remount. Unmount drains it with the actor's five-second limit.
-- **useSharedState** takes a flat record of scalars. **useSharedValue** uses the same mechanism for a single `value` field. Initial data and mode are fixed at mount. React receives frozen snapshots. Assign fields in the extracted callback.
+- **Run on demand** with `useThread`. A new `run` or unmount requests cancellation in the hook’s one-worker pool. Only the latest run can update state. A cancelled or failed `run` rejects. `data` keeps the last successful result and starts as `undefined`.
+- **Recompute on change** with `useThreadMemo`. List captured props and state by name in an inline dependency array. The hook runs after mount and whenever a dependency changes according to `Object.is`. Check `error` for the latest failure.
+- **Apply actions in order** with `useThreadReducer`. The first dispatch creates an actor with the initial reducer and captures. The mailbox holds up to 64 calls. A failed action rejects and discards its draft. Remount after worker loss. Unmount gives accepted calls 5 seconds to finish.
+- **Show progress** with `useSharedState` for a flat record of scalars or `useSharedValue` for a single `value`. Set initial data and mode at mount. Write fields in the worker callback. React receives frozen snapshots.
 
 The default mode `shared` requires browser isolation and uses a 65,536-byte snapshot limit. `message` requires `BroadcastChannel`. Each task gets a copy, each actor keeps its copy, and the last received change to each field wins on the host. Writes can arrive after the task result. Both modes coalesce UI updates by animation frame.
 

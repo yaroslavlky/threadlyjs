@@ -3,7 +3,7 @@ title: parallel()
 description: Process a list with limited concurrency and get results in input order.
 ---
 
-Limit how many inputs are processed at once.
+Process a long list without filling the worker queue. `parallel()` limits concurrent calls and returns results in input order.
 
 ```ts
 import { parallel, shutdown, thread } from '@threadlyjs/core'
@@ -19,15 +19,15 @@ try {
 
 ## How it works
 
-Use `parallel(items, task, options)` when you have more items than the pool can accept at once. It starts at most `concurrency` calls at a time (default 3). Pass a function created with [thread()](../thread/) to run the work in workers. An ordinary callback runs on the caller's thread.
+`concurrency: 2` starts `square(2)` and `square(3)` together. As soon as either finishes, `square(4)` can start. The default limit is 3.
 
 ## Ordering and cancellation
 
-Here the first two calls start together. When either finishes, the third can start. The result array follows the original input order. The pool still controls how many workers actually run.
+Pass a [thread()](thread.md) task for worker execution. The pool still limits the number of workers. An ordinary callback runs on the calling thread.
 
-Pass `signal` to stop admitting items. On abort or failure, `parallel` waits for active calls to settle before it rejects. To interrupt a running worker too, pass the same signal to [pool.run](../pool/) in your callback.
+An abort or error stops new calls. `parallel()` waits for active calls to finish, then rejects with the first failure or abort reason. To interrupt active work too, pass the same `signal` to [pool.run()](pool.md) in your callback.
 
-`concurrency` must be a positive safe integer. Invalid limits reject with `RangeError`, and a nonfunction callback rejects with `TypeError`. The first observed failure or abort reason is used after active calls settle.
+An invalid `concurrency` rejects with `RangeError`. Passing a nonfunction rejects with `TypeError`.
 
 ## API details
 

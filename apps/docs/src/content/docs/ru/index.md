@@ -1,8 +1,4 @@
 ---
-title: Освободите основной поток
-description: Перенесите вычисления JavaScript и TypeScript в воркеры. Пока идёт расчёт, браузер реагирует на ввод, а сервер Node.js принимает запросы.
-template: splash
-hero:
-  title: Освободите основной поток
-pagefind: false
+title: JavaScript в воркерах
+description: Выполняйте функции JavaScript и TypeScript в воркерах. Пока идёт расчёт, страница реагирует на ввод, а сервер Node.js принимает новые запросы.
 ---

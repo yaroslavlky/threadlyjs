@@ -2,7 +2,7 @@
 title: 'thread()'
 ---
 
-Run a registered function in the default pool. The compiler accepts an inline callback or a [top-level function from the same module](../../guide/captures/#reuse-a-local-function). Use the [quick start configuration](../../getting-started/quick-start/) for this example.
+Wrap a function with `thread()` to call it in a worker and `await` the result. This example uses the [quick start configuration](../getting-started/quick-start.md).
 
 ```ts title="task.ts"
 import { pool, shutdown, thread } from '@threadlyjs/core'
@@ -23,15 +23,15 @@ try {
 
 ## How it works
 
-`task` is a function extracted at build time or a typed [worker entry](../entry/). The returned function takes the same arguments and resolves with the awaited result. The first call creates the pool lazily. Results can arrive out of submission order.
+`sum(bytes)` starts the default pool on first use. `sum.run()` adds a deadline. The third call uses a separate [pool](pool.md) and transfers the buffer, so `bytes.byteLength` drops to `0`. Independent calls can finish in any order.
 
-Arguments cross the worker boundary at each call. The compiler snapshots ordinary captures when binding the function. Pass changing values as arguments and see the [data rules](../../guide/data/) for shared handles and unsupported values.
+Threadly captures `offset` when you define `sum` and sends `bytes` on each call. Pass values that change as arguments. See [what crosses the worker boundary](../guide/data.md).
 
-A named recursive function can call itself in the same worker. Scheduling a separate task at each recursive step is outside the transform.
+The compiler accepts an inline callback or a [top-level function in the same module](../guide/captures.md#reuse-a-local-function). Named functions can recurse within the worker. Without the compiler, pass a [registered entry](entry.md).
 
 ## Browser DOM access
 
-Install `@threadlyjs/browser` at the same version as `@threadlyjs/core`. Enable `dom: true` in the browser build. With Vite use `threadly({ dom: true, crossOriginIsolation: true })` and configure [isolation on your production server](../../integrations/vite/).
+DOM access is off by default. Install `@threadlyjs/browser` at the same version as `@threadlyjs/core`. In Vite, set `threadly({ dom: true, crossOriginIsolation: true })`. [Configure isolation headers](../integrations/vite.md) on your production server too.
 
 ```ts
 import { thread } from '@threadlyjs/core'
@@ -41,17 +41,19 @@ console.log(await read())
 console.log(await read.run([], { isolation: 'dedicated' }))
 ```
 
-The compiler detects free `document` and `window` references in tasks and their helpers. Local bindings keep their meaning. The grant lasts for one submission or a whole `pool.batch`, including cleanup after rejection or cancellation. Return plain data and keep element references in the worker.
+The compiler detects global `document` and `window` in tasks and their helpers. Local variables with those names still work as usual. Permissions apply to all such tasks in the build.
 
-The pool can reuse a worker after access ends. Timers, module state and copied data can outlive a call. Use `isolation: 'dedicated'` to start a fresh worker for one submission. A [batch](../pool/) shares one worker across all calls in that submission. Pool limits still apply. Shared memory and changes to the page can outlive the worker.
+- `dom: true` lets you read live properties and query the page. Return plain data such as the title and width above. Keep DOM references in the worker.
+- `dom: { allowWrites: true }` also lets you create elements, edit styles and update the tree. You can set `innerHTML` on a new local `div` before insertion. The bridge checks the markup and blocks active content and live HTML writes.
+- `dom: { events: true }` enables animation frames and mutation, resize and intersection observers on `window`. Await the callback before returning. Storage and cookies require separate permissions.
 
-DOM access defaults to off. With `dom: true`, the proxy reads live properties and allows query methods such as `document.querySelectorAll`. Set `dom: { allowWrites: true }` to create elements, edit styles and update the tree. Storage and cookies have separate permissions. These settings apply to all automatic DOM tasks in the build. See [the browser package](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/browser) for details.
+Access and subscriptions end when Threadly cleans up the call or [batch](pool.md), including after failure or cancellation. A reused worker can retain timers, module state and copied data.
 
-With `dom: { events: true }`, use `window.requestAnimationFrame` or create a `window.MutationObserver`, `window.ResizeObserver` or `window.IntersectionObserver`. Await the callback before returning. Automatic event subscriptions end with the job or batch. With writes enabled, you can also set `innerHTML` on a newly created local div before inserting it. The bridge validates the tree and rejects active markup. Live HTML writes remain disabled. Classic script loading and call forwarding require a dedicated browser session.
+Use `isolation: 'dedicated'` for a fresh worker per call or batch within the pool limit. Shared data and page changes survive worker shutdown. Classic scripts and call forwarding require a [dedicated browser session](../integrations/browser.md).
 
 ## Errors and cancellation
 
-Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](../pool/) for queue saturation and worker failure. Close the default pool with [shutdown()](../shutdown/).
+Calling `thread(fn)` without the transform throws `TypeError` synchronously. A worker exception arrives as an `Error` with its original name and message. Cancellation rejects with `signal.reason`, and a deadline rejects with a `DOMException` named `TimeoutError`. See [pool error codes](pool.md) for queue saturation and worker failure. Close the default pool with [shutdown()](shutdown.md).
 
 ## API details
 
@@ -59,7 +61,7 @@ Calling `thread(fn)` without the transform throws `TypeError` synchronously. A w
 | -------------------------- | ------------------------------------------------------------ |
 | `task`                     | Inline callback, same-module function or registered entry.   |
 | `task(...args)`            | Run in the default pool and return a promise for the result. |
-| `task.run(args, options?)` | Run with [pool options](../pool/#run-options).               |
+| `task.run(args, options?)` | Run with [pool options](pool.md#run-options).                |
 | `task.entry`               | Read-only reference to the worker source and key.            |
 
 ## TypeScript

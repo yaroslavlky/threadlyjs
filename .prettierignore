@@ -4,3 +4,5 @@ pnpm-lock.yaml
 **/.turbo/
 .taste-skill/
 coverage/
+# Jinja expressions and control flow are not HTML.
+apps/docs/theme/

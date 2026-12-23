@@ -1,14 +1,16 @@
 ---
 title: Rollup, Rolldown и esbuild
-description: Как собрать модули воркеров с помощью Rollup, Rolldown или esbuild.
+description: Соберите файл воркера и сохраните путь к нему при развёртывании.
 ---
 
-Импортируйте `threadly` из `@threadlyjs/unplugin/rollup` или `@threadlyjs/unplugin/rolldown`. Добавьте `threadly()` в список плагинов. Оба адаптера создают отдельный файл воркера. Выберите формат ESM и укажите выходной каталог.
+Установите `@threadlyjs/core` и `@threadlyjs/unplugin`, как в [быстром старте](../getting-started/quick-start.md). Импортируйте экспорт по умолчанию под именем `threadly` и добавьте `threadly()` в массив `plugins`.
+
+| Сборщик  | Откуда импортировать            | Настройки сборки                           |
+| -------- | ------------------------------- | ------------------------------------------ |
+| Rollup   | `@threadlyjs/unplugin/rollup`   | `output.format: 'es'` и `output.dir`       |
+| Rolldown | `@threadlyjs/unplugin/rolldown` | `output.format: 'es'` и `output.dir`       |
+| esbuild  | `@threadlyjs/unplugin/esbuild`  | `bundle: true`, `format: 'esm'` и `outdir` |
 
 ## Пути к файлам
 
-Хост определяет URL файла воркера относительно собственного модуля. Развёртывайте воркер и его зависимости вместе с хостом. Интеграционные тесты запускают собранные модули в воркерах Node.js.
-
-Для esbuild используйте `@threadlyjs/unplugin/esbuild` с параметрами `bundle: true`, `format: 'esm'` и `outdir`. Воркер сохраняется отдельным файлом.
-
-Рабочий конфиг esbuild для Node.js есть в [быстром старте](../../getting-started/quick-start/#бэкенд-на-esbuild).
+Хост определяет URL воркера относительно собственного модуля. Разворачивайте каталог сборки целиком со всеми зависимостями. Готовую конфигурацию для Node.js можно найти в [примере с esbuild](../getting-started/quick-start.md#бэкенд-на-esbuild).

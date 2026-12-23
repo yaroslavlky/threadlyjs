@@ -2,7 +2,7 @@
 title: 'Компилятор и адаптеры сборки'
 ---
 
-Создайте код хоста и воркера из одного файла TypeScript.
+Через `compile()` можно посмотреть код основного модуля и воркера или написать свой адаптер. Для приложения начните с [плагина сборки](../getting-started/quick-start.md).
 
 ```ts
 import { compile } from '@threadlyjs/compiler'
@@ -15,9 +15,9 @@ if (output) console.log(output.code, output.workerCode)
 
 ## compile()
 
-`source` содержит исходный текст ESM. `filename` определяет синтаксис разбора и имя исходника в картах. `workerSpecifier` задаёт ссылку на воркер в сгенерированном хост-модуле. `Compilation` содержит код и карты для обоих модулей. Если извлекать нечего, результат равен `null`.
+В примере `output.code` содержит код вызова, а `output.workerCode` — само вычисление. У каждого модуля есть карта исходного кода. Если извлекать нечего, `compile()` вернёт `null`.
 
-Все параметры по умолчанию выключены. `workerConstructor` оборачивает импорт конструктора в браузерную фабрику. `workerUrl` разрешает URL относительно `import.meta.url`. Используйте его отдельно от режима конструктора. `hotReload` закрывает пул по умолчанию при обновлении модуля HMR. При неверном синтаксисе возможна ошибка разбора `SyntaxError`. При неподдерживаемом извлечении возникает `ThreadlyCompileError`, подкласс `SyntaxError` с полями `filename` и `loc` (строка от единицы, столбец от нуля). В тексте ошибки столбец отсчитывается от единицы.
+Компилятор выбирает синтаксис по имени файла. Ошибка синтаксиса может вызвать `SyntaxError`. Если функцию не удаётся вынести в воркер, ищите `ThreadlyCompileError` — разновидность `SyntaxError` с полями `filename` и `loc`. Строки нумеруются с 1, столбцы — с 0 в `loc` и с 1 в сообщении.
 
 ## Vite и другие адаптеры
 
@@ -28,9 +28,11 @@ import threadly from '@threadlyjs/unplugin/vite'
 export default defineConfig({ plugins: [threadly()] })
 ```
 
-`crossOriginIsolation` по умолчанию выключен. Значение true включает заголовки COOP и COEP в dev и preview Vite. В production настройте их на сервере или CDN. Форматы вывода описаны в инструкциях для [Vite](../../integrations/vite/), [Webpack/Rspack](../../integrations/webpack/) и [Rollup/Rolldown/esbuild](../../integrations/rollup/). [Загрузчик и CLI для Node](../../integrations/node/) работают без сборщика.
+Выберите адаптер для своей сборки. Доступны [Vite](../integrations/vite.md), [Webpack/Rspack](../integrations/webpack.md), [Rollup/Rolldown/esbuild](../integrations/rollup.md) и [загрузчик Node.js с CLI](../integrations/node.md).
 
-При генерации кода компилятор использует `bindTask`, `bindActor` и `expose` из core, а для React — `@threadlyjs/react/worker`. Эти вызовы создаёт компилятор. Для собственных модулей используйте [entry()](../entry/) и [register()](../register/).
+В Vite параметр `crossOriginIsolation: true` добавляет заголовки COOP и COEP для разработки и предпросмотра. Для опубликованного сайта задайте их на сервере или CDN.
+
+Вызовы `bindTask`, `bindActor`, `expose` и функций из `@threadlyjs/react/worker` создаёт компилятор. Если пишете модуль воркера сами, используйте [entry()](entry.md) и [register()](register.md).
 
 ## Техническая справка
 

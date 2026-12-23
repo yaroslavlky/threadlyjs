@@ -1,17 +1,20 @@
 import process from 'node:process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { build } from 'astro'
+import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { expect, test } from 'vitest'
 
-test('the published architecture pages render accessible Mermaid diagrams in both languages', async () => {
+test('the published docs support both languages, worker demos and accessible diagrams', async () => {
   const root = resolve('apps/docs')
   const outDir = await mkdtemp(resolve('tests/.architecture-'))
   const base = '/threadlyjs/'
   try {
-    await build({ root, base, outDir, logLevel: 'silent' })
+    execFileSync(process.execPath, ['build.mjs', 'build', outDir], {
+      cwd: root,
+      env: { ...process.env, DOCS_URL: 'https://example.test' + base },
+    })
     const server = await preview({
       root,
       base,
@@ -27,6 +30,12 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
       )
       try {
         const page = await browser.newPage({ viewport: { width: 390, height: 900 } })
+        const errors = []
+        page.on('pageerror', (error) => errors.push(error.message))
+        page.on('console', (message) => {
+          if (message.type() === 'error') errors.push(message.location().url + ' ' + message.text())
+        })
+        page.setDefaultTimeout(10000)
         const paths = [
           'overview',
           'runtime',
@@ -38,19 +47,57 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
           paths.map((path) => locale + 'architecture/' + path + '/'),
         )
         for (const locale of ['', 'ru/']) {
-          await page.goto(server.resolvedUrls.local[0] + locale)
+          const home = server.resolvedUrls.local[0] + locale
+          await page.goto(home + 'concepts/threads/')
+          await page.waitForURL(home + 'api/thread/')
+          await page.goto(home)
+          expect(await page.locator('html').getAttribute('lang')).toBe(locale ? 'ru' : 'en')
           const playground = page.locator('.hero a', { hasText: 'Playground' })
           expect(await playground.getAttribute('href')).toBe(
             'https://yaroslavlky.github.io/threadlyjs-playground/',
           )
-          await page.locator('#orders button').click()
-          await page.waitForFunction(() =>
-            /3\D?700/.test(globalThis.document.querySelector('#orders output').value),
+          const slider = page.locator('#brightness:enabled')
+          const canvas = page.locator('#demo canvas')
+          await slider.waitFor()
+          const pixel = () =>
+            canvas.evaluate((image) =>
+              image.getContext('2d').getImageData(0, 0, 1, 1).data.slice(0, 4).join(','),
+            )
+          const original = await pixel()
+          await slider.press('Home')
+          await page.waitForFunction(
+            () => globalThis.document.querySelector('#demo output').value === '25%',
           )
+          expect(await pixel()).not.toBe(original)
+          await page.locator('#demo .controls button').click()
+          await page.waitForFunction(
+            () => globalThis.document.querySelector('#demo output').value === '100%',
+          )
+          expect(await pixel()).toBe(original)
+          expect(await page.locator('#demo pre.shiki code .line').count()).toBeGreaterThan(1)
           const concepts = locale + 'getting-started/concepts/'
           expect(await page.locator(`a[href$="/${concepts}"]`).count()).toBe(1)
           const response = await page.goto(server.resolvedUrls.local[0] + concepts)
           expect(response?.ok()).toBe(true)
+
+          await page.locator('#find').click()
+          await page.getByRole('searchbox').fill('transferResult')
+          const match = page.locator(`#results a[href$="/${locale}api/transfer-result/"]`)
+          await match.waitFor({ state: 'visible' })
+          await page.getByRole('searchbox').press('Enter')
+          await page.waitForURL(home + 'api/transfer-result/')
+          const menu = page.locator('#toggle')
+          await menu.click()
+          const active = page.locator('#navigation [aria-current]')
+          expect(
+            await active.evaluate(
+              (link) => link.getBoundingClientRect().bottom < globalThis.innerHeight,
+            ),
+          ).toBe(true)
+          await active.press('Escape')
+          expect(
+            await menu.evaluate((button) => button === button.ownerDocument.activeElement),
+          ).toBe(true)
         }
         for (const path of pages) {
           const response = await page.goto(server.resolvedUrls.local[0] + path)
@@ -70,6 +117,7 @@ test('the published architecture pages render accessible Mermaid diagrams in bot
             await page.evaluate(() => globalThis.document.documentElement.scrollWidth),
           ).toBeLessThanOrEqual(390)
         }
+        expect(errors).toEqual([])
       } finally {
         await browser.close()
       }

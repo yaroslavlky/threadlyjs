@@ -3,7 +3,7 @@ title: Node.js without a bundler
 description: Run inline Threadly tasks directly in Node.js or emit ESM files with the CLI.
 ---
 
-Use Node.js 24 in an ESM project. Add the compiler package alongside the runtime.
+Use the loader to run a script directly or the CLI to build once and deploy the output. Both examples use Node.js 24 in an ESM project. Start with the same two packages.
 
 ```sh
 npm install @threadlyjs/core
@@ -12,7 +12,7 @@ npm install -D @threadlyjs/compiler
 
 ## Run with the loader
 
-Copy the [order-counting task](../../getting-started/quick-start/#run-a-worker-task) into `orders.threadly.ts` and run it. The example prints `3700`.
+Copy the [order-counting task](../getting-started/quick-start.md#run-a-worker-task) into `orders.threadly.ts` and run it. The example prints `3700`.
 
 ```sh
 node --import @threadlyjs/compiler/register orders.threadly.ts
@@ -31,4 +31,4 @@ node --enable-source-maps orders.threadly.ts.threadly-host.mjs
 
 Keep `orders.threadly.ts.threadly-worker.mjs` alongside the host file and preserve their relative imports. The loader and CLI accept erasable TypeScript. Run type checking separately.
 
-If you already maintain explicit worker modules, use the [registered-worker example](../../getting-started/registered-workers/).
+If you already maintain explicit worker modules, use the [registered-worker example](../getting-started/registered-workers.md).

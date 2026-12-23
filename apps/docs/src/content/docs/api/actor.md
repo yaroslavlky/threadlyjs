@@ -3,7 +3,7 @@ title: actor()
 description: Create a class instance in a dedicated worker and call its methods in order.
 ---
 
-**Experimental.** Construct a registered class remotely and receive an asynchronous method proxy.
+**Experimental.** Use an actor when several calls need the same state. The worker creates one `Counter` and runs its methods in order.
 
 ```ts
 import { actor } from '@threadlyjs/core'
@@ -25,13 +25,17 @@ try {
 
 ## Method calls
 
-This inline class requires a build step. The worker keeps the instance, checks method names and calls each method with its original receiver. Direct property access is excluded. The names `then` and `dispose` are reserved.
+The proxy exposes asynchronous methods. Read state through a method. Direct property access is unavailable, and `then` and `dispose` are reserved. Each method runs with the original instance as `this`.
 
 ## Capacity and cleanup
 
-The mailbox accepts 64 calls including the active method. `dispose()` stops new calls and waits up to five seconds for accepted ones. If the worker exits, create a new actor and restore its state from your own data. `shutdown()` only closes the default task pool.
+An actor accepts up to 64 calls, including the running method. `dispose()` stops new calls and waits up to 5 seconds for accepted ones. Call it in `finally`. `shutdown()` only closes the default task pool.
 
-The constructor arguments and method arguments use the [worker data rules](../../guide/data/). An inline class without the transform throws `TypeError` synchronously. A registered class uses `entry<typeof Class>(source, key)` with the allowlist from [register()](../register/). A full mailbox or disposed instance rejects new calls with `Error`. Method exceptions reject the corresponding promise. There is no per-call cancellation option.
+If the worker exits, create a new actor and restore its state from your own data.
+
+- Inline classes require the compiler. Without it, `actor()` throws `TypeError` synchronously. For a registered class, use `entry<typeof Class>(source, key)` and list allowed methods in [register()](register.md).
+- Constructor and method arguments follow the [worker data rules](../guide/data.md).
+- A full or closed mailbox rejects calls with `Error`. A method exception rejects just that call. Individual calls cannot be cancelled.
 
 ## API details
 

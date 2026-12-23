@@ -2,7 +2,7 @@
 title: 'Compiler and bundler adapters'
 ---
 
-Generate a host module and a worker from a single TypeScript source file.
+Use `compile()` to inspect the host and worker modules or build an adapter. For an application, start with the [bundler plugin](../getting-started/quick-start.md).
 
 ```ts
 import { compile } from '@threadlyjs/compiler'
@@ -15,9 +15,9 @@ if (output) console.log(output.code, output.workerCode)
 
 ## compile()
 
-`source` is ESM source text. `filename` selects parsing syntax and identifies the original source in maps. `workerSpecifier` is the module specifier used by the generated host to reference the worker. `Compilation` returns both sets of code and source maps. If no calls qualify for extraction, the result is `null`.
+In this example, `output.code` contains the caller and `output.workerCode` contains the calculation. Each has a source map. `compile()` returns `null` if it finds no calls to extract.
 
-All flags default to false. `workerConstructor` wraps a constructor import for a browser factory. Use `workerUrl` for a URL relative to `import.meta.url`, independently of the constructor option. Enable `hotReload` to close the default pool on HMR disposal. Invalid syntax can raise a parser `SyntaxError`. Unsupported extraction raises `ThreadlyCompileError`, a `SyntaxError` with `filename` and `loc` (one-based line and zero-based column). The formatted diagnostic shows a one-based column.
+The filename determines the parser syntax. Invalid syntax can raise `SyntaxError`. If extraction fails, look for `ThreadlyCompileError`, a `SyntaxError` with `filename` and `loc`. Lines start at 1. Columns start at 0 in `loc` and at 1 in the displayed message.
 
 ## Vite and other adapters
 
@@ -28,9 +28,11 @@ import threadly from '@threadlyjs/unplugin/vite'
 export default defineConfig({ plugins: [threadly()] })
 ```
 
-`crossOriginIsolation` defaults to false. True adds COOP and COEP to Vite dev and preview responses. Production headers belong to the server or CDN. Use [Vite](../../integrations/vite/), [Webpack/Rspack](../../integrations/webpack/) or [Rollup/Rolldown/esbuild](../../integrations/rollup/) to choose the worker output. The [Node loader and CLI](../../integrations/node/) work independently of bundlers.
+Choose the adapter for your build tool. See [Vite](../integrations/vite.md), [Webpack/Rspack](../integrations/webpack.md), [Rollup/Rolldown/esbuild](../integrations/rollup.md) or the standalone [Node loader and CLI](../integrations/node.md).
 
-The compiler-managed ABI uses `bindTask`, `bindActor` and `expose` from core and `@threadlyjs/react/worker` for extracted React callbacks. Let the compiler generate those calls. For handwritten worker modules use [entry()](../entry/) and [register()](../register/).
+In Vite, `crossOriginIsolation: true` adds COOP and COEP headers for development and preview. Set production headers on your server or CDN.
+
+The compiler generates calls to `bindTask`, `bindActor`, `expose` and `@threadlyjs/react/worker`. For handwritten modules, use [entry()](entry.md) and [register()](register.md).
 
 ## API details
 

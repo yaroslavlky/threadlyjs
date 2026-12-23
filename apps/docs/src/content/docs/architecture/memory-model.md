@@ -3,7 +3,7 @@ title: Memory model
 description: What is copied, transferred or shared, and how Threadly publishes consistent snapshots.
 ---
 
-A worker call always crosses a message boundary. Choose what that message carries according to who will read or write the data after submission.
+Decide who needs the data after you submit a task. That determines whether to copy, transfer or share it.
 
 | Mechanism                   | What crosses the boundary                                                  | What can go wrong                                                                                                    |
 | --------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ A worker call always crosses a message boundary. Choose what that message carrie
 
 ## Follow one image buffer
 
-If the page must redraw the image, keep the original and let the worker process a copy. If the worker takes over the image, list the backing buffer in `transfer`. To send the processed pixels back without copying, call [transferResult()](../../api/transfer-result/) in the handler.
+If the page must redraw the image, keep the original and let the worker process a copy. If the worker takes over the image, list the backing buffer in `transfer`. To send the processed pixels back without copying, call [transferResult()](../api/transfer-result.md) in the handler.
 
 ```mermaid
 flowchart TB
@@ -24,17 +24,19 @@ flowchart TB
   B -->|"No"| C["Independent copies"]
   B -->|"Yes"| S["Shared bytes and a lock"]
   T --> D["Host views detach"]
-  classDef move fill:#352d19,stroke:#e6bf70,color:#ffe6ad
+  classDef move fill:#393939,stroke:#bcbcbc,color:#ffffff
   class T,D move
 ```
 
 A ready worker can take a small plain input directly. Queued work needs a private snapshot at submission. When dispatching, the scheduler can transfer buffers from that copy to avoid copying them again. Only an explicit transfer detaches the caller's original buffer.
 
-The core codec preserves aliases within one request. It decodes the captured values and arguments as one graph before splitting them. A shared record carries its format, schema, bounds, record ID and buffer reference. A worker validates that descriptor and constructs local accessors. The object exists separately in each isolate, while its fields address the same bytes. Independently received descriptors cannot be deduplicated just by record ID. In a browser without shared memory support the allocation fails. Message-based progress is a separate choice with different visibility rules. [Pass data](../../guide/data/)
+Within one request, Threadly decodes arguments and captures together. Two references to one object still point to the same object.
+
+For shared records, the worker validates the format, schema, bounds, ID and buffer. It builds its own view over the same bytes. An ID alone cannot identify records across requests. If the browser lacks shared memory, allocation fails. [Message-based progress](../integrations/react.md) is a separate option.
 
 ## Atomic fields and compound invariants
 
-`shared()` stores Int32 and boolean fields in aligned four-byte slots. An atomic load or store can protect one value from a torn read. The expression `state.count++` takes a load, a calculation and a store. Both workers can read the same old value and both store the same result.
+`shared()` reserves four aligned bytes per Int32 or boolean. A read or a write is atomic. `state.count++` does both. If two workers read `0` before either writes, they both store `1` and one increment disappears.
 
 ```mermaid
 sequenceDiagram
@@ -52,13 +54,15 @@ sequenceDiagram
   Note over C: Final value is 1
 ```
 
-[atomic.add()](../../api/atomic/) uses a single atomic read–modify–write on the slot. That handles a hot counter without serializing unrelated fields. For a rule such as `available + reserved === total`, every reader and writer of those fields must take the same [mutex](../../api/synchronization/#mutex). Atomic access to the individual fields and a [watch()](../../api/synchronization/#watch) notification cannot make their combined state consistent.
+Use [atomic.add()](../api/atomic.md) to increment one counter in a single operation. To keep `available + reserved === total`, every reader and writer needs the same [mutex](../api/synchronization.md#mutex). A [watch()](../api/synchronization.md#watch) notification only tells you something changed.
 
-`fixed()` keeps the same layout approach for bounded arrays, nested records, floating-point fields and text. It can calculate offsets before another worker opens the view. This makes resizing a different operation and leaves reclamation out of the public record API. A mutex uses a shared owner token to avoid releasing someone else's lock. If a worker dies mid-update, confirming death and poisoning that token stops future use of possibly inconsistent data. Poisoning does not reconstruct the protected values.
+A mutex checks its owner token on release. If the owner dies during an update, confirm the loss and poison the lock to block access. You still need to restore the values yourself.
+
+[fixed()](../api/fixed.md) calculates offsets up front for arrays, nested records, floats and text. Their size stays fixed.
 
 ## Publish one JSON version at a time
 
-`shared.json()` optimizes for a small document changing shape, such as a list of players. An `update()` holds the writer lock from the read through publication. It updates a private draft, encodes it into a bounded UTF-8 slot, stores the length and finally increments the version. The version selects the active slot and is the publication point.
+A list of players can grow and shrink. With `shared.json()`, `update()` locks the document for writing, edits a private draft and encodes it in the inactive UTF-8 slot. It stores the length, then increments the version. Only then can readers see the new list.
 
 ```mermaid
 flowchart TB
@@ -72,8 +76,14 @@ flowchart TB
   C -->|"No"| T["Retry with current version"]
 ```
 
-A reader checks the version after copying. If a later writer could have reused the same bytes during the copy, the changed version forces a retry. Four consecutive conflicts raise an error. On the write path, a callback error or capacity overflow leaves the previous version published. A worker terminated before publication can leave the writer lock held. The last published slot remains readable and can seed a fresh handle after confirmed worker loss. Each publication serializes the whole document, so use integer atomics for frequent counters. [Snapshot API](../../api/shared-json/)
+- **Concurrent writes.** Readers check the version after copying and retry if it changed. Four conflicts in a row raise an error.
+- **Failed update.** A thrown exception or capacity overflow leaves the previous version intact.
+- **Worker loss.** A worker can leave the writer lock held. Once you confirm it exited, use the last published value to create a fresh document.
+
+Each [update](../api/shared-json.md) serializes the whole document. For a frequently changing counter, use `atomic.add()`.
 
 ## Why dynamic shared allocation is still research
 
-A worker may hold a handle in the scheduler queue after the published root has been replaced. A generation check catches a reference after a block is reused, but the queued operation still lost its input. The [heap experiment](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks/heap) demonstrated this with a real worker. Dynamic storage needs a rule that keeps queued handles alive and can release them after cancellation or verified worker loss. Reference counts would require balanced handoffs on every one of those paths, while tracing would need a stable root set that includes queues. Fixed layouts and bounded snapshots avoid exposing that unsolved lifetime contract. [Decision record](https://github.com/yaroslavlky/threadlyjs/blob/main/benchmarks/heap/ADR.md)
+In the [heap experiment](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks/heap), a queued task lost its input when the block was reused. A generation check detected the stale reference but could not recover the data.
+
+Dynamic allocation needs to keep queued data alive and release it after cancellation or worker loss. The [decision record](https://github.com/yaroslavlky/threadlyjs/blob/main/benchmarks/heap/ADR.md) compares reference counting and tracing.

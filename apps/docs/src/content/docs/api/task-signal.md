@@ -2,7 +2,7 @@
 title: 'taskSignal()'
 ---
 
-Read the cancellation signal for the current task. This Node.js worker passes it to a timer.
+Use `taskSignal()` inside a worker to stop an operation when the caller cancels the task. This Node.js handler passes the signal to a timer.
 
 ```js
 // worker.mjs
@@ -16,9 +16,11 @@ register({
 
 ## How it works
 
-Call inside a running task handler and keep the returned signal locally. Pass it to a cancellable operation or check `signal.throwIfAborted()` between chunks that yield to the worker's event loop. Outside a task handler, including inside actor methods, it throws `Error: taskSignal() requires an active worker task`.
+For CPU work, split the loop into chunks. Yield to the worker’s event loop between chunks so it can receive the cancellation message, then call `signal.throwIfAborted()`.
 
-An active handler may receive abort after the host's promise has already rejected. A queued task has no signal inside a worker because its handler never starts. See the [cancellation example](../../guide/cancellation/).
+Read the signal in the task and keep it locally. Outside a task, including in actor methods, `taskSignal()` throws `Error: taskSignal() requires an active worker task`.
+
+An active handler may receive abort after the host's promise has already rejected. A queued task has no signal inside a worker because its handler never starts. See the [cancellation example](../guide/cancellation.md).
 
 ## API details
 

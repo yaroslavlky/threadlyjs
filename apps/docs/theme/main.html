@@ -1,0 +1,126 @@
+{% set base = config.extra.base %}
+{% set ru = page and page.url.startswith('ru/') %}
+{% set root = base ~ ('ru/' if ru else '') %}
+{% set language = 'ru' if ru else 'en' %}
+{% set path = (page.url[3:] if ru else page.url) if page else '404/' %}
+{% set home = path == '' %}
+{% set missing = path == '404/' %}
+{% set sections = nav.items[1 if ru else 0].children[1:] %}
+{% set title = page.title if page else 'Page not found' %}
+{% set github = config.extra.github %}
+{% set playground = 'https://yaroslavlky.github.io/threadlyjs-playground/' %}
+{% set start = root ~ 'getting-started/installation/' %}
+{% set reference = root ~ 'api/thread/' %}
+{% set search = 'Поиск по документации' if ru else 'Search docs' %}
+{% macro icon(id) -%}
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#{{ id }}"/></svg>
+{%- endmacro %}
+{% macro links() %}
+<a href="{{ start }}">{{ 'Документация' if ru else 'Docs' }}</a>
+<a href="{{ reference }}">API</a>
+<a href="{{ playground }}">Playground {{ icon('external') }}</a>
+{% endmacro %}
+<!doctype html>
+<html lang="{{ language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Threadly — ' if home }}{{ title|e }}{{ ' · Threadly' if not home }}</title>
+  {% if page and page.meta.description %}<meta name="description" content="{{ page.meta.description|e }}">{% endif %}
+  {% if missing %}<meta name="robots" content="noindex">{% else %}
+  <link rel="canonical" href="{{ page.canonical_url|e }}">
+  <link rel="alternate" hreflang="en" href="{{ config.site_url }}{{ path }}">
+  <link rel="alternate" hreflang="ru" href="{{ config.site_url }}ru/{{ path }}">
+  {% endif %}
+  <meta property="og:image" content="{{ config.site_url }}social.png">
+  <link rel="icon" href="{{ base }}favicon.svg">
+  <link rel="stylesheet" href="{{ base }}assets/app.css">
+  <script type="module" src="{{ base }}assets/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <path id="arrow" d="M3 12h17m-7-7 7 7-7 7"/>
+      <path id="external" d="M5 19 19 5M6 5h13v13"/>
+      <path id="menu" d="M3 6h18M3 12h18M3 18h18"/>
+      <path id="close" d="m5 5 14 14m-14 0L19 5"/>
+      <g id="search"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></g>
+      <g id="language"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></g>
+      <g id="copy"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></g>
+      <path id="done" d="m4 12 5 5L20 6"/>
+      <path id="github" fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.15c-3.21.7-3.89-1.36-3.89-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.69.42.36.79 1.06.79 2.14v3.16c0 .31.21.66.8.55A11.5 11.5 0 0 0 12 .7Z"/>
+    </defs>
+  </svg>
+  <a class="skip" href="#main">{{ 'К содержанию' if ru else 'Skip to content' }}</a>
+  <header>
+    <div class="bar container">
+      <a class="brand" href="{{ root }}">
+        <svg viewBox="0 0 36 32" width="34" height="32" fill="none" aria-hidden="true">
+          <path d="M1 9h6c6 0 7-6 13-6h15M1 16h7c9 0 11-7 18-7h9M1 23h9c7 0 9-7 18-7h7M1 29h15c6 0 7-6 13-6h6" stroke="currentColor" stroke-width="3.5"/>
+        </svg>Threadly
+      </a>
+      <nav class="primary">{{ links() }}</nav>
+      <button id="find" aria-label="{{ search }}" aria-haspopup="dialog">{{ icon('search') }}<span>{{ search }}</span><kbd>/</kbd></button>
+      <a class="language" lang="{{ 'en' if ru else 'ru' }}" href="{{ base }}{{ '' if ru else 'ru/' }}{{ path }}" aria-label="{{ 'English' if ru else 'Русский' }}">{{ icon('language') }}{{ 'EN' if ru else 'RU' }}</a>
+      <a class="github" href="{{ github }}" aria-label="GitHub">{{ icon('github') }}</a>
+      <button id="toggle" aria-controls="navigation" aria-expanded="false" aria-label="{{ 'Меню' if ru else 'Menu' }}">{{ icon('menu') }}</button>
+    </div>
+  </header>
+  <div class="{{ 'landing' if home or missing else 'manual' }} container">
+    <nav id="navigation" aria-label="{{ 'Разделы' if ru else 'Sections' }}">
+      <div class="mobile-links">{{ links() }}<a href="{{ github }}">GitHub</a></div>
+      {% if not home and not missing %}
+      {% for section in sections %}
+      <div class="group">
+        <strong>{{ section.title }}</strong>
+        {% for doc in section.children %}
+        <a href="{{ base }}{{ doc.url }}"{% if doc.active %} aria-current="page"{% endif %}>{{ doc.title|e }}</a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% endif %}
+    </nav>
+    <main id="main">
+      {% if home %}
+        {% include "home.html" %}
+      {% elif missing %}
+        <article class="missing">
+          <div class="label">404</div>
+          <h1>{{ title }}</h1>
+          {{ page.content if page else 'Check the address or search the documentation.' }}
+          <p><a href="{{ root }}">Threadly {{ icon('arrow') }}</a></p>
+        </article>
+      {% else %}
+        <article data-pagefind-body>
+          <div class="label" data-pagefind-ignore>{{ page.parent.title }}</div>
+          <h1>{{ title|e }}</h1>
+          {{ page.content }}
+        </article>
+        <nav class="paging">
+          {% for doc in [page.previous_page, page.next_page] %}
+          {% if doc and doc.url and doc.url != 'ru/' %}
+          <a class="{{ 'prev' if loop.first else 'next' }}" href="{{ base }}{{ doc.url }}">
+            <small>{{ ('Назад' if ru else 'Previous') if loop.first else ('Далее' if ru else 'Next') }}</small>
+            {{ doc.title|e }}
+          </a>
+          {% endif %}
+          {% endfor %}
+        </nav>
+      {% endif %}
+    </main>
+    {% if page and page.toc and not home and not missing %}
+    <aside><strong>{{ 'На этой странице' if ru else 'On this page' }}</strong>
+      {% for heading in page.toc %}<a href="{{ heading.url }}">{{ heading.title }}</a>{% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+  <dialog aria-label="{{ search }}">
+    <form method="dialog">
+      {{ icon('search') }}
+      <input type="search" aria-label="{{ search }}" placeholder="{{ search }}" autofocus>
+      <button aria-label="{{ 'Закрыть' if ru else 'Close' }}">{{ icon('close') }}</button>
+    </form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+</body>
+</html>

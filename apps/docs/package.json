@@ -3,20 +3,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "typecheck": "astro check"
+    "dev": "node build.mjs dev",
+    "build": "node build.mjs build",
+    "preview": "node build.mjs preview",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.43.3",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
-    "astro": "^7.5.2",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@threadlyjs/core": "workspace:*",
     "mermaid": "^11.17.2"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
-    "typescript": "~6.0.3"
+    "@threadlyjs/unplugin": "workspace:*",
+    "pagefind": "^1.6.0",
+    "shiki": "^4.6.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0"
   }
 }

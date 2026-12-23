@@ -1,0 +1,72 @@
+site_name: Threadly
+site_url: !ENV [DOCS_URL, 'https://yaroslavlky.github.io/threadlyjs/']
+docs_dir: src/content/docs
+site_dir: dist
+watch: [src/app.ts, src/components, src/style.css, public, highlight.mjs]
+theme:
+  name: null
+  custom_dir: theme
+  static_templates: [404.html]
+plugins: []
+hooks: [hooks.py]
+markdown_extensions:
+  - tables
+  - sane_lists
+  - toc:
+      slugify: !!python/name:markdown.extensions.toc.slugify_unicode
+      toc_depth: 2
+      permalink: '#'
+not_in_nav: |
+  /404.md
+  /ru/404.md
+validation:
+  links:
+    unrecognized_links: warn
+    anchors: warn
+nav:
+  - Getting started:
+      - getting-started/installation.md
+      - getting-started/quick-start.md
+      - getting-started/concepts.md
+      - getting-started/registered-workers.md
+      - getting-started/requirements.md
+  - Guides:
+      - guide/captures.md
+      - guide/data.md
+      - guide/cancellation.md
+      - guide/performance.md
+      - project/troubleshooting.md
+  - Integrations:
+      - integrations/vite.md
+      - integrations/node.md
+      - integrations/react.md
+      - integrations/browser.md
+      - integrations/webpack.md
+      - integrations/rollup.md
+      - integrations/other-runtimes.md
+  - API:
+      - api/thread.md
+      - api/pool.md
+      - api/task-signal.md
+      - api/transfer-result.md
+      - api/shutdown.md
+      - api/register.md
+      - api/entry.md
+      - api/actor.md
+      - api/parallel.md
+      - api/synchronization.md
+      - api/shared.md
+      - api/fixed.md
+      - api/atomic.md
+      - api/shared-json.md
+      - api/react.md
+      - api/compiler.md
+  - Architecture:
+      - architecture/overview.md
+      - architecture/runtime.md
+      - architecture/memory-model.md
+      - architecture/state-and-coordination.md
+      - architecture/compiler-pipeline.md
+  - Project:
+      - project/roadmap.md
+      - project/contributing.md

@@ -3,7 +3,7 @@ title: pool()
 description: Set queue limits, pass an AbortSignal and move an ArrayBuffer into a worker.
 ---
 
-A pool owns its workers and queue. This example uses the [registered sum worker](../../getting-started/registered-workers/) from `worker.mjs`. Save the caller as `pool.mts` and run `node pool.mts` on Node.js 24.
+Create a pool to give a workload its own workers and queue. Save this file beside the [registered sum worker](../getting-started/registered-workers.md) and run `node pool.mts` on Node.js 24.
 
 ```ts title="pool.mts"
 import { entry, pool, ThreadlyError } from '@threadlyjs/core'
@@ -29,26 +29,35 @@ try {
 
 ## Short tasks
 
-In the example above, `await workers.batch(sum, [[Uint8Array.of(1, 2)], [Uint8Array.of(4)]])` returns `[3, 4]`. One worker processes the calls in order. A batch uses one slot, signal and deadline. Repeated references in arguments, captures and results can alias across the batch. The first exception stops execution and rejects the whole batch. Earlier effects remain and no partial results are returned.
+**Group calls with `batch()`.** `await workers.batch(sum, [[Uint8Array.of(1, 2)], [Uint8Array.of(4)]])` returns `[3, 4]`. One worker runs the calls in order with one slot, signal and deadline. Repeated references in arguments, captures or results can point to the same object across calls. The first exception stops the batch. Earlier effects remain, but the caller gets no partial results.
 
-Set `pipeline: true` to send one additional same-module call ahead when all workers are busy. It defaults to false. Neither call can have a signal or deadline. Handlers run serially. Both posted calls count toward `active` and the existing `size + maxQueue` limit. Worker loss can reject both calls without replay.
+**Send the next call early with `pipeline: true`.** When all workers are busy, a worker can receive one more call from the same module. It still runs one at a time. Neither call can have a signal or deadline. Both count toward `active` and `size + maxQueue`. If the worker exits, both can fail without a retry.
 
 ## Run options
 
-Pass a [thread()](../thread/) task or an [entry()](../entry/) reference to `workers.run(task, args, options)`. This call uses only the chosen pool. Use `task.run(args, options)` for the same controls on the default pool.
+Pass a [thread()](thread.md) task or an [entry()](entry.md) reference to `workers.run(task, args, options)`. This call uses only the chosen pool. Use `task.run(args, options)` for the same controls on the default pool.
 
 - `isolation: 'dedicated'` starts a fresh worker for one `run` or an entire `batch`. The pool retires it after the job. The worker counts toward the pool size and skips pipelining. By default the pool reuses workers.
 - `timeoutMs` sets a deadline from submission, including the snapshot and queue time. By default there is no deadline.
-- `signal` accepts an `AbortSignal`. A running task can read [taskSignal()](../task-signal/) to cooperate with cancellation.
+- `signal` accepts an `AbortSignal`. A running task can read [taskSignal()](task-signal.md) to cooperate with cancellation.
 - `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled.
 
 ## Diagnostics
 
-`workers.stats()` returns a snapshot. `active` counts assigned jobs, including startup and cooperative cancellation. `queued` counts jobs waiting for a slot. `workers` counts open connections, including idle ones. `retiring` counts slots waiting for termination or recovery backoff. During a module switch a slot can count toward both `active` and `retiring`. Handle `QUEUE_FULL` at submission because occupancy can change after sampling.
+Read `workers.stats()` to see where work is waiting.
+
+- `active` counts assigned jobs, including startup and cooperative cancellation.
+- `queued` counts jobs waiting for a slot.
+- `workers` counts open connections, including idle ones.
+- `retiring` counts slots waiting for termination or a restart delay.
+
+During a module switch a slot can count toward both `active` and `retiring`. The snapshot can go stale immediately, so handle `QUEUE_FULL` when you submit work.
 
 ## Closing the pool
 
-`close()` stops admission and drains accepted work for up to 5,000 ms. Pass a different timeout in milliseconds to `close(timeoutMs)`. Jobs remaining at the deadline are cancelled. Their promises reject with `ThreadlyError: Pool shutdown timed out`. Repeated calls share the original close promise and an invalid initial timeout throws `RangeError` synchronously. Use [shutdown()](../shutdown/) separately for the default pool.
+`close()` refuses new jobs and gives accepted jobs 5 seconds to finish. Set a different limit with `close(timeoutMs)`. At the deadline the pool cancels remaining jobs with `ThreadlyError: Pool shutdown timed out`.
+
+Repeated calls return the original promise. An invalid initial timeout throws `RangeError` synchronously. Use [shutdown()](shutdown.md) for the default pool.
 
 ## Pool options
 
@@ -60,7 +69,7 @@ Pass a [thread()](../thread/) task or an [entry()](../entry/) reference to `work
 | `startupTimeoutMs` | 10,000 ms                                  | Maximum time for each worker to announce its registry.                  |
 | `pipeline`         | `false`                                    | Allow one additional posted call per busy worker.                       |
 
-With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If all three are outstanding, the fourth rejects with `ThreadlyError: Worker queue is full`. For long lists, bound submissions with [parallel()](../parallel/).
+With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If all three are outstanding, the fourth rejects with `ThreadlyError: Worker queue is full`. For long lists, bound submissions with [parallel()](parallel.md).
 
 ## Methods and call options
 
@@ -78,7 +87,7 @@ With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If al
 
 A non-boolean `pipeline` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `startupTimeoutMs` and `timeoutMs` for a task are integers from 1 to 2³¹ − 1 ms. The startup limit does not extend task deadlines.
 
-An abort rejects with its reason. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. A task exception comes back as an `Error` with its original name and message. [Cancellation](../../guide/cancellation/) cannot return a transferred buffer.
+An abort rejects with its reason. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. A task exception comes back as an `Error` with its original name and message. [Cancellation](../guide/cancellation.md) cannot return a transferred buffer.
 
 Scheduler and connection failures use `ThreadlyError` from `@threadlyjs/core`. Its `code` has type `ThreadlyErrorCode`.
 

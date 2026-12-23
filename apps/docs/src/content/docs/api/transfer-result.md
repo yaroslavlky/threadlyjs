@@ -2,7 +2,7 @@
 title: transferResult()
 ---
 
-Move a worker-owned buffer back to the caller. Register this handler in a [worker module](../register/).
+Return a large buffer without copying it. In this [worker module](register.md) the handler inverts each byte, then marks the new array’s buffer for transfer to the caller.
 
 ```js title="invert.mjs"
 import { register, transferResult } from '@threadlyjs/core'
@@ -35,7 +35,7 @@ try {
 
 ## How it works
 
-Call inside the task before returning. All worker views of the buffer detach when the reply is posted. Keep a copy if another task needs the data. A [batch](../pool/) has one reply and one transfer list. Register each buffer only once. To move data in the other direction, use the transfer option on the call.
+Call inside the task before returning. All worker views of the buffer detach when the reply is posted. Keep a copy if another task needs the data. A [batch](pool.md) has one reply and one transfer list. Register each buffer only once. To move data in the other direction, use the transfer option on the call.
 
 ## API details
 

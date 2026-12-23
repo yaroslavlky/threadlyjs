@@ -6,7 +6,7 @@
 
 **Run CPU-intensive JavaScript and TypeScript in browser and Node.js workers.** Call a typed function and await its result while the page responds to input or the server handles requests.
 
-[Playground](https://yaroslavlky.github.io/threadlyjs-playground/) · [Try the live order search](https://yaroslavlky.github.io/threadlyjs/) · [Concepts](apps/docs/src/content/docs/getting-started/concepts.md) · [Architecture](apps/docs/src/content/docs/architecture/overview.md) · [Документация](https://yaroslavlky.github.io/threadlyjs/ru/)
+[Playground](https://yaroslavlky.github.io/threadlyjs-playground/) · [Try the image editor](https://yaroslavlky.github.io/threadlyjs/#demo) · [Concepts](apps/docs/src/content/docs/getting-started/concepts.md) · [Architecture](apps/docs/src/content/docs/architecture/overview.md) · [Документация](https://yaroslavlky.github.io/threadlyjs/ru/)
 
 ```ts
 import { thread, shutdown } from '@threadlyjs/core'
@@ -122,7 +122,7 @@ Try the [photo histogram](examples/exposure) with your own image. It transfers R
 
 [Documentation](apps/docs/src/content/docs/getting-started/installation.md) · [Документация на русском](apps/docs/src/content/docs/ru/getting-started/installation.md) · [Worker lifecycle](packages/scheduler) · [Memory model](packages/memory) · [Roadmap](apps/docs/src/content/docs/project/roadmap.md)
 
-The [browser package](packages/browser) gives trusted workers a [dynamic DOM proxy](packages/browser#dynamic-dom-proxy) on cross-origin isolated pages. It supports nested objects, collections and optional writes. Enable [automatic DOM access](packages/browser#automatic-dom-access-in-thread) to use `thread(() => document.title)` in a browser build. For explicit control, pass a [DOM handle](packages/browser#use-the-dom-in-a-task-or-actor) to an ordinary task, pool or actor. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics) from this checkout. The demo forwards calls and delivers passive events to a local test module. A private `MessagePort` carries session traffic. Use a [classic session](packages/browser#classic-scripts) for scripts that share global variables. See the [offline vendor probes](tests/browser/compatibility) for tested behavior and limitations.
+On a cross-origin isolated page, a trusted task can read the DOM with `thread(() => document.title)`. Follow the [browser guide](apps/docs/src/content/docs/integrations/browser.md) to enable access or run a classic script. Try the [Vite example](examples/browser) or the [local analytics demo](examples/analytics). The [browser package](packages/browser) explains permissions, events and limitations.
 
 ## Compatibility
 
@@ -143,15 +143,22 @@ pnpm exec vite examples/browser
 pnpm exec vite examples/analytics
 ```
 
-Use `pnpm dev` for [the local documentation](http://localhost:4321/threadlyjs/) on the port Astro reports. Use the production preview to test search.
+For the [local documentation](http://127.0.0.1:4321/threadlyjs/), install MkDocs in a Python virtual environment. Keep the environment active when running the docs, tests or preview.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r apps/docs/requirements.txt
+pnpm dev
+```
 
 | Command                              | Purpose                                            |
 | ------------------------------------ | -------------------------------------------------- |
-| `pnpm dev` or `pnpm docs:dev`        | Start Starlight development                        |
+| `pnpm dev` or `pnpm docs:dev`        | Start MkDocs with live reload                      |
 | `pnpm build`                         | Build eight ESM packages and their declarations    |
 | `pnpm test`                          | Run Vitest                                         |
 | `pnpm lint`                          | Check JavaScript and TypeScript with ESLint        |
-| `pnpm typecheck`                     | Check tests, packages and Astro files              |
+| `pnpm typecheck`                     | Check tests, packages and documentation scripts    |
 | `pnpm format` or `pnpm format:check` | Apply or verify Prettier formatting                |
 | `pnpm docs:build`                    | Generate static documentation and the search index |
 | `pnpm docs:preview`                  | Serve the built site locally                       |

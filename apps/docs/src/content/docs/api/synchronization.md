@@ -2,7 +2,7 @@
 title: 'watch(), mutex(), channel(), barrier()'
 ---
 
-Protect a stock update with a shared lock. Every participant that needs a consistent pair of fields must take this same lock.
+A sale changes `available` and `sold` together. Use the same `mutex()` for every reader and writer that needs a consistent pair. Use `watch()` to find out when to read again.
 
 ```ts
 import { mutex, shared, watch } from '@threadlyjs/core'
@@ -25,11 +25,14 @@ try {
 
 ## watch()
 
-Observe a [shared record](../shared/), [fixed view](../fixed/) or [JSON document](../shared-json/). The callback receives a version, which may wrap, and several writes can cause one callback. Take a lock or read a JSON snapshot for a consistent view of several fields. Call the returned function to unsubscribe. Passing a value without a supported shared brand throws `TypeError`.
+Observe a [shared record](shared.md), [fixed view](fixed.md) or [JSON document](shared-json.md). The callback receives a version, which may wrap, and several writes can cause one callback. Take a lock or read a JSON snapshot for a consistent view of several fields. Call the returned function to unsubscribe. Passing a value without a supported shared brand throws `TypeError`.
 
 ## mutex()
 
-The lock lives in shared memory. Acquire asynchronously and call the release function in `finally`. Acquisition order is unspecified. Omitting `owner` reserves a fresh token. Reuse an explicit token to detect recursion. An anonymous acquire while holding the same mutex waits for release. Cancelling a waiter rejects with the abort reason and leaves the current owner intact. After confirming owner loss, call `poison(owner)` to disable the lock permanently. It returns false when that token no longer holds the lock. Acquires and releases on a poisoned lock fail with `MutexPoisonedError`.
+Await `lock()` and always call the release function in `finally`. Waiters can acquire the shared lock in any order. Cancelling a waiter rejects with the abort reason and leaves the current owner in place.
+
+- Omit `owner` for a fresh token each time. If you acquire twice without releasing, the second call waits. Reuse an explicit token to detect recursion.
+- If you confirm that the owner died, call `poison(owner)`. It returns `false` if that token no longer holds the lock. Otherwise it permanently disables the lock. Later attempts to acquire or release it fail with `MutexPoisonedError`.
 
 ## channel()
 
@@ -39,7 +42,7 @@ import { channel } from '@threadlyjs/core'
 const queue = channel<number>(1)
 await queue.send(42)
 queue.close()
-console.log(await queue.receive()) // { value: 42, done: false }
+console.log(await queue.receive()) // { done: false, value: 42 }
 ```
 
 **Experimental.** FIFO within a single JavaScript isolate. Capacity is a nonnegative safe integer. Zero pairs sender and receiver directly. A full buffer makes `send()` wait. Closing rejects pending and future sends and lets receivers drain remaining values before returning `{ done: true, value: undefined }`. Abort rejects the individual wait. Invalid capacity throws `RangeError`.

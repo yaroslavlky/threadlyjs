@@ -3,7 +3,7 @@ title: atomic
 description: Update one shared Int32 field with add, sub or exchange and read the old value.
 ---
 
-Update a shared integer and retrieve its old value.
+Use `atomic.add()` when several workers increment the same counter. With `state.counter++`, two workers can read the same value and lose an increment. Each atomic operation returns the **previous** value.
 
 ```ts
 import { atomic, shared } from '@threadlyjs/core'
@@ -16,9 +16,9 @@ atomic.exchange(state, 'counter', 100) // returns 0
 
 ## Constraints
 
-These return values assume no competing writers. These operations accept signed Int32 operands and wrap arithmetic results at the 32-bit boundary. Boolean keys and ordinary objects are invalid. An exchange stores the supplied value regardless of the previous value.
+The comments assume a single writer. Arithmetic wraps at the signed 32-bit boundary. `exchange` always stores the supplied value. Only Int32 fields of shared records and signed Int32 operands are valid.
 
-An invalid record, field or operand throws `TypeError`. Each operation covers one field. An update of several fields needs [another synchronization mechanism](../../architecture/memory-model/).
+An invalid record, field or operand throws `TypeError`. Each operation covers one field. An update of several fields needs [another synchronization mechanism](../architecture/memory-model.md).
 
 ## API details
 

@@ -1,18 +1,20 @@
 ---
 title: Quick start with a bundler
-description: Add Threadly to an existing Vite or esbuild project and run a task in a worker.
+description: Search a million order IDs in a worker using Vite or esbuild.
 ---
 
-Add Threadly to the bundler your project already uses. Its plugin extracts the function passed to `thread()` into a separate worker module and makes the calling code load it at runtime.
+How many order IDs from 1 to 1,000,000 contain `777`? A worker can count them while the page or server keeps responding. Try it in an existing Vite or esbuild project.
 
 ```sh
 npm install @threadlyjs/core
 npm install -D @threadlyjs/unplugin
 ```
 
+Choose **one** configuration below. Both use the same [task](#run-a-worker-task). For a standalone script, use the [Node.js loader](../integrations/node.md).
+
 ## Frontend with Vite
 
-Add the adapter to your existing `vite.config.ts`, alongside your other plugins.
+Add `threadly()` alongside your existing plugins. If `package.json` omits `"type": "module"`, name the config `vite.config.mts`.
 
 ```ts title="vite.config.ts"
 import { defineConfig } from 'vite'
@@ -21,11 +23,9 @@ import threadly from '@threadlyjs/unplugin/vite'
 export default defineConfig({ plugins: [threadly()] })
 ```
 
-Use the task below in your client entry, such as `src/main.ts`. Run your usual development or build script. Open the app and check the browser console for `3700`. Keep the emitted worker assets with the rest of the site when deploying.
-
 ## Backend with esbuild
 
-Add the esbuild adapter to your existing build. For a Node.js 24 target, use ESM and an output directory so esbuild can emit the worker beside the host. This example leaves `@threadlyjs/core` as a runtime dependency.
+For Node.js 24, emit ESM into a directory so the worker lands beside the main module. Keep `@threadlyjs/core` available at runtime.
 
 ```js title="build.mjs"
 import { build } from 'esbuild'
@@ -43,11 +43,9 @@ await build({
 })
 ```
 
-Save the task as `src/main.ts`. Run the usual build, or `node build.mjs` with this configuration. Run `node dist/main.mjs` and expect `3700`. Deploy the output directory together with its runtime dependencies. See the [Rollup and Rolldown adapters](../../integrations/rollup/) if you use either of those bundlers.
-
 ## Run a worker task
 
-The worker generates order IDs locally. Only the search string and the count cross the worker boundary. This one-shot example closes the default pool after the result. In a long-lived app, keep using the task and call [shutdown()](../../api/shutdown/) when its owner shuts down.
+Save this as `src/main.ts`. The plugin extracts the function into a worker module at build time. The worker generates the IDs, so only the query and the count travel between threads.
 
 ```ts title="main.ts"
 import { shutdown, thread } from '@threadlyjs/core'
@@ -69,4 +67,9 @@ try {
 }
 ```
 
-For a one-off script, see [running directly in Node.js without a bundler](../../integrations/node/).
+- **Vite** — Start your development server and open the browser console. When deploying, include the worker assets from the build.
+- **esbuild** — Run `node build.mjs`, then `node dist/main.mjs`. Deploy the entire output directory with its runtime dependencies.
+
+Both print **3700**. This example exits after one search. In a search box, reuse `countOrders` on each edit and call [shutdown()](../api/shutdown.md) only when the application is finished with the default pool.
+
+Next, [cancel an outdated search](../guide/cancellation.md) or [see how the pool handles more calls](concepts.md).

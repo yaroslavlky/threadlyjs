@@ -1,20 +1,18 @@
 ---
 title: React
-description: Run a computation in a worker and render its results from React.
+description: Run a search when props change, dispatch actions in order and show progress.
 ---
 
-The hooks are experimental. In a React 18.2 or 19 project, configure the [Vite adapter](../vite/) and install the packages below.
+Use `useThreadMemo` to recalculate when a prop changes, `useThread` to run on demand and `useThreadReducer` to keep state in a worker. These [hooks](../api/react.md) are experimental. In React 18.2 or 19, configure [Vite](vite.md) and install the packages.
 
 ```sh
 npm install @threadlyjs/core @threadlyjs/react
 npm install -D @threadlyjs/unplugin
 ```
 
-Run `pnpm build` and `pnpm exec vite examples/react` from the repository root. The example filters one million generated orders and runs a separate scan with progress updates.
-
 ## Recompute when the query changes
 
-The working example keeps order generation and aggregation in one imported module. Pass the query across the boundary and render counts from the returned summary.
+In the [order search](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react), the worker generates a million orders and counts matches. Only the query and summary cross the worker boundary. Keep JSX in the component and list each captured prop or state variable by name in the dependency array.
 
 ```tsx
 import { useThreadMemo } from '@threadlyjs/react'
@@ -28,11 +26,11 @@ function Results({ query }: { query: string }) {
 }
 ```
 
-Open the example and type `777`. The report shows 3,700 matching orders. Start the independent scan and change the filter while progress updates. The previous report stays on screen as the next one runs. Keep JSX in the component and list each captured prop or state variable by name in the inline dependency array. Use the [hook reference](../../api/react/) for cancellation, cleanup and state contracts.
-
-[Full order analysis example](https://github.com/yaroslavlky/threadlyjs/tree/main/examples/react)
+From the repository root, run `pnpm build` and `pnpm exec vite examples/react`. Enter `777` to see 3,700 matches. Edit the query again. The previous report stays visible while `pending` is true.
 
 ## Dispatch actions in order
+
+Use a reducer when each action depends on the previous result.
 
 ```tsx
 import { useThreadReducer } from '@threadlyjs/react'
@@ -43,11 +41,11 @@ function Counter() {
 }
 ```
 
-The first action starts the actor. It retains the initial reducer and its captures until unmount. Its mailbox holds up to 64 calls, including the active one. If the worker exits, remount the component to create a fresh actor.
+The first action starts an actor. It retains the initial reducer and its captures until unmount. Its queue holds up to 64 calls, including the active one. If the worker exits, remount the component to create a fresh actor.
 
 ## Publish progress
 
-For pages without isolation, opt into messages on each state hook.
+This scan counts blank rows and reports progress every thousand rows. It works without isolation because `useSharedValue` explicitly uses messages.
 
 ```tsx
 import { useSharedValue, useThread } from '@threadlyjs/react'
@@ -77,10 +75,9 @@ function Scan({ rows }: { rows: string[] }) {
 }
 ```
 
-The worker counts blank rows and reports progress every thousand rows. Messages and the result arrive independently, so use `pending` to tell when the task finishes.
+Use `pending` to tell when the scan finishes. Progress messages can arrive separately from the result. Choose the mode when mounting `useSharedValue` or `useSharedState`.
 
-The same option works with `useSharedState({ done: false }, { mode: 'message' })`. Tasks get a copy at submission. Reducers keep a copy for their lifetime. Writes travel back to React through `BroadcastChannel`. Each field takes the last value received. Workers cannot see each other's changes live.
+- **`message`** — A task receives a copy at submission. A reducer keeps its copy for its lifetime. Writes reach React through `BroadcastChannel`. The last received value wins for each field. Workers cannot see each other's changes live.
+- **`shared`** (default) — Requires [browser isolation](../getting-started/requirements.md). Each field assignment publishes a JSON snapshot of up to 65,536 UTF-8 bytes.
 
-The default mode, `shared`, requires [browser isolation](../../getting-started/requirements/). Each field assignment publishes one JSON snapshot, up to 65,536 UTF-8 bytes. Enable headers with the [Vite option](../vite/) during development. Missing isolation raises an error.
-
-Choose the mode at mount. Both modes batch React notifications by animation frame. Cancelling a task cannot undo shared writes or retract sent messages.
+Both modes batch React notifications by animation frame. Cancelling a task cannot undo shared writes or retract sent messages.

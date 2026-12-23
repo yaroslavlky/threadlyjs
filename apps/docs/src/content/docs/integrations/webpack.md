@@ -1,10 +1,15 @@
 ---
 title: Webpack and Rspack
-description: Configure the Webpack or Rspack plugin and resolve worker assets.
+description: Configure the plugin for a web target and set the worker asset path.
 ---
 
-Register the default factory from `@threadlyjs/unplugin/webpack` in Webpack 5 or `@threadlyjs/unplugin/rspack` in Rspack 2. Use a web target. TypeScript inputs need the bundler's TypeScript loader.
+Install `@threadlyjs/core` and `@threadlyjs/unplugin` as in the [quick start](../getting-started/quick-start.md). Import `threadly` as the default export from the adapter for your bundler.
+
+- **Webpack 5** — `@threadlyjs/unplugin/webpack`
+- **Rspack 2** — `@threadlyjs/unplugin/rspack`
+
+Add `threadly()` to `plugins` and use the `web` target. For TypeScript, keep your bundler’s TypeScript loader enabled.
 
 ## Worker URLs
 
-The adapter emits a static worker constructor that the bundler can analyze. Set `output.workerPublicPath` when worker chunks use a distinct base path. The browser fixtures check that changing a task or its imported helper updates the worker chunk and its result.
+The bundler detects the worker constructor and emits a separate file. Set `output.workerPublicPath` if workers use a different base path. If startup fails after deployment, check the worker URL in the browser's Network panel and confirm that it serves JavaScript.

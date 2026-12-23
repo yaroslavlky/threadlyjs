@@ -1,29 +1,26 @@
 ---
-title: 'Start here'
+title: Start here
+description: Choose the packages for your application and run your first worker task.
 ---
 
-Threadly moves CPU-intensive work into module workers and gives the caller a typed promise. Common uses include filtering rows, parsing local files and processing images while the UI or Node event loop handles other work.
+If filtering a table freezes the page or building a report delays other requests, move the calculation to a worker. With Threadly, you call a typed function and await its result.
 
-[Learn the concepts](../concepts/) · [Follow a request](../../architecture/overview/)
+Try the [Playground](https://yaroslavlky.github.io/threadlyjs-playground/) or pick the setup that matches your project. Use the same version of all `@threadlyjs` packages.
 
-| Environment            | Start with                                                      | Packages                      |
-| ---------------------- | --------------------------------------------------------------- | ----------------------------- |
-| Node.js 24 backend     | [Add the esbuild adapter](../quick-start/#backend-with-esbuild) | `core` + `unplugin`           |
-| Browser with Vite      | [Filter a million orders](../../integrations/vite/)             | `core` + `unplugin`           |
-| React 18.2 or 19       | [Recompute and report progress](../../integrations/react/)      | `core` + `unplugin` + `react` |
-| Existing worker module | [Register a task](../registered-workers/)                       | `core`                        |
+| Project                    | Install                                     | Next step                                               |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------- |
+| Vite or esbuild            | `@threadlyjs/core` + `@threadlyjs/unplugin` | [Count matching orders](quick-start.md)                 |
+| Node.js without a bundler  | `@threadlyjs/core` + `@threadlyjs/compiler` | [Run a script](../integrations/node.md)                 |
+| Existing worker files      | `@threadlyjs/core`                          | [Register a handler](registered-workers.md)             |
+| React                      | Add `@threadlyjs/react` to the Vite setup   | [Render results and progress](../integrations/react.md) |
+| A task that reads the page | Add `@threadlyjs/browser` to the Vite setup | [Enable DOM access](../integrations/browser.md)         |
 
-Package names use the `@threadlyjs/` scope. Install matching package versions. To try Threadly without installing it, open the [Playground](https://yaroslavlky.github.io/threadlyjs-playground/). See [platform coverage and browser headers](../requirements/).
+Ordinary browser tasks work without [isolation headers](requirements.md).
 
 ## Choose a worker interface
 
-| Tool       | What to write                                                     | When it fits                                                                                                                              |
-| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Web Worker | Worker entry, messages, reply routing and errors                  | You need a custom protocol or a single worker and control both ends.                                                                      |
-| Comlink    | Worker entry with an exposed object and a host proxy              | You want browser RPC over an existing worker, including proxied callbacks.                                                                |
-| Piscina    | Node worker entry and task submission to its pool                 | Your application runs on Node and needs a dedicated worker pool with a configurable queue.                                                |
-| Threadly   | An inline callback with a build transform, or a registered module | You want typed function calls and bounded queues across Node and browser builds, with explicit buffer transfer and optional shared state. |
+Use Threadly when you want to call functions across a pool of workers, limit the queue or control who owns a buffer. [Compare the same search](../integrations/vite.md#compare-the-worker-interfaces) with native messages and Threadly.
 
-See the same calculation with [native messages and Threadly](../../integrations/vite/#compare-the-worker-interfaces). The transform saves worker and message plumbing. The calculation still runs on the same host worker primitive, and cloning and startup still cost time. [Performance measurements](../../guide/performance/) show where these costs dominate.
+If you already have a protocol, [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) give you direct control over messages. [Comlink](https://github.com/GoogleChromeLabs/comlink) exposes an object through a proxy. [Piscina](https://piscinajs.dev/) manages a pool for Node.js.
 
-[Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) · [Comlink](https://github.com/GoogleChromeLabs/comlink) · [Piscina](https://piscinajs.dev/)
+For small calculations, starting a worker and copying data can take longer than the work itself. [See the measurements](../guide/performance.md).

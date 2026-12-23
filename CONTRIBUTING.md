@@ -16,9 +16,12 @@ Package tests live in `tests/<package>/`. The runtime matrix lives in `tests/run
 
 ## Validate from the repository root
 
-Use Node.js 24.18.1 or newer and pnpm 12.25.1. TypeScript 6 is the compatible line for Astro Check and typescript-eslint. The MDX override in pnpm-workspace.yaml matches Starlight's Markdown parser. Recheck peer ranges when upgrading.
+Use Node.js 24.18.1 or newer, pnpm 12.25.1 and Python 3.13. The browser tests build the documentation with MkDocs. Activate the Python environment in each new shell before running the tests or the docs server.
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r apps/docs/requirements.txt
 pnpm install --frozen-lockfile
 pnpm exec playwright install --with-deps firefox webkit
 pnpm format:check
@@ -29,7 +32,7 @@ pnpm build
 pnpm docs:build
 ```
 
-The integration suite uses Chrome stable, Playwright Firefox and WebKit, local HTTP listeners, and `tar` for the isolated package test. See [runtime checks](packages/runtime) for Bun and Deno. Run `node tests/integrations/npm-consumer.mjs` to install the public `latest` packages in a temporary project and exercise the Vite and esbuild tutorials. To test a release candidate, pack all eight packages into an empty directory and install those archives in the temporary project. This also exercises the browser package before its first npm release.
+The integration suite uses Chrome stable, Playwright Firefox and WebKit, local HTTP listeners, and `tar` for the isolated package test. See [runtime checks](packages/runtime) for Bun and Deno. Run `node tests/integrations/npm-consumer.mjs` to install the public `latest` packages in a temporary project and exercise the Vite and esbuild tutorials. To test a release candidate, pack all eight packages into an empty directory and install those archives in the temporary project. This also exercises the browser package from the release archives.
 
 ```sh
 pnpm --recursive --filter './packages/*' pack --pack-destination archives
@@ -40,7 +43,9 @@ Use `pnpm format` to apply formatting. Add unit tests for each feature and real 
 
 ## Documentation and Pages
 
-Run `pnpm docs:dev` for authoring or `pnpm docs:preview` after a build for Pagefind search. Open the reported port at `/threadlyjs/` by default. Keep English pages in `apps/docs/src/content/docs/` and Russian translations at matching paths under `ru/`. The language selector uses those paths to switch pages. Update both editions together. Keep Markdown links relative to the rendered directory, use `import.meta.env.BASE_URL` for component links and let Astro bundle assets.
+Run `pnpm docs:dev` for live reload at `http://127.0.0.1:4321/threadlyjs/`. To check the production site, run `pnpm docs:build` and then `pnpm docs:preview`. MkDocs renders the pages, Vite builds the interactive examples and Pagefind indexes both languages.
+
+Keep English pages in `apps/docs/src/content/docs/` and Russian translations at matching paths under `ru/`. The language selector uses those paths to switch pages. Update both editions together and keep Markdown links relative to the rendered directory.
 
 Use fenced `mermaid` blocks for architecture diagrams. Give each diagram a localized `accTitle` and `accDescr`, and explain its behavior in the surrounding prose so the page also works without client-side rendering.
 

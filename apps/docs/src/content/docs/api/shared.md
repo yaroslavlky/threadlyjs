@@ -2,7 +2,7 @@
 title: 'shared()'
 ---
 
-Allocate a fixed record with 1–1,024 signed Int32 or boolean properties on shared storage.
+Share counters and flags between workers. Every worker sees the same fields, so `state.ready = true` becomes visible without waiting for a task result.
 
 ```ts
 import { atomic, shared } from '@threadlyjs/core'
@@ -14,9 +14,9 @@ state.ready = true
 
 ## How it works
 
-`initial` is a plain record of own enumerable data properties. `Shared<T>` is a non-extensible view whose fields can be read and written in any participating worker. Each load or store is atomic. An increment uses two operations unless it goes through [atomic.add()](../atomic/).
+Start with a plain object containing 1–1,024 own enumerable data properties (signed Int32 or boolean). You can change values but cannot add fields. Each read or write is atomic. To increment a counter in one operation, use [atomic.add()](atomic.md).
 
-Invalid fields or assignments throw `TypeError`, and an invalid field count throws `RangeError`. Missing browser isolation or shared memory support raises `Error` on allocation. Pass the record directly as a task argument, or [capture it](../../guide/captures/) with the compiler. See [fixed()](../fixed/) for more scalar types, [shared.json()](../shared-json/) for whole snapshots and [watch()](../synchronization/#watch) for notifications.
+Invalid fields or assignments throw `TypeError`, and an invalid field count throws `RangeError`. Missing browser isolation or shared memory support raises `Error` on allocation. Pass the record directly as a task argument, or [capture it](../guide/captures.md) with the compiler. See [fixed()](fixed.md) for more scalar types, [shared.json()](shared-json.md) for whole snapshots and [watch()](synchronization.md#watch) for notifications.
 
 ## API details
 

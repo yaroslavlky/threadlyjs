@@ -35,7 +35,7 @@ try {
 }
 ```
 
-Run `node main.mjs`. The worker advertises its keys during startup. Change the key on both sides when the input or output contract changes. This makes incompatible deployments fail with `Unknown task` instead of silently using the old contract.
+Run `node main.mjs`. The worker adds 3 and 5, so the script prints `8`. The worker advertises its keys during startup. Change the key on both sides when the input or output contract changes. This makes incompatible deployments fail with `Unknown task` instead of silently using the old contract.
 
 ## Type the entry
 
@@ -45,4 +45,4 @@ In TypeScript, supply the signature on the host. This checks callers at compile 
 const sumEntry = entry<(values: number[]) => number>(source, 'sum@1')
 ```
 
-Pass `sumEntry` directly to [pool.run](../../api/pool/) for a deadline, a transfer list or an abort signal. Keep the two files together when deploying.
+Pass `sumEntry` directly to [pool.run](../api/pool.md) for a deadline, a transfer list or an abort signal. Keep the two files together when deploying.

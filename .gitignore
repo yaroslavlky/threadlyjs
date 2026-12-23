@@ -13,3 +13,5 @@ coverage/
 
 *.threadly-host.mjs
 *.threadly-worker.mjs
+.venv/
+__pycache__/

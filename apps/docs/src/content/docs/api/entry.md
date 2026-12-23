@@ -2,7 +2,7 @@
 title: 'entry()'
 ---
 
-Create a reference to a [registered task or actor](../register/). Save the [matching handler](../register/) as `worker.mjs` next to this file.
+Use `entry()` to call a worker you wrote yourself. Save the [matching `register()` example](register.md) as `worker.mjs` beside this file. Both files use the key `add@1`.
 
 ```ts title="entry.mts"
 import { entry, thread, shutdown } from '@threadlyjs/core'
@@ -20,9 +20,13 @@ try {
 
 ## How it works
 
-Use a module URL on Node.js or a URL or zero-argument Worker factory in browsers. Keep the factory reference stable to let pools reuse workers. `key` is a nonempty string and must match the registry exactly. The result is a frozen `Entry<F>` with `source` and `key`. The generic carries the handler or constructor signature for TypeScript. Creating an entry does not start a worker or compare the supplied type with the worker's implementation.
+`entry()` creates a frozen reference containing `source` and `key`. It starts no worker. TypeScript uses the signature you provide and cannot check it against the worker implementation.
 
-Invalid arguments throw `TypeError`. A missing key rejects the invocation with `ThreadlyError: Unknown task: <key>`. Version keys when changing the contract. See the [registered worker tutorial](../../getting-started/registered-workers/).
+- In Node.js, pass a module URL.
+- In a browser, pass a URL or a zero-argument Worker factory. Reuse the same factory reference so the pool can reuse workers.
+- Use a nonempty key that exactly matches the registered task or actor.
+
+Invalid arguments throw `TypeError`. A missing key rejects the invocation with `ThreadlyError: Unknown task: <key>`. Version keys when changing the contract. See the [registered worker tutorial](../getting-started/registered-workers.md).
 
 ## API details
 

@@ -2,7 +2,7 @@
 title: 'register()'
 ---
 
-Serve a task and actor registry on the parent transport. Call once at startup inside an explicit worker module.
+Call `register()` once when your worker starts. The host can then use [entry()](entry.md) to call `add@1` by name.
 
 ```js title="worker.mjs"
 import { register } from '@threadlyjs/core'
@@ -12,9 +12,9 @@ register({ 'add@1': (a, b) => a + b })
 
 ## How it works
 
-`tasks` maps nonempty keys to functions. The second map defaults to empty. Its keys name actor constructors, and `methods` lists the prototype methods exported for each actor. Use the same keys in [entry()](../entry/). The returned function detaches the listener, leaving worker ownership with the host's pool or actor.
+Pass task functions in the first map. The optional second map lists actor constructors and the prototype `methods` callers may use. The returned function removes the listener. The pool or actor still owns the worker.
 
-Invalid task functions, empty keys or task keys starting with `actor:` throw `TypeError`. Invalid actor methods fail when constructing the remote instance. Use the [two-file example](../../getting-started/registered-workers/).
+Invalid task functions, empty keys or task keys starting with `actor:` throw `TypeError`. Invalid actor methods fail when constructing the remote instance. Use the [two-file example](../getting-started/registered-workers.md).
 
 ## API details
 
