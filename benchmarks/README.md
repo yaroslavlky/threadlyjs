@@ -29,7 +29,7 @@ The native adapter posts the entire burst. Threadly uses the default one-call wi
 
 ## Shared record profile
 
-`records.mjs` checks 500,000 increments per trial. After one warm-up, the medians of seven trials were 56.8 ms for raw atomic increments plus version bumps, 304.3 ms with a notification on every increment, 246.0 ms for an unobserved shared record and 994.6 ms with a subscriber. The flag stays set after unsubscribe so a worker exiting during cleanup cannot suppress another worker's notifications.
+Run `node benchmarks/records.mjs` to compare raw Atomics, fixed Int32 fields and graph numbers, with and without a watcher. The old 0.3 shared record and its observer bit have been removed.
 
 These local timings are sensitive to CPU load and worker startup. Repeat on dedicated hardware, compare distributions, and keep correctness checks enabled before setting regression thresholds. For allocator experiments see the [shared heap decision](heap/ADR.md).
 
@@ -82,3 +82,9 @@ The JSON reports submission-to-result p95 and p99 for the measured calls, includ
 ## Codec optimization and Jimp integration
 
 The [Jimp follow-up](https://github.com/yaroslavlky/jimp-threadlyjs/blob/main/integrations/threadly/FOLLOWUP-RESULTS.md) reports paired results and reproduction commands. For 50,000 codec cycles, median current-thread CPU time fell from 1,008.9 to 709.1 ms across eight alternating rounds. The warmed ten-image Jimp batch did not speed up (3,254.7 vs 3,321.2 ms). These separate measurements used the optimization candidate against `a6e61dd`; they are not derived from the historical runtime table.
+
+## Shared graph and binary transport
+
+Run `node benchmarks/graph-stress.mjs 100 10000` after building. Each seed runs a sequence of edits on a cyclic graph and native JS data, comparing a fresh snapshot after every operation. This is a correctness workload. It includes collection and checks for shared backing stores and reference identity. The real worker contention and failure cases live in `tests/core/graph.test.ts` and `tests/memory/arena.test.ts`.
+
+Use the [transport comparison](transport.md) to compare native messaging, transfers and experimental reusable binary frames. Frame publication still copies data on both ends.

@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/compiler",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Extract Threadly tasks and actors into worker modules for Node.js and bundlers",
   "license": "MIT",
   "author": "Yaroslav",

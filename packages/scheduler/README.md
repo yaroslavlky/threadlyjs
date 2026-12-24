@@ -14,7 +14,11 @@ Use `ThreadlyError.code` for host failures. A full queue rejects with `QUEUE_FUL
 
 ## Dispatch and ownership
 
-A ready, idle worker can take a small plain argument graph immediately. The transport snapshots it synchronously in `post`. Startup, contention, getters, explicit transfers and controlled calls keep the submission snapshot. The scheduler can move private copies of buffers in that snapshot when sending the request. The caller retains the originals unless it requested a transfer. The FIFO unlinks a cancelled job directly.
+A ready, idle worker can take a small plain argument graph immediately. The transport snapshots it synchronously in `post`. Startup, contention, getters, explicit transfers and controlled calls keep the submission snapshot. The scheduler can move private copies of buffers in that snapshot when sending the request. The caller retains the originals unless it requested a transfer. Explicit transfers accompanying a graph or nested shared handles wait for a compatible worker before detaching. The FIFO unlinks a cancelled job directly.
+
+A graph reservation outlives a cancelled promise when its worker is still running. The scheduler releases it after the reply or confirmed termination. An unconfirmed loss can invalidate the graph. Drain the pool before closing the graph.
+
+Experimental `sharedFrames: true` allows matching peers to reuse shared binary slots. This is off by default. Eligible private buffers are copied into a slot and copied out at the destination. Other values keep native transport. Explicit transfer lists take precedence.
 
 Use `{ isolation: 'dedicated' }` in `Scheduler.run` to create a fresh worker for one submission. It can replace an idle worker and counts toward the usual capacity. Its slot cannot accept lookahead. Normal results and handler errors settle after the worker retires. Cancellation still rejects immediately and allows the usual cleanup interval. A custom transport factory must create a new worker on every invocation. Worker isolation separates module state and timers, while external effects and shared memory persist.
 

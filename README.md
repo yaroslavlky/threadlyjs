@@ -22,7 +22,7 @@ try {
 The [build plugin](#quick-start) generates the worker module and routes replies to the right promise. A [registered worker](apps/docs/src/content/docs/getting-started/registered-workers.md) works without the transform.
 
 - **Limit concurrency.** Reuse workers and bound the queue. Cancel outdated jobs and set deadlines that include waiting time.
-- **Choose who owns the bytes.** Clone arguments, transfer large buffers or share a record across workers.
+- **Choose who owns the bytes.** Clone arguments, transfer large buffers or use [shared()](packages/memory#shared-graphs) for live nested data.
 - **Keep application code typed.** Use the same task signature in a browser UI and a Node.js service. Unsupported captures produce build diagnostics.
 
 Install matching versions of the Threadly packages from the [same release](https://github.com/yaroslavlky/threadlyjs/releases). Upgrade the host, worker and compiler together.
@@ -93,7 +93,7 @@ For a Node.js backend, add `threadly()` from `@threadlyjs/unplugin/esbuild` to y
 
 ## Control a task
 
-Call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. A transferred buffer detaches when the scheduler takes ownership, even if the request has to wait.
+Call `countOrders.run(['777'], { signal, timeoutMs: 2000 })` for a cancellable search. Use `workers.run(countOrders, ['777'], options)` to route that same task to an explicit [pool](apps/docs/src/content/docs/api/pool.md). Both forms accept a transfer list. Ordinary transfers detach at submission. For [nested handles and graphs](apps/docs/src/content/docs/guide/data.md), the scheduler waits for a compatible worker before detaching buffers.
 
 Use `countOrders.run(['777'], { isolation: 'dedicated' })` for a fresh worker that the pool retires after one job.
 
@@ -126,7 +126,7 @@ On a cross-origin isolated page, a trusted task can read the DOM with `thread(()
 
 ## Compatibility
 
-Node.js 24 and Chrome run the end-to-end examples. The Vite suite also exercises Firefox and WebKit. Browser sharing requires a secure, cross-origin isolated context. Bun and Deno have separate transport tests. See [runtime coverage](packages/runtime) before depending on them. The [shared heap prototype](benchmarks/heap) is isolated from the library.
+Node.js 24 and Chrome run the end-to-end examples. The Vite suite also exercises Firefox and WebKit. Browser sharing requires a secure, cross-origin isolated context. Bun and Deno have separate transport tests. See [runtime coverage](packages/runtime) before depending on them. The [graph example](examples/node/graph.threadly.ts) shows how a compiled task updates nested state.
 
 ## Local development
 

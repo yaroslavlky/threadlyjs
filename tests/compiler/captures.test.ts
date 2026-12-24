@@ -18,6 +18,19 @@ describe('captured values', () => {
     expect(result.workerCode).not.toContain('const options')
   })
 
+  it('captures graph factories and diagnoses compound writes to their descendants', () => {
+    const source = `
+      import { thread, shared as memory } from '@threadlyjs/core'
+      const state = memory({ progress: { count: 0 }, files: [] })
+    `
+    expect(transform(source + 'const append = thread(() => state.files.push(1))').code).toContain(
+      '[state]',
+    )
+    expect(() =>
+      transform(source + 'const increment = thread(() => state.progress.count++)'),
+    ).toThrow('not atomic')
+  })
+
   it('recognizes JSON documents from the lexically bound shared import', () => {
     const result = transform(`
       import { thread, shared as memory } from '@threadlyjs/core'

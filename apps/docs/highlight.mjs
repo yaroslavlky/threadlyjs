@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { json } from 'node:stream/consumers'
 import process from 'node:process'
 import { createHighlighter } from 'shiki'
 
-const snippets = JSON.parse(readFileSync(0, 'utf8'))
+const snippets = await json(process.stdin)
 const highlighter = await createHighlighter({
   themes: ['github-dark-default'],
   langs: [...new Set(snippets.map(([lang]) => lang))],

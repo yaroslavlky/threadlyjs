@@ -1,10 +1,9 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { atomic, createRestorer } from '@threadlyjs/memory'
+import { atomic, restoreFixed } from '@threadlyjs/memory'
 
 const { mode, copies, gate, workers, iterations, seed, value } = workerData
-const restore = createRestorer()
-const state = restore(copies[0])
-const alias = restore(copies[1])
+const state = restoreFixed(copies[0])
+const alias = restoreFixed(copies[1])
 const barrier = new Int32Array(gate)
 const saved = state.count
 
@@ -27,7 +26,7 @@ if (mode === 'increment') {
     random = (Math.imul(random, 1_664_525) + 1_013_904_223) >>> 0
     previous.push(atomic.add(random & 0x80000000 ? alias : state, 'count', 1))
   }
-  parentPort.postMessage({ alias: alias === state, previous })
+  parentPort.postMessage(previous)
 } else if (mode === 'lost') {
   state.count = saved + 1
   parentPort.postMessage(saved)
@@ -36,10 +35,7 @@ if (mode === 'increment') {
   state.done = true
   parentPort.postMessage(state.done)
 } else {
-  const { buffer, byteOffset, byteLength } = copies[0]
-  const words = new Int32Array(buffer, byteOffset, byteLength / Int32Array.BYTES_PER_ELEMENT)
-  // Raw waiters opt in before sampling the version, just like watch().
-  Atomics.store(words, 3, 1)
+  const words = new Int32Array(copies[0].buffer)
   while (!state.done) {
     const version = Atomics.load(words, 2)
     if (!state.done && Atomics.wait(words, 2, version, 3_000) === 'timed-out') {

@@ -5,9 +5,10 @@ title: 'watch(), mutex(), channel(), barrier()'
 A sale changes `available` and `sold` together. Use the same `mutex()` for every reader and writer that needs a consistent pair. Use `watch()` to find out when to read again.
 
 ```ts
-import { mutex, shared, watch } from '@threadlyjs/core'
+import { fixed, mutex, watch } from '@threadlyjs/core'
 
-const stock = shared({ available: 2, sold: 0 })
+const stock = fixed({ available: 'i32', sold: 'i32' })
+stock.available = 2
 const guard = mutex()
 const unsubscribe = watch(stock, (version) => console.log(version))
 try {
@@ -25,7 +26,7 @@ try {
 
 ## watch()
 
-Observe a [shared record](shared.md), [fixed view](fixed.md) or [JSON document](shared-json.md). The callback receives a version, which may wrap, and several writes can cause one callback. Take a lock or read a JSON snapshot for a consistent view of several fields. Call the returned function to unsubscribe. Passing a value without a supported shared brand throws `TypeError`.
+Observe a [shared graph](shared.md), [fixed view](fixed.md) or [JSON document](shared-json.md). The callback receives a version, which may wrap, and several writes can cause one callback. To read several fields consistently, take a graph or JSON snapshot, or lock the fixed view with the same mutex used by writers. Call the returned function to unsubscribe. Passing a value without a supported shared brand throws `TypeError`.
 
 ## mutex()
 
@@ -73,7 +74,7 @@ gate.close()
 
 ```ts
 function watch(
-  state: SharedBrand | FixedBrand | SharedJson<unknown>,
+  state: SharedHandle | FixedBrand | SharedJson<unknown>,
   changed: (version: number) => void,
 ): () => void
 ```

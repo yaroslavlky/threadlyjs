@@ -1,8 +1,9 @@
+import type { FrameAdapter } from '../rpc/frames.js'
 import { Connection } from '../rpc/connection.js'
 import { ThreadlyError } from '../errors.js'
 import type { Transport } from '../transport.js'
 import { Queue } from './queue.js'
-import { canPostDirectly, snapshot } from './snapshot.js'
+import { canPostDirectly, snapshot, validateTransfer } from './snapshot.js'
 
 const cancellationGraceMs = 50
 const shutdownTimeoutMs = 5_000
@@ -25,7 +26,7 @@ export interface RunOptions {
    * Omit to run without a deadline.
    */
   timeoutMs?: number
-  /** Distinct, reachable buffers to move at submission. Cancellation cannot return ownership. */
+  /** Distinct, reachable buffers to move at submission. Mixed graph calls defer detachment until a compatible worker is ready. Cancellation cannot return ownership. */
   transfer?: ArrayBuffer[]
 }
 
@@ -49,6 +50,8 @@ export interface PoolOptions {
   startupTimeoutMs?: number
   /** Post one extra call when both allow reuse and have no signal or deadline. Defaults to false. */
   pipeline?: boolean
+  /** Try reusable binary frames on compatible workers. Defaults to native messages. @experimental */
+  sharedFrames?: boolean
 }
 
 /** Point-in-time scheduler counts. Sampling does not start or retain workers. */
@@ -63,6 +66,22 @@ export interface PoolStats {
   readonly retiring: number
 }
 
+/** An optional resource lease owned by the scheduler from submission through worker cleanup. */
+export interface JobLease {
+  /**
+   * Take ownership of resources in a successful response before the
+   * lease is released. Honor the signal during asynchronous acceptance. The
+   * scheduler retains the lease until acceptance settles, including on cancellation.
+   */
+  accept?(result: unknown, signal: AbortSignal): void | Promise<void>
+  /**
+   * Synchronously release or quarantine resources. Called once per submission:
+   * `cancelled` if never posted, `settled` on a valid response (including handler
+   * errors), `terminated` on proven exit, or `lost` if exit is unconfirmed.
+   */
+  release(reason: 'cancelled' | 'settled' | 'terminated' | 'lost'): void
+}
+
 type Job<S> = {
   dedicated: boolean
   pipeline: boolean
@@ -70,7 +89,13 @@ type Job<S> = {
   key: string
   input: unknown
   transfer: ArrayBuffer[]
+  codec?: string
+  beforePost?: () => void
   result: PromiseWithResolvers<unknown>
+  lease?: JobLease
+  accepting?: AbortController
+  leaseState?: 'dispatched' | 'settled'
+  cancelled?: true
   cancellationTimer?: ReturnType<typeof setTimeout>
   cleanup: () => void
 }
@@ -78,10 +103,29 @@ type Job<S> = {
 type Slot<S> = {
   source?: S
   connection?: Connection
+  joinsOnTerminate?: true
   jobs: Job<S>[]
   idle?: ReturnType<typeof setTimeout>
   retiring?: Promise<void>
   failures: number
+}
+
+function releaseLease(lease: JobLease | undefined, reason: Parameters<JobLease['release']>[0]) {
+  try {
+    lease?.release(reason)
+  } catch (error) {
+    return { error }
+  }
+}
+
+function releaseJob<S>(job: Job<S>, termination?: 'terminated' | 'lost') {
+  const lease = job.lease
+  if (!lease || (job.leaseState === 'dispatched' && !termination)) return
+
+  const reason = termination ?? (job.leaseState === 'settled' ? 'settled' : 'cancelled')
+  delete job.lease
+  const failure = releaseLease(lease, reason)
+  if (failure) job.result.reject(failure.error)
 }
 
 function isAvailable<S>(slot: Slot<S>) {
@@ -107,6 +151,7 @@ export class Scheduler<S> {
   private capacity: number
   private size: number
   private idleMs: number
+  private sharedFrames: boolean
   private startupTimeoutMs: number
   private closing?: PromiseWithResolvers<void>
   private deadline?: ReturnType<typeof setTimeout>
@@ -121,7 +166,15 @@ export class Scheduler<S> {
     private spawn: (source: S) => Transport,
     parallelism: number,
     options: PoolOptions = {},
+    private readonly adapters: {
+      frameAdapter?: FrameAdapter
+      clone?: Parameters<typeof snapshot>[2]
+    } = {},
   ) {
+    if (options.sharedFrames !== undefined && typeof options.sharedFrames !== 'boolean') {
+      throw new TypeError('Expected a boolean sharedFrames option')
+    }
+    this.sharedFrames = options.sharedFrames ?? false
     this.size = validateLimit(
       options.size ?? Math.max(1, Math.min(4, parallelism - 1)),
       1,
@@ -167,13 +220,33 @@ export class Scheduler<S> {
    * Snapshot the input and queue one call to the named handler.
    * Rejects if the scheduler is closing or full. A cancelled worker has 50 ms
    * to finish after a successful stop request before it is retired.
+   * An optional lease is taken even if admission fails. Its release may occur
+   * after the caller's promise rejects on cancellation or connection failure.
    */
   async run(
     source: S,
     key: string,
     input: unknown,
-    { isolation, signal, timeoutMs, transfer = [] }: RunOptions = {},
+    options?: RunOptions,
+    lease?: JobLease,
+    codec?: string,
   ): Promise<unknown> {
+    try {
+      return this.submit(source, key, input, options, lease, codec)
+    } catch (error) {
+      releaseLease(lease, 'cancelled')
+      throw error
+    }
+  }
+
+  private submit(
+    source: S,
+    key: string,
+    input: unknown,
+    { isolation, signal, timeoutMs, transfer = [] }: RunOptions = {},
+    lease?: JobLease,
+    codec?: string,
+  ) {
     if (this.closing) {
       throw new ThreadlyError('POOL_CLOSED', 'Pool is closed')
     }
@@ -218,7 +291,22 @@ export class Scheduler<S> {
           direct = idle
         }
       }
-      payload = direct ? { input, transfer: [] } : snapshot(input, transfer)
+      if (codec && transfer.length) {
+        // Snapshot now, but retain caller ownership until the peer confirms the codec.
+        const originals = [...transfer]
+        validateTransfer(input, originals)
+        const clone =
+          this.adapters.clone ??
+          ((value, buffers = []) => structuredClone(value, { transfer: buffers }))
+        payload = {
+          ...clone({ input, transfer: originals }),
+          beforePost: () => {
+            clone(null, originals)
+          },
+        }
+      } else {
+        payload = direct ? { input, transfer: [] } : snapshot(input, transfer, this.adapters.clone)
+      }
     } finally {
       this.pendingSnapshots--
     }
@@ -240,7 +328,9 @@ export class Scheduler<S> {
       source,
       key,
       ...payload,
+      ...(codec && { codec }),
       result,
+      ...(lease && { lease }),
       cleanup() {
         clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
@@ -264,7 +354,16 @@ export class Scheduler<S> {
   }
 
   private cancel(job: Job<S>, reason: unknown, forceTermination = false) {
-    if (!this.queue.delete(job)) {
+    job.cancelled = true
+    if (job.accepting) {
+      // Only local decoding is outstanding. The worker may already be running its next call.
+      job.accepting.abort(reason)
+      job.cleanup()
+      job.result.reject(reason)
+      return
+    }
+    const queued = this.queue.delete(job)
+    if (!queued) {
       const slot = this.slots.find((candidate) => candidate.jobs.includes(job))
       if (!slot) return
 
@@ -276,13 +375,14 @@ export class Scheduler<S> {
         )
       } else {
         clearTimeout(job.cancellationTimer)
-        slot.jobs.splice(slot.jobs.indexOf(job), 1)
         void this.retire(slot)
+        slot.jobs.splice(slot.jobs.indexOf(job), 1)
       }
     }
 
     job.cleanup()
     job.result.reject(reason)
+    if (queued) releaseJob(job)
     this.dispatchQueuedJobs()
   }
 
@@ -342,22 +442,47 @@ export class Scheduler<S> {
         await this.retire(slot)
       }
 
-      if (!slot.jobs.includes(job)) return
+      if (!slot.jobs.includes(job)) {
+        releaseJob(job)
+        return
+      }
 
       if (!slot.connection) {
         if (slot.source !== job.source) slot.failures = 0
         slot.source = job.source
+        const transport = this.spawn(job.source)
+        if (transport.joinsOnTerminate === true) slot.joinsOnTerminate = true
         slot.connection = new Connection(
-          this.spawn(job.source),
+          transport,
           () => {
             slot.failures++
             void this.retire(slot)
           },
           this.startupTimeoutMs,
+          {
+            sharedFrames: this.sharedFrames,
+            ...(this.adapters.frameAdapter && { frameAdapter: this.adapters.frameAdapter }),
+          },
         )
       }
 
-      value = await slot.connection.run(job.key, job.input, job.transfer, slot.jobs.length > 1)
+      const lifecycle = job.lease && {
+        dispatched() {
+          job.leaseState ??= 'dispatched'
+        },
+        settled() {
+          job.leaseState = 'settled'
+        },
+      }
+      value = await slot.connection.run(
+        job.key,
+        job.input,
+        job.transfer,
+        slot.jobs.length > 1,
+        lifecycle,
+        job.codec,
+        job.beforePost,
+      )
       slot.failures = 0
     } catch (error) {
       if (!slot.connection && !slot.retiring && slot.jobs.includes(job)) {
@@ -367,8 +492,22 @@ export class Scheduler<S> {
       failure = { error }
     }
 
-    // Forced cancellation has already settled the job and released its slot.
-    if (!slot.jobs.includes(job)) return
+    if (!failure && !job.cancelled && job.lease?.accept) {
+      job.accepting = new AbortController()
+      try {
+        await job.lease.accept(value, job.accepting.signal)
+      } catch (error) {
+        failure = { error }
+      } finally {
+        delete job.accepting
+      }
+    }
+
+    // Forced cancellation has removed the job. Retirement still owns any posted lease.
+    if (!slot.jobs.includes(job)) {
+      releaseJob(job)
+      return
+    }
 
     clearTimeout(job.cancellationTimer)
     job.cleanup()
@@ -388,7 +527,8 @@ export class Scheduler<S> {
     }
 
     if (failure) job.result.reject(failure.error)
-    else job.result.resolve(value)
+    releaseJob(job)
+    if (!failure) job.result.resolve(value)
 
     this.dispatchQueuedJobs()
   }
@@ -397,30 +537,49 @@ export class Scheduler<S> {
     if (slot.retiring) return slot.retiring
 
     clearTimeout(slot.idle)
+    // Keep leases for this connection even after cancellation removes their jobs.
+    const jobs = slot.connection ? slot.jobs.filter((job) => job.lease) : []
+    const releaseDispatched = (reason: 'terminated' | 'lost') => {
+      for (const job of jobs) {
+        if (job.leaseState === 'dispatched') releaseJob(job, reason)
+      }
+    }
+    const joinsOnTerminate = slot.joinsOnTerminate
     const closed = slot.connection?.close()
     const source = slot.source
     delete slot.connection
+    delete slot.joinsOnTerminate
     // Keep the source only while a failure streak can affect the next attempt.
     if (!slot.failures) delete slot.source
 
     slot.retiring = Promise.resolve(closed)
-      .then(async () => {
-        if (slot.failures >= maxRecoveryFailures) {
-          const error = new ThreadlyError('RECOVERY_EXHAUSTED', 'Worker recovery budget exhausted')
-          for (const job of this.queue) {
-            if (job.source !== source) continue
-            this.queue.delete(job)
-            job.cleanup()
-            job.result.reject(error)
+      .then(
+        async () => {
+          releaseDispatched(joinsOnTerminate ? 'terminated' : 'lost')
+          if (slot.failures >= maxRecoveryFailures) {
+            const error = new ThreadlyError(
+              'RECOVERY_EXHAUSTED',
+              'Worker recovery budget exhausted',
+            )
+            for (const job of [...this.queue]) {
+              if (job.source !== source || !this.queue.delete(job)) continue
+              job.cleanup()
+              job.result.reject(error)
+              releaseJob(job)
+            }
+            slot.failures = 0
+            delete slot.source
+          } else if (slot.failures && !this.closing) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, recoveryBaseDelayMs * 2 ** slot.failures),
+            )
           }
-          slot.failures = 0
-          delete slot.source
-        } else if (slot.failures && !this.closing) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, recoveryBaseDelayMs * 2 ** slot.failures),
-          )
-        }
-      })
+        },
+        (error) => {
+          releaseDispatched('lost')
+          throw error
+        },
+      )
       .finally(() => {
         delete slot.retiring
         this.dispatchQueuedJobs()

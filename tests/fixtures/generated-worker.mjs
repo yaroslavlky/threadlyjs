@@ -7,6 +7,7 @@ expose(
       return state === other
     },
     alias: (state) => (other) => state === other,
+    mixedCapture: (data) => (state) => ({ same: data.state === state, count: data.count++ }),
     snapshot: (data) => () => ++data.count,
   },
   {

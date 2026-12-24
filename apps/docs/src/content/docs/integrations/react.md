@@ -78,6 +78,6 @@ function Scan({ rows }: { rows: string[] }) {
 Use `pending` to tell when the scan finishes. Progress messages can arrive separately from the result. Choose the mode when mounting `useSharedValue` or `useSharedState`.
 
 - **`message`** — A task receives a copy at submission. A reducer keeps its copy for its lifetime. Writes reach React through `BroadcastChannel`. The last received value wins for each field. Workers cannot see each other's changes live.
-- **`shared`** (default) — Requires [browser isolation](../getting-started/requirements.md). Each field assignment publishes a JSON snapshot of up to 65,536 UTF-8 bytes.
+- **`shared`** (default) — Requires [browser isolation](../getting-started/requirements.md). Workers update individual fields in a 64 KiB shared arena. Concurrent access can throw `BusyError`.
 
 Both modes batch React notifications by animation frame. Cancelling a task cannot undo shared writes or retract sent messages.

@@ -3,6 +3,7 @@ export { Connection } from './rpc/connection.js'
 export { serve } from './rpc/server.js'
 export {
   Scheduler,
+  type JobLease,
   type RunOptions,
   type PoolOptions,
   type PoolStats,

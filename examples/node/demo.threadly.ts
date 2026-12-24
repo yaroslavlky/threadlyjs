@@ -1,10 +1,10 @@
-import { actor, atomic, shared, shutdown, thread } from '@threadlyjs/core'
+import { actor, atomic, fixed, shutdown, thread } from '@threadlyjs/core'
 
 const add = thread((a: number, b: number) => a + b)
 const fib = thread(function fibonacci(n: number): number {
   return n <= 1 ? n : fibonacci(n - 1) + fibonacci(n - 2)
 })
-const state = shared({ count: 0 })
+const state = fixed({ count: 'i32' })
 const increment = thread(() => atomic.add(state, 'count', 1))
 
 class Counter {

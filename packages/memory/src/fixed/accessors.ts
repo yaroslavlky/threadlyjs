@@ -19,6 +19,15 @@ export interface Storage {
   scratch: DataView<ArrayBuffer>
 }
 
+const fixedSlots = new WeakMap<
+  object,
+  Map<string, { words: Int32Array<SharedArrayBuffer>; index: number }>
+>()
+
+export function fixedSlot(state: object, key: string) {
+  return fixedSlots.get(state)?.get(key)
+}
+
 export function makeNested(
   storage: Storage,
   layout: RecordLayout | ArrayLayout,
@@ -28,6 +37,14 @@ export function makeNested(
     const wrapper: object = Object.create(null)
     for (const { name, offset, layout: field } of layout.fields) {
       const address = base + offset
+      if (field.kind === 'i32') {
+        let slots = fixedSlots.get(wrapper)
+        if (!slots) {
+          slots = new Map()
+          fixedSlots.set(wrapper, slots)
+        }
+        slots.set(name, { words: storage.words, index: address / bytesPerWord })
+      }
       if (field.kind === 'record' || field.kind === 'array') {
         Object.defineProperty(wrapper, name, {
           enumerable: true,

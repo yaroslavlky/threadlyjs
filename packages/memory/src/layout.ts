@@ -50,9 +50,7 @@ export function fixedBufferLength(buffer: unknown): number {
   return length
 }
 
-export function markChanged(words: Int32Array<SharedArrayBuffer>, observedIndex?: number): void {
+export function markChanged(words: Int32Array<SharedArrayBuffer>): void {
   Atomics.add(words, versionIndex, 1)
-  if (observedIndex === undefined || Atomics.load(words, observedIndex)) {
-    Atomics.notify(words, versionIndex)
-  }
+  Atomics.notify(words, versionIndex)
 }

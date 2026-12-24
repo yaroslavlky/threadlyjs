@@ -55,7 +55,7 @@ sequenceDiagram
   P-->>A: Resolve with 3700
 ```
 
-**What if the input changes while the request waits?** An ordinary object keeps its value from submission. A transferred buffer already belongs to the job. A shared record stays live, so you may see a worker’s writes before its reply. See the [memory model](memory-model.md).
+**What if the input changes while the request waits?** An ordinary object keeps its value from submission. A [transfer](../guide/data.md) normally takes ownership at submission. A shared graph stays live, so you may see a worker’s writes before its reply. See the [memory model](memory-model.md).
 
 **Which worker gets the next request?** The pool assigns slots in queue order and prefers an idle worker with the right module. Switching modules requires stopping the old worker first. Startup times vary, so handlers can start and finish in a different order. See the [worker lifecycle](runtime.md).
 

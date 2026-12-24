@@ -1,3 +1,5 @@
+import { capabilities } from '@threadlyjs/runtime'
+import { GraphScope } from '@threadlyjs/memory'
 import { decodeCall, packResult, unpack } from '../worker/codec.js'
 
 export type Constructor = new (...args: never[]) => object
@@ -10,12 +12,13 @@ export type ActorFactory = {
 }
 
 export function actorHandler({ create, methods: allowed }: ActorFactory) {
+  const graphs = new GraphScope(true, capabilities().blocking)
   let receiver: object | undefined
   const methods = new Map<string, (...args: never[]) => unknown>()
 
   return async (input: unknown) => {
     if (!receiver) {
-      const { captures, args } = decodeCall(input)
+      const { captures, args } = await graphs.decode(() => decodeCall(input))
       const ctor = Reflect.apply(create, undefined, captures)
       const prototype = ctor.prototype
       if (Object.getPrototypeOf(prototype) !== Object.prototype) {
@@ -49,6 +52,15 @@ export function actorHandler({ create, methods: allowed }: ActorFactory) {
     }
 
     if (
+      input &&
+      typeof input === 'object' &&
+      'revokeGraphs' in input &&
+      input.revokeGraphs === true
+    ) {
+      graphs.release()
+      return
+    }
+    if (
       !input ||
       typeof input !== 'object' ||
       !('method' in input) ||
@@ -60,7 +72,7 @@ export function actorHandler({ create, methods: allowed }: ActorFactory) {
 
     const method = methods.get(input.method)
     if (!method) throw new Error('Unknown actor method')
-    const args = unpack(input.args)
+    const args = await graphs.decode(() => unpack(input.args))
     return packResult(await Reflect.apply(method, receiver, args), args)
   }
 }

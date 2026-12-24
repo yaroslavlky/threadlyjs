@@ -31,7 +31,8 @@ try {
 
 Inline `thread(fn)` and `actor(Class, ...args)` need the [compiler](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/compiler). Each actor owns a separate worker. Call `await handle.dispose()` to drain it. A mailbox accepts 64 calls including the active call. Worker loss invalidates the handle. For static modules, register classes as the second argument to `register` with `{ Counter: { ctor: Counter, methods: ['increment'] } }` and pass `entry<typeof Counter>(url, 'Counter')` to `actor`. Only listed prototype methods are callable.
 
-- Ordinary arguments use structured clone. Pass [shared records and locks](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory) directly. Nested handles are rejected. Aliases in one message use the same local view. Independently cloned descriptors can have different buffer identities and cannot safely be merged by ID alone.
+- Ordinary arguments and results are private copies. [Shared handles](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory) stay live, including inside plain objects, arrays, maps and sets. Repeated references in one message resolve to one local view. With nested handles or a graph, explicit transfers detach only on dispatch to a compatible worker. Keep the buffers untouched while waiting.
+- A task can use a `shared()` node for the duration of its call. An actor can retain nodes until disposal. Drain the pool and dispose of actors before calling `await shared.close(root)` on the host.
 - Use `task.run(args, { transfer, signal, timeoutMs })` with the default pool. To set your own concurrency limit, use `workers.run(task, args, options)` with a task from `thread()` or a registered entry. Both paths preserve the task's captures. Read `taskSignal()` inside a worker task to cooperate with cancellation.
 - Use `task.run(args, { isolation: 'dedicated' })` for fresh module state and worker globals. The same option works with `workers.run` and `workers.batch`. Calls in one batch share a single worker. Dedicated submissions use normal pool capacity and skip pipelining. They still have access to explicitly shared memory and the worker's native APIs.
 - Set `pool({ startupTimeoutMs: 30_000 })` for worker modules with slow initialization; it does not extend task deadlines. Inspect `workers.stats()` for active jobs, queued jobs, open workers and retiring slots. Catch `ThreadlyError` and check its `code` to distinguish `QUEUE_FULL` from `POOL_CLOSED`. See [scheduling](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/scheduler).
@@ -43,6 +44,8 @@ Inline `thread(fn)` and `actor(Class, ...args)` need the [compiler](https://gith
 Use `await workers.batch(add, [[1, 2], [3, 4]])` for one ordered job returning `[3, 7]`. The entire batch shares a message graph and a deadline. An exception stops later calls and rejects the whole job. No previous effects are rolled back. Use separate jobs for independent cancellation or isolated copies.
 
 For independent jobs, `pool({ size: 2, pipeline: true })` allows one additional posted request per worker within the existing queue budget. Handlers still run serially on each worker. See [scheduling](../scheduler) for the failure tradeoff.
+
+For a single binary argument, try `pool({ sharedFrames: true })` and measure it against the default. This experimental option reuses shared request and reply buffers when supported. Each recipient still gets a private copy.
 
 Inside a task, call `transferResult(bytes.buffer)` before returning `bytes` to transfer ownership with the reply. The buffer must be unique in the transfer list and reachable from the result. All its worker views detach on successful send. Ordinary results are cloned. Upgrade both ends together.
 

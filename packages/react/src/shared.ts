@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from 'react'
-import { shared, type SharedJson } from '@threadlyjs/core'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { shared, watch, type SharedHandle } from '@threadlyjs/core'
 import { useCommitEffect } from './binding.js'
 import { copyFields, type CaptureKind, type Field, type Fields } from './state/fields.js'
 import { messageStore } from './state/messages.js'
@@ -19,7 +19,19 @@ type Widen<T> = T extends number
       : null
 type Snapshot<T> = { -readonly [K in keyof T]: Widen<T[K]> }
 
-type Capture = SharedJson<Fields> | ReturnType<typeof messageStore>
+function sharedStore(fields: Fields) {
+  const state = shared(fields, { capacity: 65536 })
+  return {
+    read: () => shared.snapshot(state),
+    capture: () => state,
+    watch: (changed: () => void) => watch(state, changed),
+  }
+}
+
+type Capture = {
+  kind: 'shared' | 'message'
+  capture: () => unknown
+}
 const stores = new WeakMap<object, Capture>()
 
 // Keep rendering on immutable snapshots. Only the worker gets the writable view.
@@ -27,33 +39,30 @@ export function encodeCaptures(captures: unknown[]) {
   const kinds: CaptureKind[] = []
   const values = captures.map((value) => {
     const store = value && typeof value === 'object' ? stores.get(value) : undefined
-    if (!store) {
-      kinds.push('copy')
-      return value
-    }
-    if ('capture' in store) {
-      kinds.push('message')
-      return store.capture()
-    }
-    kinds.push('shared')
-    return store
+    kinds.push(store?.kind ?? 'copy')
+    return store ? store.capture() : value
   })
   return [kinds, ...values]
 }
 
-function createStore<T extends Fields>(initial: T, mode: SharedStateOptions['mode']) {
-  if (mode !== 'message' && mode !== 'shared') throw new TypeError('Unknown React state mode')
-  const fields = copyFields(initial)
-  const store = mode === 'message' ? messageStore(fields) : shared.json(fields)
-
-  function snapshot() {
-    const state = Object.freeze(store.read()) as Snapshot<T>
-    stores.set(state, store)
-    return state
+function snapshotStore<T>(
+  read: () => T,
+  observe: (changed: () => void) => () => void,
+  equal?: (previous: T, next: T) => boolean,
+) {
+  let current: T
+  try {
+    current = read()
+  } catch (error) {
+    // Before the first snapshot there is no previous value to render.
+    if (
+      !(error instanceof Error && error.name === 'BusyError') ||
+      typeof requestAnimationFrame !== 'function'
+    ) {
+      throw error
+    }
+    throw new Promise((resolve) => requestAnimationFrame(resolve))
   }
-
-  let current = snapshot()
-  const getSnapshot = () => current
 
   function subscribe(notify: () => void) {
     let frame: number | undefined
@@ -62,33 +71,26 @@ function createStore<T extends Fields>(initial: T, mode: SharedStateOptions['mod
     function refresh() {
       frame = undefined
       if (disposed) return
-      let next: Snapshot<T>
+      let next: T
       try {
-        next = snapshot()
+        next = read()
       } catch (error) {
-        // A busy writer can invalidate all four read attempts.
-        if (
-          !(error instanceof Error) ||
-          error.message !== 'UTF-8 field changed during consecutive reads'
-        ) {
-          throw error
-        }
+        if (!(error instanceof Error && error.name === 'BusyError')) throw error
         schedule()
         return
       }
-      if (Object.keys(next).every((key) => Object.is(current[key], next[key]))) return
+      if (equal?.(current, next)) return
       current = next
       notify()
     }
 
     function schedule() {
-      if (disposed || frame !== undefined) return
-      frame = requestAnimationFrame(refresh)
+      if (!disposed && frame === undefined) frame = requestAnimationFrame(refresh)
     }
 
-    const stop = store.watch(schedule)
+    const stop = observe(schedule)
     // Catch a publication between render and subscription, including Strict Mode remounts.
-    refresh()
+    schedule()
     return () => {
       disposed = true
       stop()
@@ -96,8 +98,48 @@ function createStore<T extends Fields>(initial: T, mode: SharedStateOptions['mod
     }
   }
 
+  return { subscribe, getSnapshot: () => current }
+}
+
+function createStore<T extends Fields>(initial: T, mode: SharedStateOptions['mode']) {
+  if (mode !== 'message' && mode !== 'shared') throw new TypeError('Unknown React state mode')
+  const fields = copyFields(initial)
+  const store = mode === 'message' ? messageStore(fields) : sharedStore(fields)
+  const capture: Capture = { kind: mode, capture: store.capture }
+
+  function snapshot() {
+    const state = Object.freeze(store.read()) as Snapshot<T>
+    stores.set(state, capture)
+    return state
+  }
+
+  const snapshots = snapshotStore(snapshot, store.watch, (current, next) =>
+    Object.keys(next).every((key) => Object.is(current[key], next[key])),
+  )
   const connect = 'connect' in store ? store.connect : undefined
-  return { getSnapshot, subscribe, mode, connect }
+  return { ...snapshots, mode, connect }
+}
+
+/**
+ * Render a private snapshot of a live shared object. Updates are coalesced by animation frame.
+ * A busy first read suspends until the next frame. Subsequent reads retain the previous snapshot
+ * while a writer holds the lock. Unmount before closing the root.
+ * @example
+ * ```ts
+ * const snapshot = useSharedSnapshot(state)
+ * ```
+ * @experimental
+ */
+export function useSharedSnapshot<T extends object>(state: SharedHandle<T>): Readonly<T> {
+  const store = useMemo(
+    () =>
+      snapshotStore(
+        () => shared.snapshot(state),
+        (changed) => watch(state, changed),
+      ),
+    [state],
+  )
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
 }
 
 /**

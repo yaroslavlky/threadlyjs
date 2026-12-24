@@ -1,13 +1,13 @@
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, test, vi } from 'vitest'
 import {
-  describe as describeRecord,
+  describeFixed,
+  fixed,
   describeMutex,
   mutex,
   MutexPoisonedError,
   restoreMutex,
-  restore,
-  shared,
+  restoreFixed,
   watch,
   type Mutex,
   type MutexDescriptor,
@@ -20,9 +20,9 @@ function mutexDescriptor(lock: Mutex): MutexDescriptor {
 }
 
 function versionWords(value: unknown): Int32Array<SharedArrayBuffer> {
-  const descriptor = describeRecord(value)
-  if (!descriptor) throw new Error('Fixture did not create a shared record')
-  return new Int32Array(descriptor.buffer, descriptor.byteOffset, descriptor.byteLength / 4)
+  const descriptor = describeFixed(value)
+  if (!descriptor) throw new Error('Fixture did not create a fixed record')
+  return new Int32Array(descriptor.buffer)
 }
 
 function workerResult<T>(worker: Worker): Promise<T> {
@@ -123,7 +123,7 @@ test('a supervisor poisons a dead worker lease and releases other waiters with a
 })
 
 test('watches version wrap and ignores later writes after unsubscribe', async () => {
-  const record = shared({ count: 0 })
+  const record = fixed({ count: 'i32' })
   const words = versionWords(record)
   Atomics.store(words, 2, 0x7fffffff)
   const observed: number[] = []
@@ -144,7 +144,7 @@ test('watches version wrap and ignores later writes after unsubscribe', async ()
 test('rechecks changes without waitAsync or notification and clears fallback timers', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('Atomics', Object.create(Atomics, { waitAsync: { value: undefined } }))
-  const record = shared({ count: 0 })
+  const record = fixed({ count: 'i32' })
   const words = versionWords(record)
   const observed: number[] = []
   const stop = watch(record, (version) => {
@@ -161,20 +161,17 @@ test('rechecks changes without waitAsync or notification and clears fallback tim
   expect(observed).toEqual([1, 2])
 })
 
-test('a first subscription activates notifications across previously restored views', async () => {
-  const state = shared({ count: 0 })
-  const descriptor = describeRecord(state)!
-  const writer = restore(structuredClone(descriptor)) as typeof state
-  const words = versionWords(state)
+test('a watcher observes writes from a previously restored fixed view', async () => {
+  const state = fixed({ count: 'i32' })
+  const descriptor = describeFixed(state)!
+  const writer = restoreFixed(structuredClone(descriptor)) as typeof state
   writer.count = 1
-  expect(Atomics.load(words, 3)).toBe(0)
   const changed = Promise.withResolvers<number>()
   const stop = watch(state, changed.resolve)
   try {
-    expect(Atomics.load(words, 3)).toBe(1)
     writer.count = 2
     expect(await changed.promise).toBe(2)
-    expect(restore(descriptor)).toMatchObject({ count: 2 })
+    expect(restoreFixed(descriptor)).toMatchObject({ count: 2 })
   } finally {
     stop()
   }

@@ -1,23 +1,17 @@
-import type { SharedJson } from '@threadlyjs/core'
-import {
-  isField,
-  type CaptureKind,
-  type Field,
-  type Fields,
-  type MessageState,
-} from './state/fields.js'
+import { isField, type CaptureKind, type Fields, type MessageState } from './state/fields.js'
 
 type Factory = (...captures: unknown[]) => (...args: unknown[]) => unknown
 
-function writableFields(read: () => Fields, write: (key: string, value: Field) => void) {
+function writableFields(fields: Fields, sender?: BroadcastChannel) {
   const view = Object.create(null)
-  for (const key of Object.keys(read())) {
+  for (const key of Object.keys(fields)) {
     Object.defineProperty(view, key, {
       enumerable: true,
-      get: () => read()[key],
+      get: () => fields[key],
       set(value: unknown) {
         if (!isField(value)) throw new TypeError('Expected a JSON scalar field')
-        write(key, value)
+        fields[key] = value
+        sender?.postMessage({ key, value })
       },
     })
   }
@@ -28,25 +22,12 @@ function restore(kinds: CaptureKind[], values: unknown[], channels: BroadcastCha
   return kinds.map((kind, index) => {
     const value = values[index]
     if (kind === 'copy') return value
-    if (kind === 'shared') {
-      const document = value as SharedJson<Fields>
-      return writableFields(document.read, (key, field) => {
-        document.update((draft) => {
-          draft[key] = field
-        })
-      })
-    }
+    if (kind === 'shared') return writableFields(value as Fields)
 
     const { channel, fields } = value as MessageState
     const sender = new BroadcastChannel(channel)
     channels.push(sender)
-    return writableFields(
-      () => fields,
-      (key, field) => {
-        fields[key] = field
-        sender.postMessage({ key, value: field })
-      },
-    )
+    return writableFields(fields, sender)
   })
 }
 

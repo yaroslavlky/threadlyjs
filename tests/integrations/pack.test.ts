@@ -47,12 +47,18 @@ test('packed ESM exports resolve and a Node-only consumer runs without workspace
       join(root, 'worker.mjs'),
       `import { register } from '@threadlyjs/core'
 
-register({ add: (a, b) => a + b })
+register({
+  add: (a, b) => a + b,
+  append: ({ state }) => {
+    state.items.push(3)
+    return state.items
+  },
+})
 `,
     )
     writeFileSync(
       join(root, 'host.mts'),
-      `import { entry, pool, shutdown, thread } from '@threadlyjs/core'
+      `import { atomic, entry, fixed, pool, shared, shutdown, thread } from '@threadlyjs/core'
 
 const source = new URL('./worker.mjs', import.meta.url)
 const add = thread(entry<(x: number, y: number) => number>(source, 'add'))
@@ -64,6 +70,27 @@ try {
   const controlled: number = await add.run([3, 5], { timeoutMs: 5000 })
   const custom: number = await workers.run(add, [5, 8])
   if (controlled !== 8 || custom !== 13) throw new Error('incorrect task binding')
+  const state = shared({ count: 0.5, ready: false, items: [1, 2] })
+  try {
+    const append = entry<(data: {state: typeof state}) => typeof state.items>(source, 'append')
+    const items = await workers.run(append, [{state}])
+    const snapshot: number[] = shared.snapshot(items)
+    if (items !== state.items || snapshot[2] !== 3) throw new Error('graph handoff failed')
+    atomic.add(state, 'count', 0.25)
+    await shared.transaction(state, draft => { draft.ready = true })
+    const record = fixed({ hits: 'i32', temperature: 'f64' })
+    atomic.add(record, 'hits', 1)
+    if (false) {
+      // @ts-expect-error Only numeric graph fields are accepted.
+      atomic.add(state, 'ready', 1)
+      // @ts-expect-error Native fixed atomics require i32.
+      atomic.add(record, 'temperature', 1)
+      // @ts-expect-error Only the root can close a graph.
+      await shared.close(items)
+    }
+  } finally {
+    await shared.close(state)
+  }
   if (false) {
     // @ts-expect-error Both numeric arguments are required.
     await workers.run(add, [3])

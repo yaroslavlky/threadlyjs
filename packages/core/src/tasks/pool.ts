@@ -1,6 +1,14 @@
+import { taskFrame } from '../worker/frames.js'
 import { Scheduler, type PoolOptions, type PoolStats, type RunOptions } from '@threadlyjs/scheduler'
-import { capabilities, createTransport } from '@threadlyjs/runtime'
-import { pack, unpackResult } from '../worker/codec.js'
+import { capabilities, cloneMessage, createTransport } from '@threadlyjs/runtime'
+import { graphJob } from './graphs.js'
+import {
+  requiredCodec,
+  pack,
+  prepareCaptures,
+  unpackResult,
+  unpackBatchResults,
+} from '../worker/codec.js'
 import { taskBindings, type Callable, type Entry, type TaskScope } from './entry.js'
 import type { Task } from './thread.js'
 
@@ -55,13 +63,10 @@ function resolveTask<F extends Callable>(task: Entry<F> | Task<F>) {
   }
 }
 
-function createEncoder(captures: ReturnType<typeof pack> = [], scope?: TaskScope) {
-  const inputs = scope ? [...captures, ...pack([scope.handle])] : captures
-
-  return (args: readonly unknown[]) => ({
-    count: inputs.length,
-    values: [...inputs, ...pack(args)],
-  })
+function inputsFor(captures?: ReturnType<typeof pack>, scope?: TaskScope) {
+  const values = captures?.length ? prepareCaptures(captures) : []
+  if (scope) values.push(...pack([scope.handle]))
+  return values
 }
 
 /**
@@ -85,6 +90,7 @@ export function pool(options: PoolOptions = {}): Pool {
     (source) => createTransport(typeof source === 'string' ? new URL(source) : source),
     capabilities().parallelism,
     options,
+    { frameAdapter: taskFrame, clone: cloneMessage },
   )
 
   return {
@@ -97,11 +103,14 @@ export function pool(options: PoolOptions = {}): Pool {
       const scope = binding?.acquire?.()
 
       try {
-        const encode = createEncoder(binding?.captures, scope)
-        const input = encode(args)
-        const result = await scheduler.run(source, key, input, options)
-
-        return unpackResult(result, input.values) as Awaited<ReturnType<F>>
+        const inputs = inputsFor(binding?.captures, scope)
+        const count = inputs.length
+        const values = count ? [...inputs, ...pack(args)] : pack(args)
+        const codec = requiredCodec(values)
+        const graph = codec && graphJob(values, (result) => unpackResult(result, values))
+        const input = codec ? { count, values, codec } : { count, values }
+        const result = await scheduler.run(source, key, input, options, graph?.lease, codec)
+        return (graph ? graph.value() : unpackResult(result, values)) as Awaited<ReturnType<F>>
       } finally {
         scope?.dispose()
       }
@@ -116,17 +125,33 @@ export function pool(options: PoolOptions = {}): Pool {
       const scope = binding?.acquire?.()
 
       try {
-        const encode = createEncoder(binding?.captures, scope)
-        const batch = calls.map(encode)
-        const results = await scheduler.run(source, key, { batch }, options)
-
-        if (!Array.isArray(results) || results.length !== batch.length) {
-          throw new TypeError('Invalid batch response')
+        const inputs = inputsFor(binding?.captures, scope)
+        // Encode all tuples together so aliases crossing the call boundary survive.
+        const packed = pack(calls.flatMap((args) => [...args]))
+        let cursor = 0
+        const batch = calls.map((args) => {
+          const values = [...inputs, ...packed.slice(cursor, cursor + args.length)]
+          cursor += args.length
+          return { count: inputs.length, values }
+        })
+        function decode(results: unknown) {
+          return unpackBatchResults(
+            results,
+            batch.map((call) => call.values),
+          ) as Awaited<ReturnType<F>>[]
         }
-
-        return batch.map(
-          (call, index) => unpackResult(results[index], call.values) as Awaited<ReturnType<F>>,
+        const values = [...inputs, ...packed]
+        const codec = requiredCodec(values)
+        const graph = codec && graphJob(values, decode)
+        const results = await scheduler.run(
+          source,
+          key,
+          codec ? { batch, codec } : { batch },
+          options,
+          graph?.lease,
+          codec,
         )
+        return graph ? graph.value() : decode(results)
       } finally {
         scope?.dispose()
       }

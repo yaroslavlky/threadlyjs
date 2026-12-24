@@ -189,3 +189,8 @@ export function capabilities(): Capabilities {
     parallelism: typeof navigator === 'undefined' ? 1 : navigator.hardwareConcurrency || 1,
   }
 }
+
+/** Take a synchronous submission snapshot with the same SAB semantics as postMessage. */
+export function cloneMessage<T>(value: T, transfer: ArrayBuffer[] = []): T {
+  return structuredClone(value, { transfer })
+}

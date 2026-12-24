@@ -1,4 +1,4 @@
-import { atomic, register, taskSignal } from '@threadlyjs/core'
+import { atomic, register, taskSignal, transferResult } from '@threadlyjs/core'
 import { threadId } from 'node:worker_threads'
 class Echo {
   echo(value) {
@@ -19,6 +19,10 @@ register(
     },
     alias: (a, b) => a === b,
     echo: (value) => value,
+    moveMixed(value) {
+      transferResult(value.bytes.buffer)
+      return value
+    },
     id: () => threadId,
   },
   { Echo: { ctor: Echo, methods: ['echo'] } },

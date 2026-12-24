@@ -8,7 +8,7 @@ Decide who needs the data after you submit a task. That determines whether to co
 | Mechanism                   | What crosses the boundary                                                  | What can go wrong                                                                                                    |
 | --------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Ordinary argument           | A structured clone of the input                                            | Copying a large array can block the caller long enough to offset the gain from moving the calculation.               |
-| `ArrayBuffer` in `transfer` | Ownership of the whole buffer, including bytes outside a typed-array slice | The caller's views detach at submission. A later timeout or shutdown cannot return the bytes.                        |
+| `ArrayBuffer` in `transfer` | Ownership of the whole buffer, including bytes outside a typed-array slice | Views [detach](../guide/data.md) when ownership changes. A later timeout or shutdown cannot return the bytes.        |
 | Threadly shared handle      | A descriptor for the same `SharedArrayBuffer`                              | Readers and writers can race. A handle needs an explicit rule for every invariant involving more than one operation. |
 
 ## Follow one image buffer
@@ -32,11 +32,11 @@ A ready worker can take a small plain input directly. Queued work needs a privat
 
 Within one request, Threadly decodes arguments and captures together. Two references to one object still point to the same object.
 
-For shared records, the worker validates the format, schema, bounds, ID and buffer. It builds its own view over the same bytes. An ID alone cannot identify records across requests. If the browser lacks shared memory, allocation fails. [Message-based progress](../integrations/react.md) is a separate option.
+The worker validates each shared descriptor and creates a local view over the same bytes. For a graph it checks the arena, the participant and the node generation. If the browser lacks shared memory, allocation fails. [Message-based progress](../integrations/react.md) is a separate option.
 
 ## Atomic fields and compound invariants
 
-`shared()` reserves four aligned bytes per Int32 or boolean. A read or a write is atomic. `state.count++` does both. If two workers read `0` before either writes, they both store `1` and one increment disappears.
+A counter created with `fixed({ count: 'i32' })` uses one aligned Int32 slot. A read or a write is atomic. `state.count++` does both. If two workers read `0` before either writes, they both store `1` and one increment disappears.
 
 ```mermaid
 sequenceDiagram
@@ -82,8 +82,8 @@ flowchart TB
 
 Each [update](../api/shared-json.md) serializes the whole document. For a frequently changing counter, use `atomic.add()`.
 
-## Why dynamic shared allocation is still research
+## Lifetime of a shared graph
 
-In the [heap experiment](https://github.com/yaroslavlky/threadlyjs/tree/main/benchmarks/heap), a queued task lost its input when the block was reused. A generation check detected the stale reference but could not recover the data.
+Each experimental [graph](../api/shared.md) uses a bounded arena. A node reference combines a slot and its generation so a stale reference cannot address a new occupant. A queued call keeps its input nodes alive. When a running call is cancelled, the promise may reject before the worker releases those nodes. Returned views are restored before the job releases its references.
 
-Dynamic allocation needs to keep queued data alive and release it after cancellation or worker loss. The [decision record](https://github.com/yaroslavlky/threadlyjs/blob/main/benchmarks/heap/ADR.md) compares reference counting and tracing.
+A graph has one lock. On contention a direct operation throws `BusyError` immediately on the host. A worker that supports blocking may wait up to 25 ms. Transactions edit a private draft and check the graph version before publishing. Even an unrelated write can cause a conflict. For a heavily contended counter, prefer a separate `fixed({ count: 'i32' })` view.

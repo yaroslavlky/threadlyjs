@@ -33,7 +33,11 @@ type FixedLeafValue<S extends ScalarSchema> = S extends 'bool'
       ? number
       : string
 
-type FixedRecord<S extends FixedSchema> = {
+type FixedRecord<S extends FixedSchema> = FixedBrand<
+  {
+    [K in keyof S]: S[K] extends 'i32' ? K : never
+  }[keyof S]
+> & {
   -readonly [K in keyof S as S[K] extends ScalarSchema ? K : never]: S[K] extends ScalarSchema
     ? FixedLeafValue<S[K]>
     : never
@@ -61,10 +65,10 @@ type FixedValue<S> = S extends ScalarSchema
       : never
 
 declare const fixedBrand: unique symbol
-export type FixedBrand = { readonly [fixedBrand]: true }
+export type FixedBrand<K = PropertyKey> = { readonly [fixedBrand]: { keys: K } }
 
 /** A typed view with writable scalar fields and stable nested record and array views. @experimental */
-export type Fixed<S extends FixedSchema> = FixedRecord<S> & FixedBrand
+export type Fixed<S extends FixedSchema> = FixedRecord<S>
 
 interface BaseLayout {
   bytes: number

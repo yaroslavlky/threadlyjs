@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
-import { atomic, shared, watch } from '@threadlyjs/memory'
+import { atomic, fixed, shared, watch } from '@threadlyjs/memory'
 import console from 'node:console'
 
 const iterations = 500_000
@@ -29,14 +29,26 @@ for (const notify of [false, true]) {
   })
 }
 for (const observe of [false, true]) {
-  profile(observe ? 'observed record' : 'unobserved record', () => {
-    const state = shared({ count: 0 })
-    const stop = observe ? watch(state, () => {}) : undefined
-    try {
-      for (let i = 0; i < iterations; i++) atomic.add(state, 'count', 1)
-      return state.count
-    } finally {
-      stop?.()
+  const label = observe ? 'observed' : 'unobserved'
+  const graph = shared({ count: 0 }, { capacity: 4096 })
+  const counters = fixed({ count: 'i32' })
+  try {
+    for (const [kind, state] of [
+      ['fixed i32', counters],
+      ['shared number', graph],
+    ]) {
+      const stop = observe ? watch(state, () => {}) : undefined
+      try {
+        profile(label + ' ' + kind, () => {
+          state.count = 0
+          for (let i = 0; i < iterations; i++) atomic.add(state, 'count', 1)
+          return state.count
+        })
+      } finally {
+        stop?.()
+      }
     }
-  })
+  } finally {
+    await shared.close(graph)
+  }
 }

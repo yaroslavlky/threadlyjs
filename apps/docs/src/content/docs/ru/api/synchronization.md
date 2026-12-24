@@ -5,9 +5,10 @@ title: 'watch(), mutex(), channel(), barrier()'
 При продаже меняются и `available`, и `sold`. Чтобы всегда видеть согласованную пару значений, читайте и меняйте оба поля под одним `mutex()`. Подписка `watch()` подскажет, когда перечитать данные.
 
 ```ts
-import { mutex, shared, watch } from '@threadlyjs/core'
+import { fixed, mutex, watch } from '@threadlyjs/core'
 
-const stock = shared({ available: 2, sold: 0 })
+const stock = fixed({ available: 'i32', sold: 'i32' })
+stock.available = 2
 const guard = mutex()
 const unsubscribe = watch(stock, (version) => console.log(version))
 try {
@@ -25,7 +26,7 @@ try {
 
 ## watch()
 
-Следит за [общей записью](shared.md), [фиксированной схемой](fixed.md) или [документом JSON](shared-json.md). Обработчик получает номер версии, который может переполниться. Несколько изменений могут дать одно уведомление. Для согласованного чтения нескольких полей используйте блокировку или снимок JSON. Возвращённая функция снимает подписку. При неподдерживаемом дескрипторе вызов выбрасывает `TypeError`.
+Следит за [общим графом](shared.md), [фиксированной схемой](fixed.md) или [документом JSON](shared-json.md). Обработчик получает номер версии, который может переполниться. Несколько изменений могут дать одно уведомление. Для согласованного чтения нескольких полей сделайте снимок графа или JSON-документа. Для фиксированной схемы возьмите ту же блокировку, что и при записи. Возвращённая функция снимает подписку. При неподдерживаемом дескрипторе вызов выбрасывает `TypeError`.
 
 ## mutex()
 
@@ -73,7 +74,7 @@ gate.close()
 
 ```ts
 function watch(
-  state: SharedBrand | FixedBrand | SharedJson<unknown>,
+  state: SharedHandle | FixedBrand | SharedJson<unknown>,
   changed: (version: number) => void,
 ): () => void
 ```

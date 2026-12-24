@@ -28,7 +28,11 @@ export function Matches({ query }: { query: string }) {
 - **Apply actions in order** with `useThreadReducer`. The first dispatch creates an actor with the initial reducer and captures. The mailbox holds up to 64 calls. A failed action rejects and discards its draft. Remount after worker loss. Unmount gives accepted calls 5 seconds to finish.
 - **Show progress** with `useSharedState` for a flat record of scalars or `useSharedValue` for a single `value`. Set initial data and mode at mount. Write fields in the worker callback. React receives frozen snapshots.
 
-The default mode `shared` requires browser isolation and uses a 65,536-byte snapshot limit. `message` requires `BroadcastChannel`. Each task gets a copy, each actor keeps its copy, and the last received change to each field wins on the host. Writes can arrive after the task result. Both modes coalesce UI updates by animation frame.
+The default mode `shared` requires browser isolation and uses a 64 KiB shared arena. Concurrent field access can throw `BusyError`. `message` requires `BroadcastChannel`. Each task gets a copy, each actor keeps its copy, and the last received change to each field wins on the host. Writes can arrive after the task result. Both modes coalesce UI updates by animation frame.
+
+## Render a graph
+
+Use `const snapshot = useSharedSnapshot(state)` from `@threadlyjs/react` with an existing [shared graph](shared.md). Render `snapshot.samples.length` and give workers the live `state`. The hook coalesces updates by animation frame. Keep the graph stable between renders and unmount subscribers before closing the graph. This experimental hook requires browser isolation.
 
 ## API details
 
@@ -82,6 +86,7 @@ function useThreadReducer<State, Action>(
   initial: State,
 ): [State, ThreadDispatch<State, Action>]
 function useSharedState<T extends Fields>(initial: T, options?: SharedStateOptions): Snapshot<T>
+function useSharedSnapshot<T extends object>(graph: SharedHandle<T>): Readonly<T>
 function useSharedValue<T extends Field>(
   initial: T,
   options?: SharedStateOptions,

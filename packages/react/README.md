@@ -50,8 +50,37 @@ const progress = useSharedValue(0, { mode: 'message' })
 const state = useSharedState({ progress: 0, done: false }, { mode: 'shared' })
 ```
 
-- **`shared` (default)** uses `SharedArrayBuffer`. Each assignment publishes a complete [shared JSON document](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/memory#shared-json-snapshots) with a 65,536-byte UTF-8 limit. Two assignments are separate publications. A terminated writer can strand the document lock. Remount after confirming worker loss. Browser pages need cross-origin isolation. Use `threadly({ crossOriginIsolation: true })` for Vite dev and preview, and [configure the deployment server](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin#browser-isolation) separately. Missing isolation raises an error.
+- **`shared` (default)** uses `SharedArrayBuffer`. Each assignment changes one field of a live shared object in a 64 KiB arena. Two assignments are separate publications. Contended worker access can throw `BusyError`. For atomic updates to several fields, use `shared.transaction()` on an explicitly owned object as shown below. Browser pages need cross-origin isolation. Use `threadly({ crossOriginIsolation: true })` for Vite dev and preview, and [configure the deployment server](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/unplugin#browser-isolation) separately. Missing isolation raises an error.
 - **`message`** requires `BroadcastChannel`. Each task gets a copy of the latest fields received by the host at submission. A reducer takes its copy once when its actor starts. Worker reads see local writes. Each assignment sends a field change to the host asynchronously. The last received value for each field wins. Other workers receive no live updates. Do not rely on atomic operations, a global write order or delivery before the task promise resolves. Cancellation cannot recall messages already sent.
+
+## Render nested shared data
+
+Use `useSharedSnapshot(state)` to render a private copy of an existing shared object. Keep its identity stable between renders. Pass the live object into the worker and keep the snapshot for rendering.
+
+```tsx
+import { shared } from '@threadlyjs/core'
+import { useSharedSnapshot, useThread } from '@threadlyjs/react'
+
+const state = shared({ samples: [1], latest: 1 })
+
+function Samples() {
+  const snapshot = useSharedSnapshot(state)
+  const append = useThread(async (target: typeof state, value: number) => {
+    await shared.transaction(target, (draft) => {
+      draft.samples.push(value)
+      draft.latest = value
+    })
+  })
+
+  return (
+    <button onClick={() => append.run(state, snapshot.latest + 1)}>
+      {snapshot.samples.join(', ')}
+    </button>
+  )
+}
+```
+
+This hook requires browser isolation. If a writer holds the lock on the first read, the hook suspends until the next frame. Later reads keep the last snapshot while the lock is busy. Updates are coalesced by animation frame. Unmount subscribers and drain worker calls before the owner calls `await shared.close(state)`.
 
 ## Dispatch in order
 

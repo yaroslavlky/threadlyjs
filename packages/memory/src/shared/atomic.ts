@@ -1,14 +1,22 @@
+import { fixedSlot } from '../fixed/accessors.js'
+import type { FixedBrand } from '../fixed/schema.js'
+import { views } from '../graph/session.js'
+import type { SharedHandle } from '../graph/types.js'
 import { isInt32, markChanged } from '../layout.js'
-import { observedIndex } from './descriptor.js'
-import { records, type FieldName, type SharedBrand } from './shared.js'
 
-type NumericKey<T> = {
-  [K in keyof T]: T[K] extends number ? FieldName<K> : never
-}[keyof T]
+type FieldName<K> = K extends string | number ? `${K}` : never
+
+type NumericTarget = FixedBrand | SharedHandle
+type NumericKey<T> =
+  T extends FixedBrand<infer K>
+    ? FieldName<K>
+    : {
+        [K in keyof T]: T[K] extends number ? FieldName<K> : never
+      }[keyof T]
 
 /**
- * Atomic read-modify-write operations on signed Int32 fields of a shared record.
- * Each operation returns the previous value. Arithmetic wraps at 32 bits.
+ * Atomic read-modify-write operations on shared numbers and fixed i32 fields.
+ * Each operation returns the previous value. Fixed i32 fields wrap at 32 bits. Graph fields use JavaScript Number arithmetic under the graph gate.
  *
  * @example
  * ```ts
@@ -17,33 +25,69 @@ type NumericKey<T> = {
  * ```
  */
 export const atomic = {
-  /** Add a signed Int32 and return the value before the addition. */
-  add<T extends SharedBrand>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
+  /** Add a number and return the value before the addition. */
+  add<T extends NumericTarget>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
     return update('add', state, key, value)
   },
-  /** Subtract a signed Int32 and return the value before the subtraction. */
-  sub<T extends SharedBrand>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
+  /** Subtract a number and return the value before the subtraction. */
+  sub<T extends NumericTarget>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
     return update('sub', state, key, value)
   },
   /** Replace the field atomically and return its previous value. */
-  exchange<T extends SharedBrand>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
+  exchange<T extends NumericTarget>(state: T, key: NumericKey<NoInfer<T>>, value: number): number {
     return update('exchange', state, key, value)
+  },
+  /** Replace the value when it matches expected, returning the previous value. Graphs compare with Object.is. */
+  compareExchange<T extends NumericTarget>(
+    state: T,
+    key: NumericKey<NoInfer<T>>,
+    expected: number,
+    value: number,
+  ): number {
+    return update('compareExchange', state, key, value, expected)
   },
 }
 
-function update<T extends SharedBrand>(
-  operation: 'add' | 'sub' | 'exchange',
-  state: T,
-  key: NumericKey<NoInfer<T>>,
+function update(
+  operation: 'add' | 'sub' | 'exchange' | 'compareExchange',
+  state: NumericTarget,
+  key: string,
   value: number,
+  expected?: number,
 ): number {
-  const record = records.get(state)
-  if (!record) throw new TypeError('Expected a branded shared record')
-  const field = typeof key === 'string' ? record.fields.get(key) : undefined
-  if (field?.tag !== 'i32') throw new TypeError('Expected an Int32 shared field')
-  if (!isInt32(value)) throw new TypeError('Expected a signed Int32 operand')
+  if (typeof key !== 'string') throw new TypeError('Expected a shared field name')
+  const view = views.get(state)
+  if (view) {
+    if (
+      typeof value !== 'number' ||
+      (operation === 'compareExchange' && typeof expected !== 'number')
+    ) {
+      throw new TypeError('Expected a numeric operand')
+    }
+    return view.context.numeric(() => {
+      const previous: unknown = Reflect.get(state, key)
+      if (typeof previous !== 'number') throw new TypeError('Expected a shared number')
+      if (operation === 'compareExchange' && !Object.is(previous, expected)) return previous
+      let next = value
+      if (operation === 'add') next = previous + value
+      if (operation === 'sub') next = previous - value
+      if (!Reflect.set(state, key, next)) throw new TypeError('Expected a writable shared number')
+      return previous
+    })
+  }
 
-  const previous = Atomics[operation](record.words, field.index, value)
-  markChanged(record.words, observedIndex)
+  const fixed = fixedSlot(state, key)
+  if (!fixed) throw new TypeError('Expected a shared number or fixed Int32 field')
+  const { words, index } = fixed
+  if (!isInt32(value) || (operation === 'compareExchange' && !isInt32(expected))) {
+    throw new TypeError('Expected a signed Int32 operand')
+  }
+  const previous =
+    operation === 'compareExchange'
+      ? Atomics.compareExchange(words, index, expected!, value)
+      : Atomics[operation](words, index, value)
+  if (operation !== 'compareExchange' || previous === expected) {
+    markChanged(words)
+  }
   return previous
 }

@@ -1,5 +1,6 @@
+import { shared } from '@threadlyjs/core'
 import { renderToString } from 'react-dom/server'
-import { useSharedState, useSharedValue, useThread } from '@threadlyjs/react'
+import { useSharedSnapshot, useSharedState, useSharedValue, useThread } from '@threadlyjs/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 afterEach(() => {
@@ -47,4 +48,21 @@ test('explicit message mode renders without any shared memory', () => {
   }
 
   expect(renderToString(<App />)).toBe('<span>42</span>')
+})
+
+test('rendering nested data preserves aliases without exposing writable shared nodes', async () => {
+  const part = { label: 'ready' }
+  const state = shared({ items: [part], selected: part })
+  function App() {
+    const snapshot = useSharedSnapshot(state)
+    expect(snapshot.items[0]).toBe(snapshot.selected)
+    expect(snapshot.selected).not.toBe(state.selected)
+    return <span>{snapshot.selected.label}</span>
+  }
+
+  try {
+    expect(renderToString(<App />)).toBe('<span>ready</span>')
+  } finally {
+    await shared.close(state)
+  }
 })

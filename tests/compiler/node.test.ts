@@ -152,3 +152,14 @@ test('Node workers preserve helper alias identity, captures, recursion and calle
     await rm(root, { recursive: true, force: true })
   }
 }, 20000)
+
+test('a compiled graph capture returns an aliased child to its owner', async () => {
+  const { stdout } = await node(process.execPath, [
+    '--import',
+    loader,
+    resolve('examples/node/graph.threadly.ts'),
+  ])
+  expect(stdout.trim()).toBe(
+    'true {"count":1,"name":"Threadly","progress":0.75,"items":[1,2,3,4],"metadata":{"status":"completed"}}',
+  )
+})

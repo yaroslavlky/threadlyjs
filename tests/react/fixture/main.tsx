@@ -1,18 +1,31 @@
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  useSharedSnapshot,
   useSharedState,
   useSharedValue,
   useThread,
   useThreadMemo,
   useThreadReducer,
 } from '@threadlyjs/react'
-import { taskSignal } from '@threadlyjs/core'
+import { taskSignal, shared } from '@threadlyjs/core'
 import { applyAction } from './reduce.js'
 
 function checkedDouble(input: number) {
   if (input < 0) throw new Error('Invalid input')
   return input * 2
+}
+
+function GraphExample() {
+  const [graph] = useState(() => shared({ history: [1] }))
+  const snapshot = useSharedSnapshot(graph)
+  const append = useThread((state: typeof graph) => state.history.push(2))
+  return (
+    <>
+      <button onClick={() => append.run(graph)}>Append</button>
+      <output id="graph">{snapshot.history.join(',')}</output>
+    </>
+  )
 }
 
 function App() {
@@ -66,6 +79,7 @@ function App() {
 
   return (
     <>
+      {mode === 'shared' && <GraphExample />}
       <button onClick={() => setQuery('slow')}>Slow</button>
       <button onClick={() => setQuery('latest')}>Latest</button>
       <button onClick={() => task.run(21)}>Run</button>

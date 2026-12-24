@@ -1,4 +1,4 @@
-import { actor, atomic, capabilities, shared, shutdown, thread } from '@threadlyjs/core'
+import { actor, atomic, capabilities, fixed, shared, shutdown, thread } from '@threadlyjs/core'
 
 const add = thread((a: number, b: number) => a + b)
 const fib = thread(function fibonacci(n: number): number {
@@ -16,9 +16,10 @@ const counter = await actor(
 )
 try {
   let progress = 'isolation required'
+  let history: number[] | undefined
   let players: string[] | undefined
   if (capabilities().sharedMemory) {
-    const state = shared({ count: 0 })
+    const state = fixed({ count: 'i32' })
     const world = shared.json<{ players: string[] }>({ players: [] })
     const join = thread((name: string) => {
       world.update((draft) => {
@@ -29,6 +30,19 @@ try {
     await Promise.all([join('Alex'), join('Sam')])
     players = world.read().players.sort()
     progress = String(state.count)
+
+    const game = shared({ history: [0] }, { capacity: 4096 })
+    try {
+      const record = thread((total: number) => {
+        game.history.push(total)
+        return game.history
+      })
+      const updated = await record(state.count)
+      if (updated !== game.history) throw new Error('Unexpected shared history')
+      history = shared.snapshot(updated)
+    } finally {
+      await shared.close(game)
+    }
   }
   const next = await counter.next()
   document.querySelector('output')!.textContent = JSON.stringify({
@@ -36,6 +50,7 @@ try {
     sequence,
     progress,
     players,
+    history,
     next,
   })
 } finally {

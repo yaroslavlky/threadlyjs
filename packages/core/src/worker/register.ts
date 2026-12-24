@@ -1,7 +1,9 @@
+import { resultFrame } from './frames.js'
+import { GraphScope } from '@threadlyjs/memory'
 import { serve } from '@threadlyjs/scheduler'
-import { parentTransport } from '@threadlyjs/runtime'
+import { capabilities, parentTransport } from '@threadlyjs/runtime'
 import { actorHandler, type ActorFactory, type Constructor } from '../actors/handler.js'
-import { decodeCall, packResult } from './codec.js'
+import { graphCodec, decodeCall, packResult, packBatchResults } from './codec.js'
 import type { Callable } from '../tasks/entry.js'
 
 let currentSignal: AbortSignal | undefined
@@ -31,11 +33,13 @@ export function taskSignal(): AbortSignal {
 
 type Factory = (...captures: never[]) => Callable
 
-async function invoke(factory: Factory, input: unknown) {
-  const { values, captures, args } = decodeCall(input)
+async function invoke(factory: Factory, input: unknown, graphs?: GraphScope) {
+  const { values, captures, args } = graphs
+    ? await graphs.decode(() => decodeCall(input), currentSignal)
+    : decodeCall(input)
   const handler = Reflect.apply(factory, undefined, captures)
   const result = await Reflect.apply(handler, undefined, args)
-  return packResult(result, values)
+  return { result, inputs: values }
 }
 
 /**
@@ -54,6 +58,11 @@ export function expose(tasks: Record<string, Factory>, actors: Record<string, Ac
     }
 
     handlers[key] = async (input, signal, transfer) => {
+      // Only a graph-bearing message needs participant state and asynchronous pin acquisition.
+      const graphs =
+        input && typeof input === 'object' && 'codec' in input && input.codec === graphCodec
+          ? new GraphScope(true, capabilities().blocking)
+          : undefined
       currentSignal = signal
       currentTransfers = transfer
       try {
@@ -61,12 +70,14 @@ export function expose(tasks: Record<string, Factory>, actors: Record<string, Ac
           const results = []
           for (const call of input.batch) {
             signal.throwIfAborted()
-            results.push(await invoke(factory, call))
+            results.push(await invoke(factory, call, graphs))
           }
-          return results
+          return packBatchResults(results)
         }
-        return await invoke(factory, input)
+        const { result, inputs } = await invoke(factory, input, graphs)
+        return packResult(result, inputs)
       } finally {
+        graphs?.release()
         currentSignal = undefined
         currentTransfers = undefined
       }
@@ -78,7 +89,7 @@ export function expose(tasks: Record<string, Factory>, actors: Record<string, Ac
     handlers['actor:' + key] = actorHandler(factory)
   }
 
-  return serve(parentTransport(), handlers)
+  return serve(parentTransport(), handlers, { frameAdapter: resultFrame, codec: graphCodec })
 }
 
 /**

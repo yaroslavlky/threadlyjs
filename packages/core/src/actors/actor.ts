@@ -1,6 +1,7 @@
+import { GraphScope } from '@threadlyjs/memory'
 import { Connection } from '@threadlyjs/scheduler'
-import { createTransport, type WorkerSource } from '@threadlyjs/runtime'
-import { pack, unpackResult } from '../worker/codec.js'
+import { cloneMessage, createTransport, type WorkerSource } from '@threadlyjs/runtime'
+import { requiredCodec, pack, unpackResult, visitGraphs } from '../worker/codec.js'
 import type { Callable, Entry } from '../tasks/entry.js'
 import { reserved, type Constructor } from './handler.js'
 
@@ -74,22 +75,59 @@ export async function bindActor(
   captures: unknown[],
   ...args: unknown[]
 ) {
-  // Clone the whole graph once so a capture and a constructor argument can be aliases.
-  const request = structuredClone({
-    count: captures.length,
-    values: pack([...captures, ...args]),
+  // The actor can retain constructor and method arguments through disposal.
+  const graphs = new GraphScope()
+  const values = pack([...captures, ...args])
+  let dispatched = false
+  let workerError: Error | undefined
+  let request
+  let port: ReturnType<typeof createTransport>
+  try {
+    visitGraphs(values, graphs.reserve)
+    request = cloneMessage({ count: captures.length, values })
+    port = createTransport(source)
+  } catch (error) {
+    graphs.release('cancelled')
+    throw error
+  }
+
+  const connection = new Connection(port, (error) => {
+    workerError = error
+    void close(error).catch(() => {
+      /* dispose() observes the termination failure. */
+    })
   })
 
-  let workerError: Error | undefined
-  const connection = new Connection(createTransport(source), (error) => {
-    workerError = error
-  })
+  async function close(reason?: Error) {
+    try {
+      await connection.close(reason)
+      const exit = port.joinsOnTerminate ? 'terminated' : 'lost'
+      graphs.release(dispatched ? exit : 'cancelled')
+    } catch (error) {
+      graphs.release('lost')
+      throw error
+    }
+  }
   const registryKey = 'actor:' + key
   let methods: Set<string>
   try {
-    methods = parseActorMethods(await connection.run(registryKey, request))
+    methods = parseActorMethods(
+      await connection.run(
+        registryKey,
+        request,
+        [],
+        false,
+        {
+          dispatched() {
+            dispatched = true
+          },
+          settled() {},
+        },
+        requiredCodec(values),
+      ),
+    )
   } catch (error) {
-    await connection.close()
+    await close()
     throw error
   }
 
@@ -100,10 +138,24 @@ export async function bindActor(
   function dispose() {
     if (!closing) {
       const deadline = setTimeout(
-        () => void connection.close(new Error('Actor shutdown timed out')),
+        () =>
+          void close(new Error('Actor shutdown timed out')).catch(() => {
+            // The same shutdown is awaited by the mailbox drain below.
+          }),
         shutdownTimeoutMs,
       )
-      closing = mailboxTail.then(() => connection.close()).finally(() => clearTimeout(deadline))
+      closing = mailboxTail
+        .then(async () => {
+          try {
+            if (graphs.hasParticipants && !workerError) {
+              await connection.run(registryKey, { revokeGraphs: true })
+              graphs.release('settled')
+            }
+          } finally {
+            await close()
+          }
+        })
+        .finally(() => clearTimeout(deadline))
     }
     return closing
   }
@@ -114,16 +166,23 @@ export async function bindActor(
     if (pendingCalls >= mailboxLimit) throw new Error('Actor mailbox is full')
 
     const input = pack(values)
-    const args = structuredClone(input)
+    connection.requireCodec(requiredCodec(input))
+    const args = graphs.admit((reserve) => {
+      visitGraphs(input, reserve)
+      return cloneMessage(input)
+    })
 
     pendingCalls++
-    const call = mailboxTail.then(() => connection.run(registryKey, { method, args }))
+    const call = mailboxTail.then(async () => {
+      const result = await connection.run(registryKey, { method, args })
+      return graphs.decode(() => unpackResult(result, input))
+    })
     const release = () => {
       pendingCalls--
     }
     mailboxTail = call.then(release, release)
 
-    return unpackResult(await call, input)
+    return call
   }
 
   return new Proxy(Object.freeze(Object.create(null) as object), {

@@ -23,7 +23,7 @@ For standalone scripts, use the [Node.js loader](../integrations/node.md) or [re
 
 Check `workers.stats()` for `active` and `queued` across the whole [pool](../api/pool.md). `Promise.all(items.map(run))` submits the entire list before the first result arrives. Use [parallel()](../api/parallel.md) with a limit that leaves room for other callers. A larger queue also keeps more input snapshots in memory.
 
-## The browser cannot create a shared record
+## The browser cannot allocate shared memory
 
 In the page console, check that `crossOriginIsolated` is `true` and `typeof SharedArrayBuffer` is `"function"`. If either check fails, inspect the [page headers](../getting-started/requirements.md). Set them on the production server or CDN too. The Vite dev server only controls local responses.
 

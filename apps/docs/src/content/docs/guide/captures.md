@@ -30,6 +30,8 @@ The compiler follows `sum` to `term` and snapshots `step` when you call `thread(
 
 For a helper imported from another module, use `thread(x => imported(x))`. The imported module initializes separately in each worker. Keep page setup and other host-only code out of that module.
 
+A `const state = shared(...)` capture gives each call a live [graph](../api/shared.md). For related writes, use `shared.transaction(state, edit)`. Keep the root open until the calls have finished.
+
 ## Fix a mutable capture
 
 A worker cannot follow later changes to a local `let`. The compiler points to the unsupported capture, even inside a helper.

@@ -1,6 +1,6 @@
 {
   "name": "@threadlyjs/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Run JavaScript and TypeScript tasks in worker pools with explicit shared memory",
   "license": "MIT",
   "author": "Yaroslav",

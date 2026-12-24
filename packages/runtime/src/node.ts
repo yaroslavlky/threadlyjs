@@ -1,5 +1,12 @@
 import { availableParallelism } from 'node:os'
-import { isMainThread, parentPort, Worker } from 'node:worker_threads'
+import process from 'node:process'
+import {
+  isMainThread,
+  parentPort,
+  Worker,
+  MessageChannel,
+  receiveMessageOnPort,
+} from 'node:worker_threads'
 import type { Transport } from '@threadlyjs/scheduler'
 import type { Capabilities, WorkerSource } from './types.js'
 
@@ -29,6 +36,7 @@ export function createTransport(source: WorkerSource): Transport {
   }
   const worker = new Worker(source)
   let terminated = false
+  let termination: Promise<void> | undefined
   let workerFailure: Error | undefined
   const listeners = new Set<() => void>()
   const failureHandlers = new Set<(error: unknown) => void>()
@@ -48,6 +56,8 @@ export function createTransport(source: WorkerSource): Transport {
   })
 
   return {
+    // Bun uses this adapter too, but its compatibility API does not establish a join.
+    ...(!process.versions.bun && { joinsOnTerminate: true }),
     post(message, transfer) {
       if (terminated) throw new Error('Cannot post to a terminated worker')
       worker.postMessage(message, transfer)
@@ -70,11 +80,12 @@ export function createTransport(source: WorkerSource): Transport {
       listeners.add(unsubscribe)
       return unsubscribe
     },
-    async terminate() {
-      if (terminated) return
-      terminated = true
-      for (const unsubscribe of [...listeners]) unsubscribe()
-      await worker.terminate()
+    terminate() {
+      return (termination ??= (async () => {
+        terminated = true
+        for (const unsubscribe of [...listeners]) unsubscribe()
+        await worker.terminate()
+      })())
     },
   }
 }
@@ -129,4 +140,26 @@ export function capabilities(): Capabilities {
 /** Browser worker services are unavailable on the Node transport. @experimental */
 export function registerWorkerService(): never {
   throw new Error('Worker services require a browser host')
+}
+
+// Bun 1.3.11 clones a SAB into a private ArrayBuffer in structuredClone,
+// even though its worker and MessageChannel transports preserve sharing.
+const needsPortClone =
+  !!process.versions.bun &&
+  typeof SharedArrayBuffer !== 'undefined' &&
+  !(structuredClone(new SharedArrayBuffer(1)) instanceof SharedArrayBuffer)
+
+/** Take a synchronous submission snapshot with the same SAB semantics as postMessage. */
+export function cloneMessage<T>(value: T, transfer: ArrayBuffer[] = []): T {
+  if (!needsPortClone) return structuredClone(value, { transfer })
+  const { port1, port2 } = new MessageChannel()
+  try {
+    port1.postMessage(value, transfer)
+    const received = receiveMessageOnPort(port2)
+    if (!received) throw new Error('Failed to take a synchronous message snapshot')
+    return received.message as T
+  } finally {
+    port1.close()
+    port2.close()
+  }
 }

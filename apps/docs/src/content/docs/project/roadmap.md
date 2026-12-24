@@ -3,7 +3,9 @@ title: Roadmap
 description: Experimental APIs, open questions about shared storage and plans for a stable release.
 ---
 
-Threadly `0.3.0` adds page events to ordinary tasks, classic browser sessions and support for local helper functions. Upgrade all installed `@threadlyjs` packages together.
+Threadly `0.4.0` changes [shared()](../api/shared.md) to support nested data, cycles and transactions. Pass shared nodes inside arguments and results, including maps and sets. Use `useSharedSnapshot()` to render a graph in React.
+
+**Upgrading from 0.3.** Update all `@threadlyjs` packages and rebuild your workers together. A shared counter now uses JavaScript numbers and can encounter `BusyError`. Choose [fixed()](../api/fixed.md) with an `i32` field for native Int32 arithmetic. Close graph roots after the final task or actor releases them.
 
 ## Compiler
 
@@ -29,18 +31,18 @@ Actors use dedicated workers and serialized mailboxes. Fixed schemas extend reco
 
 ## Research and release gates
 
-The heap experiment exposed a lifetime problem. Queued work can outlive a referenced block. Generation checks detect stale access but cannot retain the data. A public dynamic heap needs a solution for queued ownership, reclamation and worker loss.
+Experimental [shared graphs](../api/shared.md) support cycles, nested mutation and transactions. Validate contention, collection and recovery under sustained load before relying on them in production. Compare [shared binary buffers](../api/pool.md) against native messaging before enabling them by default.
 
 **Before `1.0.0`**, test upgrades in consuming applications. Check that the public declarations still match the generated modules and that the caller and worker agree on batching, pipelining and result transfers.
 
 ## Contract to validate before stabilization
 
-| Area                           | Expected behavior                                                                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Tasks](../api/thread.md)      | Keep the call signature and return one promise per call. Snapshot arguments on submission and ordinary captures at binding.                 |
-| [Pools](../api/pool.md)        | Reject overflow before taking buffers. Cancellation cannot return a transfer after admission. Never replay a dispatched call after a crash. |
-| [Shutdown](../api/shutdown.md) | The default pool, explicit pools and actors have independent lifetimes.                                                                     |
-| [Memory](../guide/data.md)     | Preserve the distinct visibility rules for copies, transfers and shared storage.                                                            |
+| Area                           | Expected behavior                                                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [Tasks](../api/thread.md)      | Keep the call signature and return one promise per call. Snapshot arguments on submission and ordinary captures at binding.        |
+| [Pools](../api/pool.md)        | Reject overflow before taking buffers. Cancellation cannot return a detached buffer. Never replay a dispatched call after a crash. |
+| [Shutdown](../api/shutdown.md) | The default pool, explicit pools and actors have independent lifetimes.                                                            |
+| [Memory](../guide/data.md)     | Preserve the distinct visibility rules for copies, transfers and shared storage.                                                   |
 
 Check these contracts when upgrading. Experimental APIs can still change. Pipelining remains off by default.
 

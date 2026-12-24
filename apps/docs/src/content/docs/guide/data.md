@@ -5,13 +5,14 @@ description: Choose between copying a value, transferring a buffer and sharing u
 
 Start with an ordinary argument. The worker gets a private copy. If the data is large or changes often, decide who needs it after submission.
 
-| Who needs the data?                | How to send it                                                                         |
-| ---------------------------------- | -------------------------------------------------------------------------------------- |
-| Both sides need independent copies | Pass ordinary strings, arrays or records.                                              |
-| Only the worker needs the bytes    | Use `task.run([bytes], { transfer: [bytes.buffer] })`.                                 |
-| Several workers update a counter   | Pass [shared()](../api/shared.md) and increment with [atomic.add()](../api/atomic.md). |
-| Readers need a consistent document | Use [shared.json()](../api/shared-json.md). Each `read()` returns a private snapshot.  |
-| One worker owns a mutable index    | Send commands to an [actor](../api/actor.md).                                          |
+| Who needs the data?                | How to send it                                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Both sides need independent copies | Pass ordinary strings, arrays or records.                                                            |
+| Only the worker needs the bytes    | Use `task.run([bytes], { transfer: [bytes.buffer] })`.                                               |
+| Workers edit nested data           | Pass [shared()](../api/shared.md). Use `shared.transaction()` to update related fields together.     |
+| Several workers update a counter   | Pass [fixed({ count: 'i32' })](../api/fixed.md) and increment with [atomic.add()](../api/atomic.md). |
+| Readers need a consistent document | Use [shared.json()](../api/shared-json.md). Each `read()` returns a private snapshot.                |
+| One worker owns a mutable index    | Send commands to an [actor](../api/actor.md).                                                        |
 
 ## Move a buffer once
 
@@ -27,7 +28,9 @@ The [order filter](../integrations/vite.md) generates data inside the worker. Ea
 
 Functions, DOM nodes and promises cannot be cloned. Pass plain data. If a task needs a live page value, see [DOM access](../integrations/browser.md).
 
-Pass `shared()`, `fixed()` and `mutex()` handles as direct arguments. Use `run(state)`. Nesting a handle in `run({ state })` raises `TypeError: Pass shared handles as direct arguments`. Browsers need [isolation headers](../getting-started/requirements.md) for shared memory. When several fields must agree, use the same [lock](../api/synchronization.md#mutex) for reads and writes.
+Use `run({ state, query })` to send a shared handle alongside a private query. Plain objects, arrays, maps and sets can contain handles in arguments and results. The container is copied. Only the handles refer to the same live state. Avoid getters and custom classes in these mixed messages. Deploy matching host and worker builds together. Browsers need [isolation headers](../getting-started/requirements.md).
+
+When a transfer list accompanies a nested handle or [shared graph](../api/shared.md), buffers detach at dispatch to a compatible worker. Leave them untouched while queued. Ordinary transfers still detach at submission.
 
 ## Transfer a result buffer
 

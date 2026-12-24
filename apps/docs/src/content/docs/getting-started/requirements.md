@@ -42,4 +42,4 @@ The repository exercises [Node.js 24](../integrations/node.md), Chrome stable, F
 
 ## Core and experimental APIs
 
-Start with tasks, pools, shared Int32 records and JSON snapshots. [Actors](../api/actor.md), [fixed layouts](../api/fixed.md), [channels and barriers](../api/synchronization.md), [React hooks](../api/react.md) and [browser integration](../integrations/browser.md) are experimental. See the [roadmap](../project/roadmap.md) for their status.
+Start with tasks and pools. For live nested data, see [shared()](../api/shared.md). For private JSON snapshots, see [shared.json()](../api/shared-json.md). [Actors](../api/actor.md), [fixed layouts](../api/fixed.md), [channels and barriers](../api/synchronization.md), [React hooks](../api/react.md) and [browser integration](../integrations/browser.md) are experimental. See the [roadmap](../project/roadmap.md) for their status.

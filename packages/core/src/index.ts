@@ -18,6 +18,10 @@ export {
   type Mutex,
   type Shared,
   type SharedJson,
+  type SharedRoot,
+  type SharedHandle,
+  type SharedOptions,
+  type TransactionOptions,
 } from '@threadlyjs/memory'
 
 export { actor, bindActor, type Remote } from './actors/actor.js'

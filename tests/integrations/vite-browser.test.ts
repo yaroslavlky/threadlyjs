@@ -57,6 +57,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
                 sequence: [55, 89, 144],
                 progress: isolated ? '2' : 'isolation required',
                 players: isolated ? ['Alex', 'Sam'] : undefined,
+                history: isolated ? [0, 2] : undefined,
                 next: 1,
               }),
             )

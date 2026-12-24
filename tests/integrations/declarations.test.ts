@@ -43,6 +43,10 @@ const experimental = [
   'fixed',
   'Fixed',
   'FixedSchema',
+  'SharedHandle',
+  'SharedRoot',
+  'SharedOptions',
+  'TransactionOptions',
 ]
 const compilerBindings = ['bindTask', 'bindActor', 'expose']
 

@@ -40,7 +40,8 @@ function isSharedFactory(callee: NodePath): boolean {
   if (
     !callee.isMemberExpression() ||
     callee.node.computed ||
-    !t.isIdentifier(callee.node.property, { name: 'json' })
+    !t.isIdentifier(callee.node.property) ||
+    callee.node.property.name !== 'json'
   ) {
     return false
   }

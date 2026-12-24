@@ -40,7 +40,7 @@ Pass a [thread()](thread.md) task or an [entry()](entry.md) reference to `worker
 - `isolation: 'dedicated'` starts a fresh worker for one `run` or an entire `batch`. The pool retires it after the job. The worker counts toward the pool size and skips pipelining. By default the pool reuses workers.
 - `timeoutMs` sets a deadline from submission, including the snapshot and queue time. By default there is no deadline.
 - `signal` accepts an `AbortSignal`. A running task can read [taskSignal()](task-signal.md) to cooperate with cancellation.
-- `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled.
+- `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled. With a graph or nested shared handle, detachment waits for dispatch to a compatible worker.
 
 ## Diagnostics
 
@@ -61,6 +61,8 @@ Repeated calls return the original promise. An invalid initial timeout throws `R
 
 ## Pool options
 
+Experimental `pool({ sharedFrames: true })` allows compatible peers to reuse shared buffers for a single `ArrayBuffer` or full `Uint8Array` argument without captures, or for a binary reply. The current size range is 16 KiB to 1 MiB. The receiver gets a private copy. Other payloads and runtimes without shared memory keep native messaging. Explicit transfers take priority. This option is off by default. Measure it with your own payload sizes.
+
 | Option             | Default                                    | Effect                                                                  |
 | ------------------ | ------------------------------------------ | ----------------------------------------------------------------------- |
 | `size`             | Host parallelism minus one, clamped to 1–4 | Maximum workers. Set an integer from 1 to 1,024.                        |
@@ -68,6 +70,7 @@ Repeated calls return the original promise. An invalid initial timeout throws `R
 | `idleMs`           | 1,000 ms                                   | Time an idle worker can stay alive for reuse.                           |
 | `startupTimeoutMs` | 10,000 ms                                  | Maximum time for each worker to announce its registry.                  |
 | `pipeline`         | `false`                                    | Allow one additional posted call per busy worker.                       |
+| `sharedFrames`     | `false`                                    | Experimental shared buffers for private binary values.                  |
 
 With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If all three are outstanding, the fourth rejects with `ThreadlyError: Worker queue is full`. For long lists, bound submissions with [parallel()](parallel.md).
 
@@ -85,7 +88,7 @@ With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If al
 
 ## Errors
 
-A non-boolean `pipeline` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `startupTimeoutMs` and `timeoutMs` for a task are integers from 1 to 2³¹ − 1 ms. The startup limit does not extend task deadlines.
+A non-boolean `pipeline` or `sharedFrames` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `startupTimeoutMs` and `timeoutMs` for a task are integers from 1 to 2³¹ − 1 ms. The startup limit does not extend task deadlines.
 
 An abort rejects with its reason. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. A task exception comes back as an `Error` with its original name and message. [Cancellation](../guide/cancellation.md) cannot return a transferred buffer.
 
@@ -136,6 +139,7 @@ interface PoolOptions {
   idleMs?: number
   startupTimeoutMs?: number
   pipeline?: boolean
+  sharedFrames?: boolean
 }
 
 interface RunOptions {

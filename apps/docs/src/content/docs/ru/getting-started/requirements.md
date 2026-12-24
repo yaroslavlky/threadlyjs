@@ -42,4 +42,4 @@ console.table({
 
 ## Основные и экспериментальные API
 
-Начните с задач, пулов, общих записей Int32 и снимков JSON. [Акторы](../api/actor.md), [фиксированные структуры](../api/fixed.md), [каналы и барьеры](../api/synchronization.md), [хуки React](../api/react.md) и [интеграция с браузером](../integrations/browser.md) экспериментальные. Их статус можно узнать в [планах проекта](../project/roadmap.md).
+Начните с задач и пулов. Для работы с общими вложенными данными используйте [shared()](../api/shared.md), для отдельных снимков JSON — [shared.json()](../api/shared-json.md). [Акторы](../api/actor.md), [фиксированные структуры](../api/fixed.md), [каналы и барьеры](../api/synchronization.md), [хуки React](../api/react.md) и [интеграция с браузером](../integrations/browser.md) экспериментальные. Их статус можно узнать в [планах проекта](../project/roadmap.md).

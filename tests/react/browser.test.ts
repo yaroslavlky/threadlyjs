@@ -44,6 +44,11 @@ test.each(['shared', 'message'])(
       )
       expect(await page.evaluate(() => crossOriginIsolated)).toBe(isolated)
       await check('search', 'FIRST/false')
+      if (isolated) {
+        await check('graph', '1')
+        await click('Append')
+        await check('graph', '1,2')
+      }
       await click('Slow')
       await check('shared', '1/false/true')
       await check('search', 'FIRST/true')

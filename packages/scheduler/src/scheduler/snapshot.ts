@@ -81,14 +81,19 @@ export function canPostDirectly(input: unknown) {
   return inspect(input, new Set())
 }
 
-export function snapshot(input: unknown, transfer: ArrayBuffer[]) {
+export function snapshot(
+  input: unknown,
+  transfer: ArrayBuffer[],
+  clone: <T>(value: T, transfer?: ArrayBuffer[]) => T = (value, buffers = []) =>
+    structuredClone(value, { transfer: buffers }),
+) {
   if (transfer.length) {
     validateTransfer(input, transfer)
-    return structuredClone({ input, transfer }, { transfer })
+    return clone({ input, transfer }, transfer)
   }
 
   // Only private copies can be moved implicitly. The caller retains every original.
-  const copy = structuredClone(input)
+  const copy = clone(input)
   const owned: ArrayBuffer[] = []
   inspect(copy, new Set(), owned)
   return { input: copy, transfer: owned }
