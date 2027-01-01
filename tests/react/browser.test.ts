@@ -1,12 +1,16 @@
 import { resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit, type Browser } from 'playwright'
 import threadly from '@threadlyjs/unplugin/vite'
 import { createServer } from 'vite'
 import { expect, test } from 'vitest'
 
-test.each(['shared', 'message'])(
-  'React %s state updates in workers and cleans up on Strict Mode unmount',
-  async (mode) => {
+const cases = (['chrome', 'firefox', 'webkit'] as const).flatMap((engine) =>
+  (['shared', 'message'] as const).map((mode) => ({ engine, mode })),
+)
+
+test.each(cases)(
+  'React $mode updates in $engine suppress stale results and clean up on Strict Mode unmount',
+  async ({ engine, mode }) => {
     const isolated = mode === 'shared'
     const server = await createServer({
       root: resolve('tests/react/fixture'),
@@ -21,8 +25,11 @@ test.each(['shared', 'message'])(
         },
       },
     })
-    const browser = await chromium.launch({ channel: 'chrome' })
+    let browser: Browser | undefined
     try {
+      browser = await { chrome: chromium, firefox, webkit }[engine].launch(
+        engine === 'chrome' ? { channel: 'chrome' } : {},
+      )
       await server.listen()
       const page = await browser.newPage()
       const errors: string[] = []
@@ -43,7 +50,7 @@ test.each(['shared', 'message'])(
         isolated ? 'require-corp' : undefined,
       )
       expect(await page.evaluate(() => crossOriginIsolated)).toBe(isolated)
-      await check('search', 'FIRST/false')
+      await check('search', 'FIRST/false/undefined')
       if (isolated) {
         await check('graph', '1')
         await click('Append')
@@ -51,10 +58,18 @@ test.each(['shared', 'message'])(
       }
       await click('Slow')
       await check('shared', '1/false/true')
-      await check('search', 'FIRST/true')
+      await check('search', 'FIRST/true/undefined')
+      await page.locator('#search').evaluate((output) => {
+        new MutationObserver(() => {
+          if (/SLOW|AbortError/.test(output.textContent ?? '')) {
+            output.setAttribute('data-stale', 'true')
+          }
+        }).observe(output, { childList: true, characterData: true, subtree: true })
+      })
       await click('Latest')
       await check('aborted', 'true')
-      await check('search', 'LATEST/false')
+      await check('search', 'LATEST/false/undefined')
+      expect(await page.locator('#search').getAttribute('data-stale')).toBeNull()
 
       await click('Run')
       await check('task', '42/false/undefined')
@@ -72,8 +87,7 @@ test.each(['shared', 'message'])(
       await expect.poll(() => page.workers().length).toBe(0)
       expect(errors).toEqual([])
     } finally {
-      await browser.close()
-      await server.close()
+      await Promise.all([browser?.close(), server.close()])
     }
   },
   30000,

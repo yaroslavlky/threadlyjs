@@ -20,6 +20,8 @@ npm install -D @threadlyjs/unplugin
 Install matching versions of `@threadlyjs/core`, `@threadlyjs/browser` and your Threadly build
 adapter. Enable `dom` once for the browser build. With Vite, the isolation option sets headers on
 the development and preview servers. Configure COOP and COEP separately on the deployed site.
+Without isolation, ordinary tasks still run, but invoking an automatic DOM task rejects rather
+than falling back to page access.
 
 ```ts
 // vite.config.ts

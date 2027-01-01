@@ -1,5 +1,5 @@
 import { createDomBridge, getDom, type DomHandle } from '@threadlyjs/browser'
-import { actor, parallel, pool, shutdown, thread } from '@threadlyjs/core'
+import { actor, parallel, pool, shutdown, taskSignal, thread } from '@threadlyjs/core'
 import { hasDomGlobals, readRetained, recordUpdate, remember } from './retained.js'
 
 const title = thread((handle: DomHandle) => getDom(handle).document.title)
@@ -67,9 +67,20 @@ const workerAPIs = thread(async () => {
   }
 })
 
-const save = thread(() => remember(document))
+const save = thread(async (started?: Int32Array<SharedArrayBuffer>) => {
+  remember(document)
+  if (!started) return
+
+  const signal = taskSignal()
+  await new Promise<void>((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true })
+    Atomics.store(started, 0, 1)
+    Atomics.notify(started, 0)
+  })
+})
 const previous = thread(() => readRetained())
 const clean = thread(() => hasDomGlobals())
+const double = thread((value: number) => value * 2)
 
 async function failure(call: () => Promise<unknown>) {
   try {
@@ -78,6 +89,17 @@ async function failure(call: () => Promise<unknown>) {
   } catch (error) {
     if (!(error instanceof Error)) throw error
     return error.message
+  }
+}
+
+async function exerciseWithoutIsolation() {
+  try {
+    return {
+      blocked: await failure(() => inspect('blocked: ')),
+      ordinary: await double(21),
+    }
+  } finally {
+    await shutdown()
   }
 }
 
@@ -122,6 +144,19 @@ async function exercise() {
       const expired = await failure(() => workers.run(previous, []))
       const leaked = await workers.run(clean, [])
 
+      const started = new Int32Array(new SharedArrayBuffer(4))
+      const abort = new AbortController()
+      const cancelled = failure(() => workers.run(save, [started], { signal: abort.signal }))
+      try {
+        if ((await Atomics.waitAsync(started, 0, 0, 5000).value) === 'timed-out') {
+          throw new Error('DOM worker did not start')
+        }
+      } finally {
+        abort.abort(new Error('Cancelled DOM task'))
+      }
+      const cancellation = await cancelled
+      const expiredAfterAbort = await failure(() => workers.run(previous, []))
+
       const denied = await failure(() => workers.run(update, [reader.handle, 'Forbidden']))
 
       writer.dispose()
@@ -137,7 +172,16 @@ async function exercise() {
         apis: await workerAPIs(),
         isolated,
         fresh,
-        automatic: { direct, concurrent, live, blocked, expired, leaked },
+        automatic: {
+          direct,
+          concurrent,
+          live,
+          blocked,
+          expired,
+          leaked,
+          cancellation,
+          expiredAfterAbort,
+        },
         initial,
         titles,
         path,
@@ -158,4 +202,5 @@ async function exercise() {
   }
 }
 
-document.querySelector('output')!.textContent = JSON.stringify(await exercise())
+const result = crossOriginIsolated ? await exercise() : await exerciseWithoutIsolation()
+document.querySelector('output')!.textContent = JSON.stringify(result)

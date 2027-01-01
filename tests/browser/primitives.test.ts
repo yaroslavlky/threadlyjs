@@ -6,7 +6,7 @@ import { build, preview } from 'vite'
 import { expect, test } from 'vitest'
 
 test.each(['chrome', 'firefox', 'webkit'] as const)(
-  'automatic and explicit DOM access preserve permissions and lifetimes in %s',
+  'automatic and explicit DOM access preserve permissions and lifetimes under CSP in %s',
   async (engine) => {
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
     const chrome = executablePath ? { executablePath } : { channel: 'chrome' }
@@ -15,6 +15,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
     )
 
     const outDir = await mkdtemp(join(tmpdir(), 'threadly-primitives-'))
+    const policy = "default-src 'self'; worker-src 'self'"
     const config = {
       configFile: resolve('examples/browser/vite.config.ts'),
       logLevel: 'silent' as const,
@@ -38,7 +39,7 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         preview: {
           host: '127.0.0.1',
           port: 0,
-          headers: { 'Content-Security-Policy': "default-src 'self'; worker-src 'self'" },
+          headers: { 'Content-Security-Policy': policy },
         },
       })
 
@@ -46,8 +47,11 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
         const page = await browser.newPage()
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
+        const url = server.resolvedUrls!.local[0] + 'tests/browser/primitives.html'
 
-        await page.goto(server.resolvedUrls!.local[0] + 'tests/browser/primitives.html')
+        const isolatedResponse = await page.goto(url)
+        expect(isolatedResponse?.headers()['content-security-policy']).toBe(policy)
+        expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
         const output = page.locator('output')
         await expect
           .poll(async () => errors[0] ?? (await output.textContent()), { timeout: 20000 })
@@ -77,6 +81,8 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
             ],
             expired: 'Browser DOM bridge closed',
             leaked: false,
+            cancellation: 'Cancelled DOM task',
+            expiredAfterAbort: 'Browser DOM bridge closed',
           },
           initial: 'Threadly primitives',
           titles: ['Threadly primitives', 'Threadly primitives'],
@@ -89,6 +95,27 @@ test.each(['chrome', 'firefox', 'webkit'] as const)(
           workerSequence: [1, 2, 3],
         })
         expect(await page.locator('#target').textContent()).toBe('Shared text')
+        await page.close()
+
+        const ordinaryPage = await browser.newPage()
+        await ordinaryPage.route(url, async (route) => {
+          const response = await route.fetch()
+          const headers = response.headers()
+          delete headers['cross-origin-embedder-policy']
+          await route.fulfill({ response, headers })
+        })
+        const ordinaryResponse = await ordinaryPage.goto(url)
+        expect(ordinaryResponse?.headers()['content-security-policy']).toBe(policy)
+        expect(await ordinaryPage.evaluate(() => crossOriginIsolated)).toBe(false)
+        await expect
+          .poll(() => ordinaryPage.locator('output').textContent(), { timeout: 8000 })
+          .toBe(
+            JSON.stringify({
+              blocked: 'Browser workers require a cross-origin isolated page with shared memory',
+              ordinary: 42,
+            }),
+          )
+        await ordinaryPage.close()
       } finally {
         await server.close()
       }

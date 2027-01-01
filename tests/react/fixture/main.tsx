@@ -86,7 +86,7 @@ function App() {
       <button onClick={() => task.run(-1)}>Fail</button>
       <button onClick={submit}>Submit</button>
       <output id="search">
-        {search.data}/{String(search.pending)}
+        {search.data}/{String(search.pending)}/{String(search.error)}
       </output>
       <output id="aborted">{String(aborted.value)}</output>
       <output id="task">
