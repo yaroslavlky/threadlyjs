@@ -15,13 +15,15 @@ function lease() {
 
 function pauseMessage(type: string) {
   const received = Promise.withResolvers<() => void>()
+  let paused = false
   const create = (url: URL) => {
     const transport = createTransport(url)
     return {
       ...transport,
       listen(onMessage: (message: unknown) => void, onFailure: (error: Error) => void) {
         return transport.listen((message) => {
-          if ((message as { type: string }).type === type) {
+          if (!paused && (message as { type: string }).type === type) {
+            paused = true
             received.resolve(() => onMessage(message))
           } else {
             onMessage(message)
@@ -122,6 +124,32 @@ test('cancellation rejects the caller but a late reply still owns the lease unti
     expect(submission.resource.release).toHaveBeenCalledExactlyOnceWith('settled')
     expect(submission.resource.accept).not.toHaveBeenCalled()
   } finally {
+    await pool.close(0)
+  }
+})
+
+test('a queued deadline prevents posting even before the timeout callback runs', async () => {
+  const result = pauseMessage('result')
+  const pool = new Scheduler(result.create, 1)
+  const state = new Int32Array(new SharedArrayBuffer(4))
+  const now = performance.now()
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(now)
+  try {
+    const first = pool.run(source, 'echo', 42)
+    const deliver = await result.received
+    const next = pool.run(source, 'increment', state.buffer, { timeoutMs: 1000 })
+    expect(pool.stats().queued).toBe(1)
+
+    // Advance the deadline without running timers, then make the slot available.
+    clock.mockReturnValue(now + 1000)
+    deliver()
+
+    await expect(first).resolves.toBe(42)
+    await expect(next).rejects.toMatchObject({ name: 'TimeoutError' })
+    expect(Atomics.load(state, 0)).toBe(0)
+    await expect(pool.run(source, 'echo', 9)).resolves.toBe(9)
+  } finally {
+    clock.mockRestore()
     await pool.close(0)
   }
 })

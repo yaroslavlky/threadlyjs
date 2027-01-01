@@ -228,6 +228,37 @@ test('a transport post failure cannot restore a negotiated transfer', async () =
   }
 })
 
+test('a forced shutdown does not post a queued negotiated transfer', async () => {
+  const workers = pool({ size: 1, pipeline: true })
+  const state = makeGraph()
+  const gate = new Int32Array(new SharedArrayBuffer(8))
+  const bytes = Uint8Array.of(42)
+  const slow = entry<(s: State, gate: Int32Array) => number>(worker, 'slow')
+  const legacy = entry<(value: number) => number>(
+    new URL('./legacy-worker.mjs', import.meta.url),
+    'echo',
+  )
+  const echo = entry<(s: State, bytes: Uint8Array) => State>(worker, 'echo')
+  try {
+    const active = workers.run(slow, [state, gate])
+    await expect.poll(() => Atomics.load(gate, 0)).toBe(1)
+    const head = workers.run(legacy, [1])
+    const transfer = workers.run(echo, [state, bytes], { transfer: [bytes.buffer] })
+    const results = Promise.allSettled([active, head, transfer])
+    expect(workers.stats().queued).toBe(2)
+    expect(bytes.byteLength).toBe(1)
+
+    await workers.close(0)
+
+    const rejected = { status: 'rejected', reason: { code: 'SHUTDOWN_TIMEOUT' } }
+    expect(await results).toMatchObject([rejected, rejected, rejected])
+    expect(bytes[0]).toBe(42)
+  } finally {
+    await workers.close(0)
+    await shared.close(state)
+  }
+})
+
 test('two writers and two snapshot readers maintain one balance across workers', async () => {
   const total = 250
   const state = shared({ left: 2 * total, right: 0 })

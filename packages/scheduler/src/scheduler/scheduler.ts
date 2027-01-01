@@ -145,6 +145,10 @@ function validateLimit(value: number, min: number, max: number, name: string) {
   return value
 }
 
+function timeoutError() {
+  return new DOMException('Task timed out', 'TimeoutError')
+}
+
 /**
  * Schedules requests in FIFO order across a bounded set of workers.
  * Workers can be reused for the same source. Dispatched calls are never replayed.
@@ -275,11 +279,11 @@ export class Scheduler<S> {
       throw new ThreadlyError('QUEUE_FULL', 'Worker queue is full')
     }
 
-    const startedAt = Date.now()
+    const deadline = timeoutMs === undefined ? undefined : performance.now() + timeoutMs
 
     // structuredClone may invoke a user getter that submits or closes this pool.
     this.pendingSnapshots++
-    let payload
+    let payload: Pick<Job<S>, 'input' | 'transfer' | 'beforePost'>
     let direct: Slot<S> | undefined
     try {
       // An idle, ready connection posts before run() returns. Recheck availability
@@ -322,9 +326,7 @@ export class Scheduler<S> {
     }
 
     signal?.throwIfAborted()
-    if (timeoutMs !== undefined && Date.now() - startedAt >= timeoutMs) {
-      throw new DOMException('Task timed out', 'TimeoutError')
-    }
+    if (deadline !== undefined && performance.now() >= deadline) throw timeoutError()
 
     const result = Promise.withResolvers<unknown>()
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -334,6 +336,13 @@ export class Scheduler<S> {
       source,
       key,
       ...payload,
+      ...(deadline !== undefined && {
+        beforePost() {
+          // A worker can become ready before the elapsed deadline's timer runs.
+          if (performance.now() >= deadline) throw timeoutError()
+          payload.beforePost?.()
+        },
+      }),
       ...(codec && { codec }),
       result,
       ...(lease && { lease }),
@@ -345,9 +354,9 @@ export class Scheduler<S> {
 
     const abort = () => this.cancel(job, signal?.reason)
     signal?.addEventListener('abort', abort, { once: true })
-    if (timeoutMs !== undefined) {
-      const timeout = () => this.cancel(job, new DOMException('Task timed out', 'TimeoutError'))
-      timer = setTimeout(timeout, Math.max(0, timeoutMs - (Date.now() - startedAt)))
+    if (deadline !== undefined) {
+      const timeout = () => this.cancel(job, timeoutError())
+      timer = setTimeout(timeout, Math.max(0, Math.ceil(deadline - performance.now())))
     }
 
     if (direct) {
@@ -399,6 +408,8 @@ export class Scheduler<S> {
   }
 
   private dispatchQueuedJobs() {
+    if (this.shuttingDown) return
+
     while (this.queue.length) {
       const next = this.queue.first!
       const preferred = this.slots.find((slot) => {
@@ -425,7 +436,7 @@ export class Scheduler<S> {
       this.assign(slot, next)
     }
 
-    if (this.closing && !this.shuttingDown && this.slots.every((slot) => !slot.jobs.length)) {
+    if (this.closing && this.slots.every((slot) => !slot.jobs.length)) {
       this.finishShutdown(this.closing)
     }
   }
@@ -609,9 +620,11 @@ export class Scheduler<S> {
     if (this.closing) return this.closing.promise
 
     validateLimit(timeoutMs, 0, maxTimerDelayMs, 'shutdown timeout')
-    this.closing = Promise.withResolvers<void>()
+    const closing = (this.closing = Promise.withResolvers<void>())
 
     this.deadline = setTimeout(() => {
+      // Cancelling a queue head must not dispatch its successor after the drain deadline.
+      this.shuttingDown = true
       const error = new ThreadlyError('SHUTDOWN_TIMEOUT', 'Pool shutdown timed out')
       for (const job of [...this.queue]) {
         this.cancel(job, error)
@@ -622,6 +635,7 @@ export class Scheduler<S> {
           this.cancel(job, error, true)
         }
       }
+      this.finishShutdown(closing)
     }, timeoutMs)
 
     this.dispatchQueuedJobs()
