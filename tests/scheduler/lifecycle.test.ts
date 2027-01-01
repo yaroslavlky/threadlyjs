@@ -293,3 +293,92 @@ test('cancellation fences a pending local decoder and close waits for the final 
     await pool.close()
   }
 })
+
+test('forced close waits for a cancelled result decoder to release its lease', async () => {
+  let workerExit: Promise<void> | undefined
+  const pool = new Scheduler((url: URL) => {
+    const transport = createTransport(url)
+    return {
+      post: transport.post,
+      listen: transport.listen,
+      terminate() {
+        // Model a host that requests termination without waiting for a worker join.
+        workerExit = transport.terminate()
+        return Promise.resolve()
+      },
+    }
+  }, 1)
+  const started = Promise.withResolvers<AbortSignal>()
+  const finish = Promise.withResolvers<void>()
+  const release = vi.fn()
+  const job = pool.run(
+    source,
+    'id',
+    null,
+    {},
+    {
+      async accept(_, signal) {
+        started.resolve(signal)
+        await finish.promise
+      },
+      release,
+    },
+  )
+  try {
+    const signal = await started.promise
+    const closed = pool.close(0)
+    const settled = vi.fn()
+    void closed.then(settled, settled)
+    await expect(job).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' })
+    expect(signal.aborted).toBe(true)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    expect(pool.stats().active).toBe(1)
+    expect(release).not.toHaveBeenCalled()
+    expect(settled).not.toHaveBeenCalled()
+
+    finish.resolve()
+    await closed
+    expect(release).toHaveBeenCalledExactlyOnceWith('settled')
+    expect(pool.stats().active).toBe(0)
+  } finally {
+    finish.resolve()
+    await pool.close(0)
+    await workerExit
+  }
+})
+
+test.each(['ready', 'result'] as const)(
+  'an elapsed drain deadline prevents posting when %s arrives before the timer callback',
+  async (message) => {
+    const delayed = pauseMessage(message)
+    const pool = new Scheduler(delayed.create, 1)
+    const state = new Int32Array(new SharedArrayBuffer(4))
+    const now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(now)
+    try {
+      const first =
+        message === 'ready'
+          ? pool.run(source, 'increment', state.buffer)
+          : pool.run(source, 'echo', 42)
+      const deliver = await delayed.received
+      const next = pool.run(source, 'increment', state.buffer)
+      const calls = Promise.allSettled([first, next])
+      expect(pool.stats().queued).toBe(1)
+      const closed = pool.close(1000)
+
+      clock.mockReturnValue(now + 1000)
+      deliver()
+
+      const [active, queued] = await calls
+      const timeout = { status: 'rejected', reason: { code: 'SHUTDOWN_TIMEOUT' } }
+      if (message === 'ready') expect(active).toMatchObject(timeout)
+      expect(queued).toMatchObject(timeout)
+      expect(Atomics.load(state, 0)).toBe(0)
+      await closed
+    } finally {
+      clock.mockRestore()
+      await pool.close(0)
+    }
+  },
+)

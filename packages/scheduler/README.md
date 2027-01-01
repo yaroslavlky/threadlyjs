@@ -10,7 +10,7 @@ Queue admission snapshots data. Ordinary transfers move listed, reachable ArrayB
 
 Use `ThreadlyError.code` for host failures. A full queue rejects with `QUEUE_FULL` before transfer. A closed pool rejects new submissions with `POOL_CLOSED`. A lost connection reports `WORKER_FAILED` with its cause. A task deadline still rejects with `TimeoutError`, and an abort preserves the caller's reason.
 
-`close()` stops admission and drains for up to five seconds by default. Call it when the owning scope ends. The default pool has its own `shutdown()` in [@threadlyjs/core](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/core).
+`close()` stops admission and drains for up to five seconds by default. After that it cancels outstanding calls and waits for worker termination and any active result decoder to release its lease. Call it when the owning scope ends. The default pool has its own `shutdown()` in [@threadlyjs/core](https://github.com/yaroslavlky/threadlyjs/tree/main/packages/core).
 
 ## Dispatch and ownership
 

@@ -149,6 +149,10 @@ function timeoutError() {
   return new DOMException('Task timed out', 'TimeoutError')
 }
 
+function shutdownTimeoutError() {
+  return new ThreadlyError('SHUTDOWN_TIMEOUT', 'Pool shutdown timed out')
+}
+
 /**
  * Schedules requests in FIFO order across a bounded set of workers.
  * Workers can be reused for the same source. Dispatched calls are never replayed.
@@ -164,8 +168,9 @@ export class Scheduler<S> {
   private sharedFrames: boolean
   private startupTimeoutMs: number
   private closing?: PromiseWithResolvers<void>
-  private deadline?: ReturnType<typeof setTimeout>
-  private shuttingDown = false
+  private drainDeadline?: number
+  private drainTimer?: ReturnType<typeof setTimeout>
+  private shutdownPhase?: 'cancelling' | 'finishing'
 
   /**
    * @param spawn - Open a new transport for a source when a slot needs a worker.
@@ -408,9 +413,13 @@ export class Scheduler<S> {
   }
 
   private dispatchQueuedJobs() {
-    if (this.shuttingDown) return
+    if (this.shutdownPhase === 'finishing') return
+    if (!this.shutdownPhase && this.drainExpired()) {
+      this.cancelDrain()
+      return
+    }
 
-    while (this.queue.length) {
+    while (!this.shutdownPhase && this.queue.length) {
       const next = this.queue.first!
       const preferred = this.slots.find((slot) => {
         if (!isAvailable(slot)) return false
@@ -436,14 +445,35 @@ export class Scheduler<S> {
       this.assign(slot, next)
     }
 
-    if (this.closing && this.slots.every((slot) => !slot.jobs.length)) {
+    if (this.closing && !this.queue.length && this.slots.every((slot) => !slot.jobs.length)) {
       this.finishShutdown(this.closing)
     }
   }
 
+  private drainExpired() {
+    return this.drainDeadline !== undefined && performance.now() >= this.drainDeadline
+  }
+
+  private cancelDrain() {
+    if (this.shutdownPhase) return
+    this.shutdownPhase = 'cancelling'
+    const error = shutdownTimeoutError()
+    for (const job of [...this.queue]) {
+      this.cancel(job, error)
+    }
+    for (const slot of this.slots) {
+      for (const job of [...slot.jobs]) {
+        this.cancel(job, error, true)
+      }
+    }
+    // A cancelled async decoder still occupies its slot until it releases the lease.
+    this.dispatchQueuedJobs()
+  }
+
   private finishShutdown(closing: PromiseWithResolvers<void>) {
-    this.shuttingDown = true
-    clearTimeout(this.deadline)
+    if (this.shutdownPhase === 'finishing') return
+    this.shutdownPhase = 'finishing'
+    clearTimeout(this.drainTimer)
     void Promise.all(this.slots.map((slot) => this.retire(slot))).then(
       () => closing.resolve(),
       closing.reject,
@@ -498,7 +528,11 @@ export class Scheduler<S> {
         slot.jobs.length > 1,
         lifecycle,
         job.codec,
-        job.beforePost,
+        () => {
+          // A worker can finish starting before the drain timer callback runs.
+          if (this.drainExpired()) throw shutdownTimeoutError()
+          job.beforePost?.()
+        },
       )
       slot.failures = 0
     } catch (error) {
@@ -613,30 +647,17 @@ export class Scheduler<S> {
 
   /**
    * Stop admission and drain accepted work. After the timeout, cancel remaining
-   * calls and wait for worker termination. Defaults to 5,000 ms.
-   * Repeated calls return the same promise.
+   * calls and wait for worker termination and any local result decoding to
+   * release its lease. The drain timeout defaults to 5,000 ms. Repeated calls
+   * return the same promise.
    */
   close(timeoutMs = shutdownTimeoutMs): Promise<void> {
     if (this.closing) return this.closing.promise
 
     validateLimit(timeoutMs, 0, maxTimerDelayMs, 'shutdown timeout')
-    const closing = (this.closing = Promise.withResolvers<void>())
-
-    this.deadline = setTimeout(() => {
-      // Cancelling a queue head must not dispatch its successor after the drain deadline.
-      this.shuttingDown = true
-      const error = new ThreadlyError('SHUTDOWN_TIMEOUT', 'Pool shutdown timed out')
-      for (const job of [...this.queue]) {
-        this.cancel(job, error)
-      }
-
-      for (const slot of this.slots) {
-        for (const job of [...slot.jobs]) {
-          this.cancel(job, error, true)
-        }
-      }
-      this.finishShutdown(closing)
-    }, timeoutMs)
+    this.closing = Promise.withResolvers<void>()
+    this.drainDeadline = performance.now() + timeoutMs
+    this.drainTimer = setTimeout(() => this.cancelDrain(), timeoutMs)
 
     this.dispatchQueuedJobs()
     return this.closing.promise
