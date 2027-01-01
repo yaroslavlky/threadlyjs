@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest'
-import { actor, entry, pool, shared, thread, shutdown, type Shared } from '@threadlyjs/core'
+import { Worker } from 'node:worker_threads'
+import { expect, test, vi } from 'vitest'
+import { actor, entry, fixed, pool, shared, thread, shutdown, type Shared } from '@threadlyjs/core'
 
 const worker = new URL('./graph-worker.mjs', import.meta.url)
 function makeGraph() {
@@ -126,8 +127,14 @@ test('confirmed Node exit outside the gate leaves the committed state usable', a
   const state = makeGraph()
   const workers = pool({ size: 1 })
   try {
-    await expect(workers.run(entry<(s: State) => void>(worker, 'quit'), [state])).rejects.toThrow()
-    await workers.close()
+    await expect(
+      workers.run(entry<(s: State) => void>(worker, 'quit'), [state]),
+    ).rejects.toMatchObject({
+      code: 'WORKER_FAILED',
+    })
+    await expect(workers.run(entry<(s: State) => State>(worker, 'echo'), [state])).resolves.toBe(
+      state,
+    )
     expect(state.count).toBe(42)
     shared.collect(state)
   } finally {
@@ -170,20 +177,51 @@ test('failed actor arguments release new registrations without invalidating the 
   }
 })
 
-test('a v1 worker can still echo ordinary values but cannot take ownership of graph transfers', async () => {
-  const legacy = entry<(value: unknown) => unknown>(
-    new URL('./legacy-worker.mjs', import.meta.url),
-    'echo',
-  )
+test.each(['top-level graph', 'nested fixed handle'] as const)(
+  'a v1 worker rejects a %s before detaching its transfer list',
+  async (kind) => {
+    const legacy = entry<(...args: unknown[]) => unknown>(
+      new URL('./legacy-worker.mjs', import.meta.url),
+      'echo',
+    )
+    const workers = pool({ size: 1 })
+    const state = kind === 'top-level graph' ? makeGraph() : undefined
+    const bytes = Uint8Array.of(42)
+    const args = state ? [state, bytes] : [{ nested: { record: fixed({ x: 'i32' }) }, bytes }]
+    try {
+      await expect(workers.run(legacy, args, { transfer: [bytes.buffer] })).rejects.toMatchObject({
+        code: 'INVALID_PROTOCOL',
+      })
+      expect(bytes[0]).toBe(42)
+      expect(await workers.run(legacy, [42])).toBe(42)
+    } finally {
+      await workers.close()
+      if (state) await shared.close(state)
+    }
+  },
+)
+
+test('a transport post failure cannot restore a negotiated transfer', async () => {
   const workers = pool({ size: 1 })
   const state = makeGraph()
   const bytes = Uint8Array.of(42)
+  const echo = entry<(...args: unknown[]) => unknown>(worker, 'echo')
   try {
-    await expect(
-      workers.run(legacy, [{ state, bytes }], { transfer: [bytes.buffer] }),
-    ).rejects.toThrow('rebuild')
-    expect(bytes[0]).toBe(42)
-    expect(await workers.run(legacy, [42])).toBe(42)
+    await expect(workers.run(echo, [42])).resolves.toBe(42)
+    const failure = new Error('injected post failure')
+    const post = vi.spyOn(Worker.prototype, 'postMessage').mockImplementationOnce(() => {
+      expect(bytes.byteLength).toBe(0)
+      throw failure
+    })
+    try {
+      await expect(workers.run(echo, [state, bytes], { transfer: [bytes.buffer] })).rejects.toBe(
+        failure,
+      )
+    } finally {
+      post.mockRestore()
+    }
+    expect(bytes.byteLength).toBe(0)
+    await expect(workers.run(echo, [9])).resolves.toBe(9)
   } finally {
     await workers.close()
     await shared.close(state)

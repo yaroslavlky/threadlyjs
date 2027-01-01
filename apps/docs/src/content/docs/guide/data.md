@@ -30,7 +30,7 @@ Functions, DOM nodes and promises cannot be cloned. Pass plain data. If a task n
 
 Use `run({ state, query })` to send a shared handle alongside a private query. Plain objects, arrays, maps and sets can contain handles in arguments and results. The container is copied. Only the handles refer to the same live state. Avoid getters and custom classes in these mixed messages. Deploy matching host and worker builds together. Browsers need [isolation headers](../getting-started/requirements.md).
 
-When a transfer list accompanies a nested handle or [shared graph](../api/shared.md), buffers detach at dispatch to a compatible worker. Leave them untouched while queued. Ordinary transfers still detach at submission.
+When a transfer list accompanies a nested handle or [shared graph](../api/shared.md), the bytes are snapshotted at submission, but the originals detach only immediately before posting to a compatible worker. Leave them untouched while the request is pending. Rejection before that point leaves the originals attached; failure afterward, including a failed post, cannot restore them.
 
 ## Transfer a result buffer
 

@@ -12,7 +12,10 @@ test('a batch consumes one slot, preserves order and stops after the first error
     const result = workers.batch(step, [[1], [2], [3]])
     expectTypeOf(result).toEqualTypeOf<Promise<number[]>>()
     expect(await result).toEqual([1, 3, 6])
-    await expect(workers.batch(step, [[1], [-1], [10]])).rejects.toThrow('negative')
+    const rejected = workers.batch(step, [[1], [-1], [10]])
+    await expect(rejected).rejects.toBeInstanceOf(Error)
+    await expect(rejected).rejects.not.toBeInstanceOf(RangeError)
+    await expect(rejected).rejects.toMatchObject({ name: 'RangeError' })
     expect(await workers.run(step, [0])).toBe(7)
     expect(await workers.batch(step, [])).toEqual([])
     await expect(workers.batch(step, [[1]], { signal: AbortSignal.abort('stop') })).rejects.toBe(

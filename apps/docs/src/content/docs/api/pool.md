@@ -40,7 +40,7 @@ Pass a [thread()](thread.md) task or an [entry()](entry.md) reference to `worker
 - `isolation: 'dedicated'` starts a fresh worker for one `run` or an entire `batch`. The pool retires it after the job. The worker counts toward the pool size and skips pipelining. By default the pool reuses workers.
 - `timeoutMs` sets a deadline from submission, including the snapshot and queue time. By default there is no deadline.
 - `signal` accepts an `AbortSignal`. A running task can read [taskSignal()](task-signal.md) to cooperate with cancellation.
-- `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled. With a graph or nested shared handle, detachment waits for dispatch to a compatible worker.
+- `transfer` lists distinct `ArrayBuffer` objects reachable from the arguments. The example moves the entire backing buffer at submission. The original view becomes empty even if the job is later cancelled. With a graph or nested shared handle, bytes are still snapshotted at submission, but originals detach just before posting to a compatible worker. Rejection before detachment (for example, an incompatible worker) leaves the originals attached. A post that fails after detachment cannot restore them.
 
 ## Diagnostics
 
@@ -90,7 +90,9 @@ With `size: 2, maxQueue: 1`, two jobs can occupy workers and one can wait. If al
 
 A non-boolean `pipeline` or `sharedFrames` throws `TypeError`. Invalid numeric limits throw `RangeError`. `size` and `maxQueue` are safe integers, with `maxQueue` at most `Number.MAX_SAFE_INTEGER - size`. `idleMs` and the close timeout are integers from 0 to 2³¹ − 1 ms. `startupTimeoutMs` and `timeoutMs` for a task are integers from 1 to 2³¹ − 1 ms. The startup limit does not extend task deadlines.
 
-An abort rejects with its reason. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. A task exception comes back as an `Error` with its original name and message. [Cancellation](../guide/cancellation.md) cannot return a transferred buffer.
+An abort rejects with the signal's reason. An already-aborted signal leaves buffers attached. Deadlines produce a `DOMException` named `TimeoutError`. Invalid or unreachable transfer entries reject with `TypeError`. [Cancellation](../guide/cancellation.md) cannot return a detached buffer.
+
+A task exception comes back as a plain `Error` with its original name and message, not its original subclass. For known memory operations, check `error.name` for `BusyError` or `CapacityError` without parsing the message. The name alone does not tell you whether it is safe to retry: earlier effects may remain.
 
 Scheduler and connection failures use `ThreadlyError` from `@threadlyjs/core`. Its `code` has type `ThreadlyErrorCode`.
 
@@ -103,7 +105,7 @@ Scheduler and connection failures use `ThreadlyError` from `@threadlyjs/core`. I
 | `RECOVERY_EXHAUSTED`           | Repeated failures rejected the waiting jobs for the affected module.                               |
 | `STARTUP_TIMEOUT`              | The worker failed to send its registry within the pool’s startup timeout (ten seconds by default). |
 | `UNKNOWN_TASK`                 | The registry lacks this key. Check deployed module versions.                                       |
-| `INVALID_PROTOCOL`             | A response failed format or version validation.                                                    |
+| `INVALID_PROTOCOL`             | A worker response is invalid, or the worker lacks a required codec.                                |
 | `WORKER_BUSY`, `WORKER_CLOSED` | A direct `Connection` call found the connection busy or closed.                                    |
 
 ## TypeScript

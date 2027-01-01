@@ -4,7 +4,7 @@
 
 `Connection` validates protocol version and registry keys before sending one request at a time. `serve` accepts a static map of handlers receiving input and an AbortSignal. Generated registry keys include a source revision. Manual keys are application contracts, so version them when you change behavior. A registry cannot detect changed code under an unchanged key.
 
-Queue admission snapshots data. Listed, reachable ArrayBuffers move at submission and cannot be recovered on cancellation. Cancellation rejects the caller, signals the active handler, then retires a worker still busy after 50 ms. Deadlines start at submission. Side effects can survive any interruption. A crash never causes an automatic retry.
+Queue admission snapshots data. Ordinary transfers move listed, reachable ArrayBuffers at submission, even while queued. Cancellation cannot recover a detached buffer. Cancellation rejects the caller, signals the active handler, then retires a worker still busy after 50 ms. Deadlines start at submission. Side effects can survive any interruption. A crash never causes an automatic retry.
 
 `stats()` snapshots `active` (assigned jobs), `queued`, `workers` (open connections) and `retiring` (slots in termination or recovery). A slot switching worker modules can have an assigned job while the previous connection retires. Read these counters for diagnostics. Admission is decided atomically by the scheduler on each submission.
 
@@ -14,7 +14,7 @@ Use `ThreadlyError.code` for host failures. A full queue rejects with `QUEUE_FUL
 
 ## Dispatch and ownership
 
-A ready, idle worker can take a small plain argument graph immediately. The transport snapshots it synchronously in `post`. Startup, contention, getters, explicit transfers and controlled calls keep the submission snapshot. The scheduler can move private copies of buffers in that snapshot when sending the request. The caller retains the originals unless it requested a transfer. Explicit transfers accompanying a graph or nested shared handles wait for a compatible worker before detaching. The FIFO unlinks a cancelled job directly.
+A ready, idle worker can take a small plain argument graph immediately. The transport snapshots it synchronously in `post`. Startup, contention, getters, explicit transfers and controlled calls keep the submission snapshot. The scheduler can move private copies of buffers in that snapshot when sending the request. The caller retains the originals unless it requested a transfer. Explicit transfers on calls requiring a negotiated codec (such as a graph or nested shared handles) snapshot at submission and detach originals immediately before posting to a compatible worker. Rejection before then preserves ownership. A post that throws after detachment cannot restore the originals. The FIFO unlinks a cancelled job directly.
 
 A graph reservation outlives a cancelled promise when its worker is still running. The scheduler releases it after the reply or confirmed termination. An unconfirmed loss can invalidate the graph. Drain the pool before closing the graph.
 

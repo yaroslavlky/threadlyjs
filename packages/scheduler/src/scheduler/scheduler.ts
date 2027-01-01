@@ -26,7 +26,13 @@ export interface RunOptions {
    * Omit to run without a deadline.
    */
   timeoutMs?: number
-  /** Distinct, reachable buffers to move at submission. Mixed graph calls defer detachment until a compatible worker is ready. Cancellation cannot return ownership. */
+  /**
+   * Distinct, reachable ArrayBuffers to move; empty by default. Ordinary
+   * transfers detach at submission, even when queued. Jobs requiring a codec
+   * snapshot at submission but detach immediately before posting to a compatible
+   * worker. Rejection before detachment leaves originals attached; cancellation
+   * or a failed post cannot undo detachment.
+   */
   transfer?: ArrayBuffer[]
 }
 

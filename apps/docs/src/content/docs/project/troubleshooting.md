@@ -31,4 +31,4 @@ For progress updates in React, you can explicitly choose [message mode](../integ
 
 ## My buffer is empty after cancellation
 
-A transferred buffer changes ownership at submission. Cancellation cannot return it. Omit `transfer` if the caller needs its original data for a retry. See [pool options](../api/pool.md).
+An ordinary transfer detaches the original buffer at submission. A transfer with a graph or nested shared handle detaches just before posting to a compatible worker. Cancellation cannot return a detached buffer. Omit `transfer` if the caller needs its original data for a retry. See [pool options](../api/pool.md).

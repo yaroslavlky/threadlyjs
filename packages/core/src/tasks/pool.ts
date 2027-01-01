@@ -19,7 +19,10 @@ export type Pool = {
   /**
    * Submit an entry or a task returned by thread(). The result rejects on failure,
    * cancellation or a full queue. Set `isolation: 'dedicated'` to use a fresh worker.
-   * Transferable buffers move at submission, including when the task has to wait.
+   * Ordinary transfers detach at submission, even when queued. If the payload
+   * contains a shared graph or a nested shared handle, data is still snapshotted
+   * at submission but originals detach only immediately before posting to a
+   * compatible worker. Cancellation or a failed post cannot undo detachment.
    */
   run<F extends Callable>(
     task: Entry<F> | Task<F>,

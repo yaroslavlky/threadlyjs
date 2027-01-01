@@ -8,7 +8,10 @@ import { pool, type Pool } from './pool.js'
 export interface Task<F extends Callable> {
   /** Call the task on the default pool. */
   (...args: Parameters<F>): Promise<Awaited<ReturnType<F>>>
-  /** Use the default pool with cancellation, a deadline, ownership transfer or a fresh worker. */
+  /**
+   * Submit to the default pool with the same options and ownership rules as
+   * {@link Pool.run}, including deferred detachment when the payload needs a codec.
+   */
   run(args: Parameters<F>, options?: RunOptions): Promise<Awaited<ReturnType<F>>>
   /** The underlying worker registration. Pass the task itself to an explicit pool. */
   readonly entry: Entry<F>

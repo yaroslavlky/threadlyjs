@@ -115,12 +115,25 @@ describe('cancellation and deadlines', () => {
     const pool = makePool()
     const controller = new AbortController()
     const first = pool.run(source, 'block', null, { signal: controller.signal })
-    const second = pool.run(source, 'id', null, { signal: controller.signal })
+    const queued = new ArrayBuffer(4)
+    const second = pool.run(source, 'echo', queued, {
+      signal: controller.signal,
+      transfer: [queued],
+    })
+    expect(pool.stats().queued).toBe(1)
+    expect(queued.byteLength).toBe(0)
+
     controller.abort()
-    const third = pool.run(source, 'id', null, { signal: controller.signal })
+    const original = new ArrayBuffer(4)
+    const third = pool.run(source, 'echo', original, {
+      signal: controller.signal,
+      transfer: [original],
+    })
     for (const result of await Promise.allSettled([first, second, third])) {
-      expect(result).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } })
+      expect(result).toEqual({ status: 'rejected', reason: controller.signal.reason })
     }
+    expect(original.byteLength).toBe(4)
+    expect(queued.byteLength).toBe(0)
     await expect(pool.run(source, 'id', null)).resolves.toBeTypeOf('number')
   })
 
