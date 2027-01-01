@@ -1,5 +1,12 @@
 # @threadlyjs/unplugin
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [6c6e666]
+  - @threadlyjs/compiler@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

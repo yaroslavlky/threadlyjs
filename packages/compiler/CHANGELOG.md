@@ -1,5 +1,11 @@
 # @threadlyjs/compiler
 
+## 0.6.0
+
+### Minor Changes
+
+- 6c6e666: Show dependency chains for direct and transitive capture failures. Explain when a binding is mutable and suggest passing cloneable input, listing a memo dependency, or applying a returned update on the host.
+
 ## 0.5.0
 
 No changes in this release.

@@ -1,5 +1,12 @@
 # @threadlyjs/browser
 
+## 0.6.0
+
+### Patch Changes
+
+- @threadlyjs/runtime@0.6.0
+  - @threadlyjs/scheduler@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

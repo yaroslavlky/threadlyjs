@@ -1,5 +1,13 @@
 # @threadlyjs/core
 
+## 0.6.0
+
+### Patch Changes
+
+- @threadlyjs/memory@0.6.0
+  - @threadlyjs/runtime@0.6.0
+  - @threadlyjs/scheduler@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
