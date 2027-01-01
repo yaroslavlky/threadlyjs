@@ -1,8 +1,10 @@
-import { resolve } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit, type Browser } from 'playwright'
 import threadly from '@threadlyjs/unplugin/vite'
 import { createServer } from 'vite'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 
 const cases = (['chrome', 'firefox', 'webkit'] as const).flatMap((engine) =>
   (['shared', 'message'] as const).map((mode) => ({ engine, mode })),
@@ -12,8 +14,12 @@ test.each(cases)(
   'React $mode updates in $engine suppress stale results and clean up on Strict Mode unmount',
   async ({ engine, mode }) => {
     const isolated = mode === 'shared'
+    // Other Vite fixtures can invalidate the workspace's default dependency cache mid-navigation.
+    const cacheDir = await mkdtemp(join(tmpdir(), 'threadly-react-vite-'))
+    onTestFinished(() => rm(cacheDir, { recursive: true, force: true }))
     const server = await createServer({
       root: resolve('tests/react/fixture'),
+      cacheDir,
       configFile: false,
       plugins: [isolated ? threadly({ crossOriginIsolation: true }) : threadly()],
       logLevel: 'silent',
@@ -34,6 +40,11 @@ test.each(cases)(
       const page = await browser.newPage()
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
+      page.on('response', (response) => {
+        if (response.status() >= 400 && response.request().resourceType() === 'script') {
+          errors.push(`${response.status()} ${response.statusText()} ${response.url()}`)
+        }
+      })
       const read = (id: string) =>
         page.evaluate((id) => document.getElementById(id)?.textContent, id)
       const click = (name: string) => page.getByRole('button', { name }).click()
