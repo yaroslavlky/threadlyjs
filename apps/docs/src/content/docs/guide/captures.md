@@ -34,14 +34,15 @@ A `const state = shared(...)` capture gives each call a live [graph](../api/shar
 
 ## Fix a mutable capture
 
-A worker cannot follow later changes to a local `let`. The compiler points to the unsupported capture, even inside a helper.
+A worker cannot follow later changes to a local `let`. The diagnostic identifies the original file, line and column of the capture. Read the dependency chain from the worker API through each local helper to the offending binding.
 
 ```ts title="unsupported.ts"
 import { thread } from '@threadlyjs/core'
 
 let limit = 10
 const allow = thread((value: number) => value < limit)
-// ThreadlyCompileError: Cannot capture "limit" ...
+// unsupported.ts:4:49: Cannot capture "limit". The binding is mutable.
+// Pass the needed cloneable data as an explicit argument instead. Dependency chain: thread -> limit.
 ```
 
 Pass the current limit each time you submit the job.
@@ -49,9 +50,12 @@ Pass the current limit each time you submit the job.
 ```ts title="supported.ts"
 import { shutdown, thread } from '@threadlyjs/core'
 
-const allow = thread((value: number, limit: number) => value < limit)
+let limit = 10
+const allow = thread((value: number, threshold: number) => value < threshold)
 try {
-  console.log(await allow(7, 10)) // true
+  console.log(await allow(7, limit)) // true
+  limit = 5
+  console.log(await allow(7, limit)) // false
 } finally {
   await shutdown()
 }
@@ -59,10 +63,10 @@ try {
 
 ## Troubleshoot other captures
 
-| Diagnostic                           | What to change                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `Cannot capture` on a `const` object | Pass it as an argument if the compiler cannot prove that the literal stays private and unchanged. |
-| `Cannot capture lexical this`        | Pass the fields the task needs.                                                                   |
-| `Unknown worker binding "document"`  | Pass the page value or [enable DOM access](../integrations/browser.md).                           |
-| `Dynamic imports are unsupported`    | Use a static import or [register a worker module](../getting-started/registered-workers.md).      |
-| `not atomic` for `state.count++`     | Use [`atomic.add(state, 'count', 1)`](../api/atomic.md) for a shared counter.                     |
+| Diagnostic                           | What to change                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot capture` on a `const` object | Pass cloneable data as an argument. For a getter or host object, read just the fields the worker needs and pass those values. |
+| `Cannot capture lexical this`        | Pass the fields the task needs.                                                                                               |
+| `Unknown worker binding "document"`  | Pass the page value or [enable DOM access](../integrations/browser.md).                                                       |
+| `Dynamic imports are unsupported`    | Use a static import or [register a worker module](../getting-started/registered-workers.md).                                  |
+| `not atomic` for `state.count++`     | Use [`atomic.add(state, 'count', 1)`](../api/atomic.md) for a shared counter.                                                 |

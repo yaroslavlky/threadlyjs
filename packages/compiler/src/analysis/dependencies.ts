@@ -60,7 +60,10 @@ export function moduleFunction(binding: Binding | undefined, { functions }: Work
 function checkHelperUse(binding: Binding, reference: NodePath<t.Identifier>, fail: Fail) {
   const { name } = reference.node
   if (!binding.constant || (binding.path.isVariableDeclarator() && binding.kind !== 'const')) {
-    fail(reference.node, `Cannot capture "${name}". Use an immutable module function.`)
+    fail(
+      reference.node,
+      `Cannot capture "${name}". The function binding is mutable. Use an immutable module function and pass changing data as arguments.`,
+    )
   }
 
   // Function properties installed on the host are absent from copied declarations.
@@ -107,7 +110,7 @@ export function resolveDependencies(
   let hostRead: t.Identifier | undefined
 
   const fail: Fail = (node, reason) => {
-    if (!chain.length) return worker.fail(node, reason)
+    if (!chain.length && !t.isIdentifier(node)) return worker.fail(node, reason)
     const names = [api, ...chain.map((binding) => binding.identifier.name)]
     if (t.isIdentifier(node) && names.at(-1) !== node.name) names.push(node.name)
     return worker.fail(node, `${reason} Dependency chain: ${names.join(' -> ')}.`)
@@ -190,7 +193,7 @@ export function resolveDependencies(
 
     if (caller) local.add(caller)
     if (captures.has(binding)) return
-    checkCapture(binding, path.node, call, fail, dependencies)
+    checkCapture(binding, path.node, call, fail, api, dependencies)
     captures.set(binding, path.node)
   }
 

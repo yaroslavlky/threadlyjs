@@ -25,6 +25,45 @@ describe('source maps and diagnostics', () => {
   })
 
   it.each([
+    {
+      declaration: 'let limit = 10',
+      read: 'limit',
+      reason: 'The binding is mutable.',
+      binding: 'limit',
+    },
+    {
+      declaration: 'const options = { get limit() { return 10 } }',
+      read: 'options.limit',
+      reason: 'The compiler cannot snapshot this value implicitly.',
+      binding: 'options',
+    },
+  ])('locates $binding and suggests a rewrite for a direct capture', (fixture) => {
+    const source = `import { thread } from '@threadlyjs/core'
+${fixture.declaration}
+const allow = thread(value => value < ${fixture.read})`
+    expect(() => transform(source)).toThrow(
+      `${filename}:3:39: Cannot capture "${fixture.binding}". ${fixture.reason} Pass the needed cloneable data as an explicit argument instead. Dependency chain: thread -> ${fixture.binding}.`,
+    )
+  })
+
+  it('suggests a dependency for host data read by useThreadMemo', () => {
+    const source = `import { useThreadMemo } from '@threadlyjs/react'
+function App(props: { limit: number }) {
+  return useThreadMemo(() => props.limit * 2, [])
+}`
+    expect(() => transform(source)).toThrow(
+      /Cannot capture "props".*list it in the dependency array.*useThreadMemo -> props/,
+    )
+
+    const rewritten = `import { useThreadMemo } from '@threadlyjs/react'
+function App(props: { limit: number }) {
+  const limit = props.limit
+  return useThreadMemo(() => limit * 2, [limit])
+}`
+    expect(transform(rewritten).workerCode).toContain('limit * 2')
+  })
+
+  it.each([
     ['let value = 2; thread(() => value)', 'Cannot capture "value"'],
     ['let value = () => 2; thread(() => value())', 'Cannot capture "value"'],
     ['const value = { get n() { return 2 } }; thread(() => value.n)', 'Cannot capture "value"'],

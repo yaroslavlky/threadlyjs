@@ -46,19 +46,28 @@ export function checkCapture(
   identifier: t.Identifier,
   call: NodePath,
   fail: Fail,
+  api: string,
   dependencies?: ReadonlySet<Binding>,
 ) {
   const { name } = identifier
   if (call.scope.getBinding(name) !== binding) {
-    fail(identifier, `Cannot capture "${name}" through a shadowed binding at the call site.`)
+    fail(
+      identifier,
+      `Cannot capture "${name}" through a shadowed binding at the call site. Rename the shadowing binding so the call site can see the intended value.`,
+    )
   }
   const explicit = binding.constant && dependencies?.has(binding)
   const kind = captureKind(binding, call)
   if ((!kind && !explicit) || (kind === 'react state' && !dependencies)) {
-    fail(
-      identifier,
-      `Cannot capture "${name}". Use an initialized immutable primitive, plain literal data with read-only field access, a shared record, or an explicit argument.`,
-    )
+    const reason =
+      !binding.constant || binding.kind === 'let' || binding.kind === 'var'
+        ? 'The binding is mutable.'
+        : 'The compiler cannot snapshot this value implicitly.'
+    const rewrite =
+      api === 'useThreadMemo'
+        ? 'Assign the needed cloneable data to a const and list it in the dependency array.'
+        : 'Pass the needed cloneable data as an explicit argument instead.'
+    fail(identifier, `Cannot capture "${name}". ${reason} ${rewrite}`)
   }
 }
 
@@ -73,7 +82,10 @@ export function visitReferences(
     for (const identifier of writtenIdentifiers(target)) {
       const binding = path.scope.getBinding(identifier.name)
       if (!binding || !inside(binding.path, root)) {
-        fail(identifier, `Cannot write to outer binding "${identifier.name}".`)
+        fail(
+          identifier,
+          `Cannot write to outer binding "${identifier.name}". Return the new value and update the binding on the host.`,
+        )
       }
     }
   }

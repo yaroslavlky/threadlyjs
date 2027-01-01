@@ -163,3 +163,57 @@ test('a compiled graph capture returns an aliased child to its owner', async () 
     'true {"count":1,"name":"Threadly","progress":0.75,"items":[1,2,3,4],"metadata":{"status":"completed"}}',
   )
 })
+
+test('Node compiler modes diagnose mutable helper captures and run the argument rewrite', async () => {
+  const root = await mkdtemp(resolve('tests/.node-'))
+  const file = join(root, 'limits.threadly.ts')
+  try {
+    await writeFile(
+      file,
+      `import { thread } from '@threadlyjs/core'
+let limit = 10
+function below(value: number) {
+  return value < limit
+}
+const allow = thread(below)
+limit = 5
+await allow(7)
+`,
+    )
+    for (const args of [
+      [cli, file],
+      ['--import', loader, file],
+    ]) {
+      await expect(node(process.execPath, args, { timeout: 10000 })).rejects.toMatchObject({
+        stderr: expect.stringMatching(
+          /limits\.threadly\.ts:4:18: Cannot capture "limit".*explicit argument.*thread -> below -> limit/,
+        ),
+      })
+    }
+
+    await writeFile(
+      file,
+      `import { shutdown, thread } from '@threadlyjs/core'
+let limit = 10
+function below(value: number, threshold: number) {
+  return value < threshold
+}
+const allow = thread(below)
+try {
+  const first = await allow(7, limit)
+  limit = 5
+  console.log(JSON.stringify([first, await allow(7, limit)]))
+} finally {
+  await shutdown()
+}
+`,
+    )
+    const { stdout: host } = await node(process.execPath, [cli, file], { timeout: 10000 })
+    for (const args of [[host.trim()], ['--import', loader, file]]) {
+      const { stdout } = await node(process.execPath, args, { timeout: 10000 })
+      expect(JSON.parse(stdout)).toEqual([true, false])
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30000)

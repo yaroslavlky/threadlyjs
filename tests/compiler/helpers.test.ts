@@ -142,11 +142,12 @@ describe('same-module worker functions', () => {
       'let step = 2',
       'function term(n) { return n * step }',
       'const count = n => term(n)',
-      'thread(n => count(n))',
+      'const query = count',
+      'thread(n => query(n))',
     ].join('\n')
     expect(() => transform(source)).toThrow(ThreadlyCompileError)
     expect(() => transform(source)).toThrow(
-      /example\.ts:3:31: Cannot capture "step".*thread -> count -> term -> step/,
+      /example\.ts:3:31: Cannot capture "step".*binding is mutable.*explicit argument.*thread -> query -> count -> term -> step/,
     )
   })
 

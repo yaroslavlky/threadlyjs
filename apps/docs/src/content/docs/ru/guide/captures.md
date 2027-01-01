@@ -34,14 +34,15 @@ try {
 
 ## Исправление захвата изменяемой переменной
 
-Воркер не видит, как позже изменится локальная переменная `let`. Компилятор укажет на захват, даже если он произошёл во вспомогательной функции.
+Воркер не видит, как позже изменится локальная переменная `let`. Сообщение указывает файл, строку и столбец, где используется захват. Цепочка зависимостей ведёт от вызова API через вспомогательные функции к переменной.
 
 ```ts title="unsupported.ts"
 import { thread } from '@threadlyjs/core'
 
 let limit = 10
 const allow = thread((value: number) => value < limit)
-// ThreadlyCompileError: Cannot capture "limit" ...
+// unsupported.ts:4:49: Cannot capture "limit". The binding is mutable.
+// Pass the needed cloneable data as an explicit argument instead. Dependency chain: thread -> limit.
 ```
 
 Передавайте текущее ограничение при каждом вызове.
@@ -49,9 +50,12 @@ const allow = thread((value: number) => value < limit)
 ```ts title="supported.ts"
 import { shutdown, thread } from '@threadlyjs/core'
 
-const allow = thread((value: number, limit: number) => value < limit)
+let limit = 10
+const allow = thread((value: number, threshold: number) => value < threshold)
 try {
-  console.log(await allow(7, 10)) // true
+  console.log(await allow(7, limit)) // true
+  limit = 5
+  console.log(await allow(7, limit)) // false
 } finally {
   await shutdown()
 }
@@ -59,10 +63,10 @@ try {
 
 ## Другие ошибки захвата
 
-| Сообщение                            | Что изменить                                                                                                   |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `Cannot capture` для объекта `const` | Передайте объект аргументом, если компилятор не может доказать, что объект остаётся локальным и неизменным.    |
-| `Cannot capture lexical this`        | Передайте нужные поля отдельно.                                                                                |
-| `Unknown worker binding "document"`  | Передайте значение со страницы или [включите доступ к DOM](../integrations/browser.md).                        |
-| `Dynamic imports are unsupported`    | Используйте статический импорт или [зарегистрируйте модуль воркера](../getting-started/registered-workers.md). |
-| `not atomic` для `state.count++`     | Для общего счётчика используйте [`atomic.add(state, 'count', 1)`](../api/atomic.md).                           |
+| Сообщение                            | Что изменить                                                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot capture` для объекта `const` | Передайте данные, которые можно скопировать. Для геттера или объекта хоста прочитайте только нужные поля и передайте их значения. |
+| `Cannot capture lexical this`        | Передайте нужные поля отдельно.                                                                                                   |
+| `Unknown worker binding "document"`  | Передайте значение со страницы или [включите доступ к DOM](../integrations/browser.md).                                           |
+| `Dynamic imports are unsupported`    | Используйте статический импорт или [зарегистрируйте модуль воркера](../getting-started/registered-workers.md).                    |
+| `not atomic` для `state.count++`     | Для общего счётчика используйте [`atomic.add(state, 'count', 1)`](../api/atomic.md).                                              |
