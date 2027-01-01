@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import ts from 'typescript'
 import { expect, test } from 'vitest'
 import { siteLocation } from '../apps/docs/src/site'
 
@@ -13,6 +15,9 @@ const packages = [
   'browser',
 ]
 const version = JSON.parse(readFileSync('packages/core/package.json', 'utf8')).version
+const buildPackages = ['compiler', 'unplugin']
+const buildImports =
+  /^(?:@threadlyjs\/(?:compiler|unplugin)|@babel|@rspack\/core|unplugin|esbuild|rolldown|rollup|vite|webpack)(?:\/|$)/
 
 test('only the listed libraries share a public release', () => {
   for (const path of ['package.json', 'apps/docs/package.json']) {
@@ -43,7 +48,7 @@ test.each(packages)('%s retains its public ESM package boundary', (folder) => {
     },
   })
 
-  if (!['compiler', 'unplugin'].includes(folder)) {
+  if (!buildPackages.includes(folder)) {
     const deps = {
       ...manifest.dependencies,
       ...manifest.peerDependencies,
@@ -53,6 +58,28 @@ test.each(packages)('%s retains its public ESM package boundary', (folder) => {
     expect(Object.keys(deps)).not.toContain('@threadlyjs/unplugin')
   }
 })
+
+test.each(packages.filter((folder) => !buildPackages.includes(folder)))(
+  '%s source does not import compiler or bundler code',
+  (folder) => {
+    const src = join('packages', folder, 'src')
+    const files = globSync('**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}', { cwd: src })
+    expect(files.length).toBeGreaterThan(0)
+
+    for (const file of files) {
+      const path = join(src, file)
+      const { importedFiles } = ts.preProcessFile(readFileSync(path, 'utf8'), true, true)
+      for (const { fileName: specifier } of importedFiles) {
+        const [targetFolder] = relative('packages', resolve(dirname(path), specifier)).split(sep)
+        const fromBuildPackage =
+          specifier.startsWith('.') && buildPackages.some((folder) => folder === targetFolder)
+        expect(fromBuildPackage || buildImports.test(specifier), `${path}: ${specifier}`).toBe(
+          false,
+        )
+      }
+    }
+  },
+)
 
 test('Pages project and user sites resolve to different paths', () => {
   expect(siteLocation('Owner/threadly')).toEqual({

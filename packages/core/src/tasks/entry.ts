@@ -18,7 +18,7 @@ export interface Entry<F extends Callable | Constructor> {
 export interface TaskScope {
   /** Cloneable value appended to the task captures. */
   readonly handle: unknown
-  /** Release the resource on every completion path. */
+  /** Release the resource synchronously. The host does not await a returned promise. */
   dispose(): void
 }
 

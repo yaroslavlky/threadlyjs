@@ -53,5 +53,6 @@ Inside a task, call `transferResult(bytes.buffer)` before returning `bytes` to t
 
 With [`@threadlyjs/browser`](../browser) and the bundler's `dom` option, an inline
 `thread(() => document.title)` reads the live page. Each call acquires its own grant.
-A batch shares a single grant across its calls. The host releases it when the job settles,
-including on failure or cancellation. The core package has no browser package dependency.
+A batch shares a single grant across its calls. The host revokes the grant before the
+submission promise settles, including on failure or cancellation. Revocation does not mean
+the cancelled worker has stopped. The core package has no browser package dependency.
