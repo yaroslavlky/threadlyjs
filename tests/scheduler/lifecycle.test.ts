@@ -382,3 +382,29 @@ test.each(['ready', 'result'] as const)(
     }
   },
 )
+
+test.each(['factory', 'listen'] as const)(
+  'close(0) reentered from transport %s does not orphan a worker',
+  async (phase) => {
+    let spawned: ReturnType<typeof createTransport> | undefined
+    const pool = new Scheduler((url: URL) => {
+      if (phase === 'factory') void pool.close(0)
+      const transport = (spawned = createTransport(url))
+      return {
+        ...transport,
+        listen(...args: Parameters<typeof transport.listen>) {
+          if (phase === 'listen') void pool.close(0)
+          return transport.listen(...args)
+        },
+      }
+    }, 1)
+    try {
+      await expect(pool.run(source, 'id', null)).rejects.toMatchObject({ code: 'SHUTDOWN_TIMEOUT' })
+      await pool.close()
+      expect(pool.stats()).toEqual({ active: 0, queued: 0, workers: 0, retiring: 0 })
+    } finally {
+      await pool.close()
+      await spawned?.terminate()
+    }
+  },
+)

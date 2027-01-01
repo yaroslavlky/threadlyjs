@@ -457,17 +457,20 @@ export class Scheduler<S> {
   private cancelDrain() {
     if (this.shutdownPhase) return
     this.shutdownPhase = 'cancelling'
-    const error = shutdownTimeoutError()
-    for (const job of [...this.queue]) {
-      this.cancel(job, error)
-    }
-    for (const slot of this.slots) {
-      for (const job of [...slot.jobs]) {
-        this.cancel(job, error, true)
+    // Custom transport setup can reenter close(). Let it install the connection before retiring it.
+    queueMicrotask(() => {
+      const error = shutdownTimeoutError()
+      for (const job of [...this.queue]) {
+        this.cancel(job, error)
       }
-    }
-    // A cancelled async decoder still occupies its slot until it releases the lease.
-    this.dispatchQueuedJobs()
+      for (const slot of this.slots) {
+        for (const job of [...slot.jobs]) {
+          this.cancel(job, error, true)
+        }
+      }
+      // A cancelled async decoder still occupies its slot until it releases the lease.
+      this.dispatchQueuedJobs()
+    })
   }
 
   private finishShutdown(closing: PromiseWithResolvers<void>) {
