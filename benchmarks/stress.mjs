@@ -55,11 +55,14 @@ async function interrupt() {
 }
 
 const start = performance.now()
+let workloadElapsedMs = 0
 try {
   sample(0)
   for (let offset = 0; offset < count; offset += 64) {
     const length = Math.min(64, count - offset)
+    const waveStart = performance.now()
     await Promise.all(Array.from({ length }, (_, i) => submit(offset + i)))
+    workloadElapsedMs += performance.now() - waveStart
     const done = offset + length
     if (done % 16384 === 0 || done === count) {
       await interrupt()
@@ -69,6 +72,7 @@ try {
 } finally {
   await workers.close()
 }
+const elapsedMs = performance.now() - start
 assert.deepEqual(workers.stats(), { active: 0, queued: 0, workers: 0, retiring: 0 })
 assert.equal(latency.count, count)
 console.log(
@@ -79,9 +83,14 @@ console.log(
       count,
       cancelled,
       crashes,
-      elapsedMs: performance.now() - start,
+      elapsedMs,
+      jobsPerSecond: (count * 1000) / elapsedMs,
+      workloadElapsedMs,
+      workloadJobsPerSecond: (count * 1000) / workloadElapsedMs,
+      p50Ms: latency.percentile(50) / 1e6,
       p95Ms: latency.percentile(95) / 1e6,
       p99Ms: latency.percentile(99) / 1e6,
+      p99SampleSufficient: count >= 10_000,
       maxRssKiB: process.resourceUsage().maxRSS,
       memory,
     },

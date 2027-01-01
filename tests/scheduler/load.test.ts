@@ -59,7 +59,22 @@ test.each([false, true])(
       env: { ...process.env, THREADLY_STRESS_JOBS: '128' },
       timeout: 15000,
     })
-    expect(JSON.parse(stdout)).toMatchObject({ pipeline, count: 128, cancelled: 64, crashes: 1 })
+    const report = JSON.parse(stdout)
+    expect(report).toMatchObject({
+      pipeline,
+      count: 128,
+      cancelled: 64,
+      crashes: 1,
+      p99SampleSufficient: false,
+    })
+    expect(report.elapsedMs).toBeGreaterThan(report.workloadElapsedMs)
+    expect(report.jobsPerSecond).toBeCloseTo((report.count * 1000) / report.elapsedMs)
+    expect(report.workloadJobsPerSecond).toBeCloseTo(
+      (report.count * 1000) / report.workloadElapsedMs,
+    )
+    expect(report.p50Ms).toBeGreaterThan(0)
+    expect(report.p95Ms).toBeGreaterThanOrEqual(report.p50Ms)
+    expect(report.p99Ms).toBeGreaterThanOrEqual(report.p95Ms)
   },
   20000,
 )

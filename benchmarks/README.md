@@ -77,7 +77,7 @@ After `pnpm build`, run `node benchmarks/stress.mjs` and `node benchmarks/stress
 
 Every 16,384 calls and at the end, the runner cancels 64 submissions, checks progress, then crashes a worker alongside 32 independent calls. It checks every result and confirms the pool drains. The crash has a deadline so it cannot take another request with it through pipelining.
 
-The JSON reports submission-to-result p95 and p99 for the measured calls, including queue time. Elapsed time and peak process RSS include interruptions and shutdown. Memory samples contain process RSS and main-isolate heap and ArrayBuffer bytes. Repeat on the same host and inspect trends across samples. One run cannot establish a leak or predict service latency.
+The JSON reports submission-to-result p50, p95 and p99 across workload calls, including queue time and cold startup. `p99SampleSufficient` flags runs with at least 10,000 calls; a smoke run checks correctness, not tail latency. `jobsPerSecond` divides the workload count by the full elapsed time, including interruptions and shutdown. `workloadJobsPerSecond` divides that same count by the time spent in the measured waves only. Neither rate counts the cancellation or recovery calls as workload completions. Peak process RSS covers the whole run; memory samples contain process RSS and main-isolate heap and ArrayBuffer bytes. Repeat on the same host and inspect trends across samples. One run cannot establish a leak or predict service latency.
 
 ## Codec optimization and Jimp integration
 
