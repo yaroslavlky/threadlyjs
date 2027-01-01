@@ -1,5 +1,13 @@
 # @threadlyjs/runtime
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [eb37043]
+- Updated dependencies [6e7bd46]
+  - @threadlyjs/scheduler@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

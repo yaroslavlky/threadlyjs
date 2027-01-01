@@ -1,5 +1,12 @@
 # @threadlyjs/scheduler
 
+## 0.5.0
+
+### Patch Changes
+
+- eb37043: Wait for cancelled local result decoders to release their leases before closing the pool. Check the drain deadline before posting work even if the shutdown timer has not run yet.
+- 6e7bd46: Prevent expired calls from posting when a worker becomes ready before the timeout callback runs. Do not start queued calls after the pool's drain timeout, including transfers waiting for a compatible worker.
+
 ## 0.4.0
 
 ### Minor Changes

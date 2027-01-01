@@ -1,5 +1,19 @@
 # @threadlyjs/core
 
+## 0.5.0
+
+### Minor Changes
+
+- 6c2af2d: Clarify when task and pool transfers detach buffers, including calls that need a compatible worker codec, and how to distinguish scheduler failures from remote exceptions.
+
+### Patch Changes
+
+- Updated dependencies [eb37043]
+- Updated dependencies [6e7bd46]
+  - @threadlyjs/scheduler@0.5.0
+  - @threadlyjs/runtime@0.5.0
+  - @threadlyjs/memory@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
