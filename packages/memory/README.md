@@ -45,8 +45,8 @@ try {
 
 - A graph can contain plain records, arrays, maps, sets, dates, regular expressions, fixed private buffers, typed arrays, strings, numbers, booleans, BigInts, `null` and `undefined`. Cycles and aliases survive snapshots. Functions, symbols, getters and custom classes are unsupported.
 - A busy graph can throw `BusyError` immediately on the host. A worker that supports blocking can wait up to 25 ms for access. Graph arithmetic uses JavaScript numbers. Transactions publish related changes together. Use a synchronous draft callback without external side effects. A conflicting commit raises `ConflictError` without replaying the callback.
-- The default body capacity is 1 MiB plus metadata. `shared.collect(state)` synchronously traces unreachable nodes. Drop unused references first. Retained views, running calls and actors can keep nodes alive. A full arena can raise `CapacityError`.
-- Pass a graph to a task or [capture it](https://github.com/yaroslavlky/threadlyjs/blob/main/examples/node/graph.threadly.ts) with the compiler. Stop subscribers, drain outstanding work and dispose of actors before closing the creating root. Losing a worker during a write can invalidate the graph. Recover from a previously saved snapshot.
+- The default body capacity is 1 MiB. Nodes, live pins and participants also have separate metadata limits. `shared.collect(state)` traces reachable nodes synchronously and reclaims unreferenced storage. Drop unused references first. Retained views, running calls and actors can keep nodes alive. A full arena can raise `CapacityError` even if body bytes remain.
+- Pass a graph to a task or [capture it](https://github.com/yaroslavlky/threadlyjs/blob/main/examples/node/graph.threadly.ts) with the compiler. Stop subscribers, drain outstanding work and dispose of actors before closing the creating root. A confirmed exit outside the graph gate preserves committed edits, but losing a worker inside the gate or losing contact without confirmation can poison the graph. After `PoisonedError`, create a replacement graph from an independent snapshot taken before the failure.
 
 ## Shared JSON snapshots
 

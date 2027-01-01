@@ -4,6 +4,9 @@ import { build } from 'esbuild'
 import { afterEach, beforeAll, expect, test } from 'vitest'
 import { Arena } from '../../packages/memory/src/graph/arena.js'
 import type { Ref } from '../../packages/memory/src/graph/arena.js'
+import { openArenaLayout } from '../../packages/memory/src/graph/arena-layout.js'
+import { GraphScope, asView, describeGraph } from '../../packages/memory/src/graph/session.js'
+import { shared } from '../../packages/memory/src/shared/shared.js'
 
 let workerModule: URL
 const workers = new Set<Worker>()
@@ -26,12 +29,15 @@ afterEach(async () => {
   workers.clear()
 })
 
+function startWorker(workerData: unknown) {
+  const worker = new Worker(workerModule, { workerData })
+  workers.add(worker)
+  return worker
+}
+
 function start(arena: Arena, token: number, ref: Ref, action: 'pin' | 'hold' | 'read') {
   const control = new Int32Array(new SharedArrayBuffer(4))
-  const worker = new Worker(workerModule, {
-    workerData: { buffer: arena.buffer, token, ref, control: control.buffer, action },
-  })
-  workers.add(worker)
+  const worker = startWorker({ buffer: arena.buffer, token, ref, control: control.buffer, action })
   return { worker, control }
 }
 
@@ -84,28 +90,91 @@ test('commits atomically across a worker handoff and reports contention without 
   expect(() => Arena.attach(arena.buffer, token)).toThrow('not available')
 })
 
-test('a confirmed worker death while holding the gate permanently poisons the arena', async () => {
-  const arena = Arena.create(64)
-  const ref = arena.run(true, () => arena.allocate(1, 1))
+test('a held gate respects transaction deadlines and worker loss fails closed', async () => {
+  const state = shared({ left: 3, right: 1 }, { capacity: 1024 })
+  const checkpoint = shared.snapshot(state)
+  const {
+    context: { arena },
+  } = asView(state)
+  // Park the worker after writing arena bytes, without relying on graph value encoding.
+  const scratch = arena.run(true, () => arena.allocate(1, 1))
   const owner = arena.reserveOwner()
-  const { worker } = start(arena, owner, ref, 'hold')
-  await expect(once(worker, 'message')).resolves.toEqual(['holding'])
+  const { worker } = start(arena, owner, scratch, 'hold')
+  try {
+    try {
+      await expect(once(worker, 'message')).resolves.toEqual(['holding'])
+      let edits = 0
+      await expect(
+        shared.transaction(
+          state,
+          () => {
+            edits++
+          },
+          { timeoutMs: 50 },
+        ),
+      ).rejects.toMatchObject({ name: 'TimeoutError' })
+      expect(edits).toBe(0)
+    } finally {
+      await worker.terminate()
+      workers.delete(worker)
+      arena.retire(owner)
+    }
 
-  await worker.terminate()
-  arena.retire(owner)
+    expect(() => shared.snapshot(state)).toThrow(expect.objectContaining({ name: 'PoisonedError' }))
+    expect(() => Arena.attach(arena.buffer)).toThrow(
+      expect.objectContaining({ name: 'PoisonedError' }),
+    )
 
-  expect(() => read(arena, ref)).toThrow(expect.objectContaining({ name: 'PoisonedError' }))
-  expect(() => Arena.attach(arena.buffer)).toThrow(
-    expect.objectContaining({ name: 'PoisonedError' }),
-  )
+    const replacement = shared(checkpoint)
+    try {
+      await shared.transaction(replacement, (draft) => {
+        draft.left--
+        draft.right++
+      })
+      expect(shared.snapshot(replacement)).toEqual({ left: 2, right: 2 })
+    } finally {
+      await shared.close(replacement)
+    }
+  } finally {
+    await shared.close(state)
+  }
+})
+
+test('repeated worker loss with a staged draft preserves the last committed balances', async () => {
+  const state = shared({ left: 4, right: 0 }, { capacity: 1024 })
+  try {
+    for (let right = 1; right <= 4; right++) {
+      const scope = new GraphScope()
+      const descriptor = describeGraph(state)!
+      const control = new SharedArrayBuffer(4)
+      scope.reserve(descriptor)
+      const worker = startWorker({ action: 'draft', descriptor, control })
+      const committed = { left: 4 - right, right }
+      try {
+        await expect(once(worker, 'message')).resolves.toEqual(['staged'])
+        expect(shared.snapshot(state)).toEqual(committed)
+        await expect(shared.close(state)).rejects.toThrow('still in use')
+      } finally {
+        await worker.terminate()
+        workers.delete(worker)
+        scope.release('terminated')
+      }
+
+      shared.collect(state)
+      expect(shared.snapshot(state)).toEqual(committed)
+    }
+  } finally {
+    await shared.close(state)
+  }
 })
 
 test('retirement drops only the departed owner pins even while another owner holds the gate', async () => {
   const arena = Arena.create(64)
+  const { pins } = openArenaLayout(arena.buffer)
   const [departingRef, otherRef] = arena.run(true, () => {
     const departing = arena.allocate(1, 1)
     const other = arena.allocate(1, 1)
-    arena.pin(other)
+    for (let i = 0; i < pins - 1; i++) arena.pin(other)
     return [departing, other] as const
   })
   const departingOwner = arena.reserveOwner()
@@ -113,6 +182,9 @@ test('retirement drops only the departed owner pins even while another owner hol
   const exit = once(departing, 'exit')
   await expect(once(departing, 'message')).resolves.toEqual(['pinned'])
   await expect(exit).resolves.toEqual([0])
+  expect(() => arena.run(false, () => arena.pin(otherRef))).toThrow(
+    expect.objectContaining({ name: 'CapacityError' }),
+  )
   collect(arena)
   expect(read(arena, departingRef)).toEqual([0])
 
@@ -124,6 +196,7 @@ test('retirement drops only the departed owner pins even while another owner hol
   Atomics.notify(control, 0)
   await committed
 
+  arena.run(false, () => arena.pin(otherRef))
   collect(arena)
   expect(() => read(arena, departingRef)).toThrow('Stale')
   expect(read(arena, otherRef)).toEqual([42])
