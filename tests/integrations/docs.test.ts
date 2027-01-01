@@ -87,11 +87,13 @@ test.each(['en', 'ru'])(
       writeExamples('guide/captures')
       copyFileSync(join(root, 'supported.ts'), task)
       run('build.mjs')
-      expect(run('dist/main.mjs')).toBe('true')
+      expect(run('dist/main.mjs')).toBe('true\nfalse')
       const filename = join(root, 'unsupported.ts')
       const source = readFileSync(filename, 'utf8')
       expect(() => compile(source, filename, './worker.mjs')).toThrow(ThreadlyCompileError)
-      expect(() => compile(source, filename, './worker.mjs')).toThrow('Cannot capture "limit"')
+      expect(() => compile(source, filename, './worker.mjs')).toThrow(
+        /Cannot capture "limit".*Dependency chain: thread -> limit/,
+      )
 
       writeExamples('api/shared-json')
       expect(run('shared-json.mts')).toBe("[ 'Alex' ]")
