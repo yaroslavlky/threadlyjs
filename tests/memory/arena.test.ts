@@ -196,11 +196,14 @@ test('retirement drops only the departed owner pins even while another owner hol
   Atomics.notify(control, 0)
   await committed
 
-  arena.run(false, () => arena.pin(otherRef))
   collect(arena)
   expect(() => read(arena, departingRef)).toThrow('Stale')
   expect(read(arena, otherRef)).toEqual([42])
   expect(arena.version).toBe(2)
+  arena.run(false, () => arena.pin(otherRef))
+  expect(() => arena.run(false, () => arena.pin(otherRef))).toThrow(
+    expect.objectContaining({ name: 'CapacityError' }),
+  )
 })
 
 test('a failed batch restores bytes, directory and pin roots without reviving leaked references', () => {
